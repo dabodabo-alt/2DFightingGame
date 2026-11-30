@@ -73,7 +73,7 @@ const MOVES := {
 }
 
 ## Throws: LP+LK close to a grounded opponent. Beats blocking, loses to attacks, can be teched.
-const THROW_RANGE := 34.0     # max distance in front of the thrower
+const THROW_RANGE := 48.0     # max distance (thrower's feet to victim's feet) in front of the thrower
 const THROW_DMG := 12.0
 const THROW_HOLD_X := 20.0    # where the victim is held
 const THROW_RELEASE := 16     # frame of the toss (damage)
