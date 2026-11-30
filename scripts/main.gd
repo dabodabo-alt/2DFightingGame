@@ -22,9 +22,13 @@ const MAX_SEP := W / Z_MIN - 40.0
 const MIN_SEP := 24.0
 const OUTLINE := Color(0.1, 0.06, 0.13)
 
-const P1_KEYS := {"l": [KEY_A], "r": [KEY_D], "u": [KEY_W], "d": [KEY_S], "p": [KEY_J], "k": [KEY_K]}
+## Six attack buttons: U I O = light / medium / heavy punch, J K L = light / medium / heavy kick.
+const P1_KEYS := {"l": [KEY_A], "r": [KEY_D], "u": [KEY_W], "d": [KEY_S],
+	"lp": [KEY_U], "mp": [KEY_I], "hp": [KEY_O], "lk": [KEY_J], "mk": [KEY_K], "hk": [KEY_L]}
+## Player 2: numpad 4 5 6 / 1 2 3, or 8 9 0 / , . / on keyboards without a numpad.
 const P2_KEYS := {"l": [KEY_LEFT], "r": [KEY_RIGHT], "u": [KEY_UP], "d": [KEY_DOWN],
-	"p": [KEY_KP_1, KEY_COMMA], "k": [KEY_KP_2, KEY_PERIOD]}
+	"lp": [KEY_KP_4, KEY_8], "mp": [KEY_KP_5, KEY_9], "hp": [KEY_KP_6, KEY_0],
+	"lk": [KEY_KP_1, KEY_COMMA], "mk": [KEY_KP_2, KEY_PERIOD], "hk": [KEY_KP_3, KEY_SLASH]}
 
 var gold_rows: Array = [Color(1, 1, 0.9), Color(1, 0.95, 0.6), Color(1, 0.85, 0.3), Color(1, 0.7, 0.2),
 	Color(1, 0.55, 0.2), Color(0.92, 0.3, 0.2), Color(0.7, 0.15, 0.25)]
@@ -140,7 +144,8 @@ func _pal(gi: String, gid: String, skin: String, skind: String, hair: String, ba
 
 
 func _neutral() -> Dictionary:
-	return {"x": 0, "y": 0, "p": false, "k": false, "special": ""}
+	return {"x": 0, "y": 0, "p": false, "k": false, "special": "",
+		"lp": false, "mp": false, "hp": false, "lk": false, "mk": false, "hk": false}
 
 
 # ------------------------------------------------------------------ input
@@ -149,9 +154,10 @@ func _raw(pi: int) -> Dictionary:
 	var sets: Array = [P1_KEYS] if pi == 0 else [P2_KEYS]
 	if pi == 0 and vs_cpu:
 		sets.append(P2_KEYS)
-	var r := {"l": false, "r": false, "u": false, "d": false, "p": false, "k": false, "start": false}
+	var r := {"l": false, "r": false, "u": false, "d": false, "start": false,
+		"lp": false, "mp": false, "hp": false, "lk": false, "mk": false, "hk": false}
 	for s in sets:
-		for key in ["l", "r", "u", "d", "p", "k"]:
+		for key in ["l", "r", "u", "d", "lp", "mp", "hp", "lk", "mk", "hk"]:
 			if r[key]:
 				continue
 			for code in s[key]:
@@ -167,9 +173,17 @@ func _raw(pi: int) -> Dictionary:
 		r["r"] = r["r"] or ax > 0.5 or Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_RIGHT)
 		r["u"] = r["u"] or ay < -0.5 or Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_UP)
 		r["d"] = r["d"] or ay > 0.5 or Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_DOWN)
-		r["p"] = r["p"] or Input.is_joy_button_pressed(dev, JOY_BUTTON_X) or Input.is_joy_button_pressed(dev, JOY_BUTTON_Y)
-		r["k"] = r["k"] or Input.is_joy_button_pressed(dev, JOY_BUTTON_A) or Input.is_joy_button_pressed(dev, JOY_BUTTON_B)
+		# arcade layout: X Y RB = light/medium/heavy punch, A B RT = light/medium/heavy kick
+		r["lp"] = r["lp"] or Input.is_joy_button_pressed(dev, JOY_BUTTON_X)
+		r["mp"] = r["mp"] or Input.is_joy_button_pressed(dev, JOY_BUTTON_Y)
+		r["hp"] = r["hp"] or Input.is_joy_button_pressed(dev, JOY_BUTTON_RIGHT_SHOULDER)
+		r["lk"] = r["lk"] or Input.is_joy_button_pressed(dev, JOY_BUTTON_A)
+		r["mk"] = r["mk"] or Input.is_joy_button_pressed(dev, JOY_BUTTON_B)
+		r["hk"] = r["hk"] or Input.get_joy_axis(dev, JOY_AXIS_TRIGGER_RIGHT) > 0.5
 		r["start"] = Input.is_joy_button_pressed(dev, JOY_BUTTON_START)
+	# menus: "p" = any of the six attack buttons confirms
+	r["k"] = r["lk"] or r["mk"] or r["hk"]
+	r["p"] = r["lp"] or r["mp"] or r["hp"] or r["k"]
 	return r
 
 
@@ -189,6 +203,8 @@ func _poll() -> void:
 			"right": raw["r"] and not pr.get("r", false),
 			"special": "",
 		}
+		for b in ["lp", "mp", "hp", "lk", "mk", "hk"]:
+			inputs[i][b] = raw[b] and not pr.get(b, false)
 		prev_raw[i] = raw
 	var e := {}
 	for k in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_ESCAPE, KEY_BACKSPACE, KEY_M, KEY_F11, KEY_R]:
@@ -477,18 +493,20 @@ func _handle_events(f) -> void:
 	for e in f.events:
 		match e["type"]:
 			"sound":
-				sfx.play(e["name"])
+				sfx.play(e["name"], float(e.get("pitch", 1.0)))
 			"dust":
 				_add_effect("dust", Vector2(float(e["x"]), 0.0))
 			"projectile":
 				var sup: bool = e["super"]
+				var st: String = e.get("str", "m")
 				proj_id += 1
-				var spd: float = 4.6 if sup else float(f.data["fb_speed"])
+				# light = slow, heavy = fast (Fighter.FIREBALL_SPEED)
+				var spd: float = 4.6 if sup else float(f.data["fb_speed"]) * float(Fighter.FIREBALL_SPEED[st])
 				projectiles.append({
 					"owner": f, "x": f.pos.x + 30.0 * f.facing, "y": f.pos.y - 48.0,
 					"vx": spd * f.facing, "r": 11.0 if sup else 6.0, "t": 0, "id": proj_id, "super": sup,
 					"dead": false,
-					"m": {"dmg": 26.0 if sup else 9.0, "hs": 24, "bs": 16, "push": 4.0, "lvl": "mid",
+					"m": {"dmg": 25.0 if sup else 7.0, "hs": 24, "bs": 16, "push": 4.0, "lvl": "mid",
 						"chip": 4.0 if sup else 1.5, "kd": sup, "stop": 14 if sup else 9},
 				})
 				sfx.play("fireball")
@@ -965,8 +983,8 @@ func _draw_bar(pos: Vector2, w: float, f, flip: bool) -> void:
 	draw_rect(Rect2(pos - Vector2(2, 2), Vector2(w + 4, 13)), OUTLINE)
 	draw_rect(Rect2(pos - Vector2(1, 1), Vector2(w + 2, 11)), Color(0.45, 0.38, 0.55))
 	draw_rect(Rect2(pos, Vector2(w, 9)), Color(0.16, 0.1, 0.18))
-	var tw: float = roundf(w * f.hp_trail / 100.0)
-	var hw: float = roundf(w * f.hp / 100.0)
+	var tw: float = roundf(w * f.hp_trail / Fighter.MAX_HP)
+	var hw: float = roundf(w * f.hp / Fighter.MAX_HP)
 	var col := Color(0.98, 0.85, 0.22)
 	if f.hp < 25.0 and frame % 20 < 10:
 		col = Color(1.0, 0.45, 0.25)
@@ -1051,8 +1069,9 @@ func _draw_title() -> void:
 			var tw := PF.text_width(items[i], 2)
 			PF.draw_text(self, Vector2(W / 2.0 - tw / 2.0 - 18, y), ">", 2, col, OUTLINE)
 	PF.draw_centered(self, W / 2.0, 186, "W/S: SELECT    J OR ENTER: START", 1, Color.WHITE, OUTLINE)
-	PF.draw_centered(self, W / 2.0, 206, "P1  MOVE: W A S D    PUNCH: J    KICK: K", 1, Color(1, 0.75, 0.75), OUTLINE)
-	PF.draw_centered(self, W / 2.0, 218, "P2  MOVE: ARROWS  PUNCH: COMMA/NUM1  KICK: PERIOD/NUM2", 1, Color(0.7, 0.85, 1), OUTLINE)
+	PF.draw_centered(self, W / 2.0, 202, "P1  MOVE: WASD   PUNCH L/M/H: U I O   KICK L/M/H: J K L", 1, Color(1, 0.75, 0.75), OUTLINE)
+	PF.draw_centered(self, W / 2.0, 213, "P2  MOVE: ARROWS   PUNCH: NUM 4 5 6 (8 9 0)", 1, Color(0.7, 0.85, 1), OUTLINE)
+	PF.draw_centered(self, W / 2.0, 222, "KICK: NUM 1 2 3 (, . /)", 1, Color(0.7, 0.85, 1), OUTLINE)
 	PF.draw_centered(self, W / 2.0, 234, "ESC: PAUSE    M: MUSIC    F11: FULLSCREEN", 1, Color(0.85, 0.85, 0.85), OUTLINE)
 
 
@@ -1097,5 +1116,5 @@ func _draw_select() -> void:
 				tag = "DUMMY"
 			PF.draw_text(self, Vector2(panel.end.x - 3 - PF.text_width(tag), 36), tag, 1, Color(0.5, 0.7, 1), OUTLINE)
 	PF.draw_centered(self, W / 2.0, 248, "236 = DOWN, DOWN-FWD, FWD     623 = FWD, DOWN, DOWN-FWD", 1, Color(0.8, 0.8, 0.8), OUTLINE)
-	var hint := "A/D: CHOOSE   J: OK   ESC: BACK" if vs_cpu else "P1: A/D + J     P2: ARROWS + COMMA     ESC: BACK"
+	var hint := "A/D: CHOOSE   J: OK   ESC: BACK" if vs_cpu else "P1: A/D + J     P2: ARROWS + NUM1     ESC: BACK"
 	PF.draw_centered(self, W / 2.0, 259, hint, 1, Color.WHITE, OUTLINE)

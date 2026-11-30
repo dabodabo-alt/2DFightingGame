@@ -8,27 +8,72 @@ const JUMP_VY := -7.6
 const JUMP_VX := 2.8
 const OUTLINE := Color(0.1, 0.06, 0.13)
 
+const MAX_HP := 100.0
+const BUTTONS := ["hp", "mp", "lp", "hk", "mk", "lk"]   # strongest first (wins when pressed together)
+
 ## s = startup frames, a = active frames, r = recovery frames
 ## box = hitbox [x, y, w, h] relative to feet, facing right
-## dmg / hs (hitstun) / bs (blockstun) / push / lvl (mid, low, high) / stop (hitstop)
+## dmg (HP 100 = full bar) / hs (hitstun) / bs (blockstun) / push / lvl (mid, low, high) / stop (hitstop)
+## cancel = can be cancelled into a special move on hit or block
+## Light = fast & safe & weak, Heavy = slow & punishable & strong, Medium = in between.
 const MOVES := {
-	"st_lp": {"s": 3, "a": 3, "r": 8, "p1": "lp1", "p2": "lp2", "box": [10, -61, 20, 9],
-		"dmg": 5, "hs": 14, "bs": 9, "push": 3.0, "lvl": "mid", "stop": 7, "cancel": true},
-	"st_hk": {"s": 7, "a": 4, "r": 17, "p1": "hk1", "p2": "hk2", "box": [12, -54, 24, 14],
-		"dmg": 11, "hs": 19, "bs": 13, "push": 5.0, "lvl": "mid", "stop": 10},
-	"cr_lp": {"s": 3, "a": 3, "r": 8, "p1": "crouch", "p2": "clp2", "box": [12, -42, 20, 9],
-		"dmg": 4, "hs": 14, "bs": 9, "push": 3.0, "lvl": "mid", "stop": 7, "cancel": true, "crouch": true},
-	"cr_hk": {"s": 6, "a": 5, "r": 20, "p1": "chk1", "p2": "chk2", "box": [10, -12, 26, 12],
-		"dmg": 9, "hs": 20, "bs": 12, "push": 3.0, "lvl": "low", "stop": 9, "kd": true, "crouch": true},
-	"j_lp": {"s": 3, "a": 40, "r": 0, "p1": "jlp", "p2": "jlp", "box": [10, -54, 18, 10],
-		"dmg": 6, "hs": 15, "bs": 10, "push": 2.5, "lvl": "high", "stop": 7, "air": true},
-	"j_hk": {"s": 5, "a": 40, "r": 0, "p1": "jump", "p2": "jhk", "box": [10, -34, 22, 16],
-		"dmg": 10, "hs": 18, "bs": 12, "push": 3.0, "lvl": "high", "stop": 10, "air": true},
+	# --- standing punches
+	"st_lp": {"s": 3, "a": 2, "r": 6, "p1": "lp1", "p2": "lp2", "box": [10, -61, 19, 9],
+		"dmg": 3, "hs": 12, "bs": 9, "push": 2.5, "lvl": "mid", "stop": 6, "cancel": true},
+	"st_mp": {"s": 5, "a": 3, "r": 10, "p1": "mp1", "p2": "mp2", "box": [12, -61, 23, 10],
+		"dmg": 6, "hs": 17, "bs": 13, "push": 3.5, "lvl": "mid", "stop": 8, "cancel": true},
+	"st_hp": {"s": 8, "a": 4, "r": 18, "p1": "hp1", "p2": "hp2", "box": [14, -62, 26, 12],
+		"dmg": 9, "hs": 24, "bs": 15, "push": 5.0, "lvl": "mid", "stop": 11, "cancel": true},
+	# --- standing kicks
+	"st_lk": {"s": 4, "a": 2, "r": 8, "p1": "lk1", "p2": "lk2", "box": [12, -28, 20, 10],
+		"dmg": 3, "hs": 13, "bs": 10, "push": 2.5, "lvl": "mid", "stop": 6},
+	"st_mk": {"s": 6, "a": 3, "r": 12, "p1": "hk1", "p2": "mk2", "box": [14, -44, 24, 12],
+		"dmg": 6, "hs": 18, "bs": 14, "push": 3.5, "lvl": "mid", "stop": 8, "cancel": true},
+	"st_hk": {"s": 9, "a": 4, "r": 20, "p1": "hk1", "p2": "hk2", "box": [12, -54, 26, 14],
+		"dmg": 10, "hs": 25, "bs": 17, "push": 5.5, "lvl": "mid", "stop": 11},
+	# --- crouching punches
+	"cr_lp": {"s": 3, "a": 2, "r": 6, "p1": "crouch", "p2": "clp2", "box": [12, -42, 19, 9],
+		"dmg": 3, "hs": 12, "bs": 9, "push": 2.5, "lvl": "mid", "stop": 6, "cancel": true, "crouch": true},
+	"cr_mp": {"s": 5, "a": 3, "r": 11, "p1": "crouch", "p2": "cmp2", "box": [14, -44, 22, 10],
+		"dmg": 6, "hs": 17, "bs": 13, "push": 3.5, "lvl": "mid", "stop": 8, "cancel": true, "crouch": true},
+	"cr_hp": {"s": 7, "a": 4, "r": 20, "p1": "crouch", "p2": "chp2", "box": [2, -82, 20, 34],
+		"dmg": 9, "hs": 24, "bs": 16, "push": 4.0, "lvl": "mid", "stop": 11, "cancel": true, "crouch": true},
+	# --- crouching kicks (all must be blocked low)
+	"cr_lk": {"s": 4, "a": 2, "r": 7, "p1": "crouch", "p2": "clk2", "box": [12, -10, 18, 10],
+		"dmg": 2.5, "hs": 12, "bs": 9, "push": 2.5, "lvl": "low", "stop": 6, "cancel": true, "crouch": true},
+	"cr_mk": {"s": 6, "a": 3, "r": 13, "p1": "chk1", "p2": "cmk2", "box": [12, -10, 24, 10],
+		"dmg": 5.5, "hs": 17, "bs": 13, "push": 3.0, "lvl": "low", "stop": 8, "cancel": true, "crouch": true},
+	"cr_hk": {"s": 8, "a": 4, "r": 22, "p1": "chk1", "p2": "chk2", "box": [10, -12, 27, 12],
+		"dmg": 9, "hs": 20, "bs": 13, "push": 3.0, "lvl": "low", "stop": 10, "kd": true, "crouch": true},
+	# --- jumping attacks (must be blocked standing)
+	"j_lp": {"s": 3, "a": 40, "r": 0, "p1": "jlp", "p2": "jlp", "box": [10, -54, 17, 10],
+		"dmg": 4, "hs": 14, "bs": 10, "push": 2.0, "lvl": "high", "stop": 6, "air": true},
+	"j_mp": {"s": 5, "a": 40, "r": 0, "p1": "jump", "p2": "jmp", "box": [10, -52, 21, 12],
+		"dmg": 6, "hs": 17, "bs": 12, "push": 2.5, "lvl": "high", "stop": 8, "air": true},
+	"j_hp": {"s": 7, "a": 40, "r": 0, "p1": "jump", "p2": "jhp", "box": [8, -46, 22, 16],
+		"dmg": 8.5, "hs": 20, "bs": 14, "push": 3.0, "lvl": "high", "stop": 10, "air": true},
+	"j_lk": {"s": 3, "a": 40, "r": 0, "p1": "jump", "p2": "jlk", "box": [6, -36, 16, 14],
+		"dmg": 4, "hs": 14, "bs": 10, "push": 2.0, "lvl": "high", "stop": 6, "air": true},
+	"j_mk": {"s": 5, "a": 40, "r": 0, "p1": "jump", "p2": "jmk", "box": [10, -36, 21, 14],
+		"dmg": 6, "hs": 17, "bs": 12, "push": 2.5, "lvl": "high", "stop": 8, "air": true},
+	"j_hk": {"s": 7, "a": 40, "r": 0, "p1": "jump", "p2": "jhk", "box": [10, -34, 24, 16],
+		"dmg": 8.5, "hs": 20, "bs": 14, "push": 3.0, "lvl": "high", "stop": 10, "air": true},
+	# --- specials (punch strength changes speed / height / damage)
 	"fireball": {"s": 12, "a": 2, "r": 24, "p1": "fb1", "p2": "fb2", "p3": "fb2"},
-	"upper": {"s": 3, "a": 12, "r": 0, "p1": "crouch", "p2": "up2", "box": [2, -84, 18, 40],
-		"dmg": 13, "hs": 30, "bs": 14, "push": 2.0, "lvl": "mid", "stop": 11, "kd": true, "inv": 8, "chip": 1.0},
+	"upper_l": {"s": 3, "a": 10, "r": 0, "p1": "crouch", "p2": "up2", "box": [2, -84, 18, 40],
+		"dmg": 10, "hs": 30, "bs": 14, "push": 2.0, "lvl": "mid", "stop": 10, "kd": true, "inv": 5, "chip": 1.0},
+	"upper_m": {"s": 3, "a": 12, "r": 0, "p1": "crouch", "p2": "up2", "box": [2, -84, 18, 40],
+		"dmg": 12, "hs": 30, "bs": 14, "push": 2.0, "lvl": "mid", "stop": 11, "kd": true, "inv": 7, "chip": 1.0},
+	"upper_h": {"s": 3, "a": 14, "r": 0, "p1": "crouch", "p2": "up2", "box": [2, -84, 18, 40],
+		"dmg": 14, "hs": 30, "bs": 14, "push": 2.0, "lvl": "mid", "stop": 12, "kd": true, "inv": 9, "chip": 1.5},
 	"super": {"s": 8, "a": 2, "r": 36, "p1": "fb1", "p2": "fb2", "p3": "fb2"},
 }
+
+## Per-strength numbers for special moves.
+const FIREBALL_SPEED := {"l": 0.75, "m": 1.0, "h": 1.3}
+const FIREBALL_RECOVERY := {"l": 22, "m": 24, "h": 27}
+const UPPER_VEL := {"l": Vector2(1.6, -6.4), "m": Vector2(2.0, -7.2), "h": Vector2(2.4, -8.0)}
+const UPPER_LANDING := {"l": 12, "m": 14, "h": 17}
 
 var idx := 0
 var data: Dictionary = {}
@@ -58,8 +103,9 @@ var invuln := 0
 var hit_flash := 0
 var combo := 0
 var history: Array[int] = []
-var buf_p := 0
-var buf_k := 0
+var buf_btn := ""      # buffered attack button: "lp" "mp" "hp" "lk" "mk" "hk"
+var buf_t := 0
+var move_str := "m"    # strength of the current special move: "l" "m" "h"
 var projectile_out := false
 var wins := 0
 var events: Array = []
@@ -79,8 +125,8 @@ func reset_round(x: float, face: int) -> void:
 	vel = Vector2.ZERO
 	pushback = 0.0
 	facing = face
-	hp = 100.0
-	hp_trail = 100.0
+	hp = MAX_HP
+	hp_trail = MAX_HP
 	set_state("idle")
 	move = {}
 	move_name = ""
@@ -88,8 +134,8 @@ func reset_round(x: float, face: int) -> void:
 	invuln = 0
 	combo = 0
 	history.clear()
-	buf_p = 0
-	buf_k = 0
+	buf_btn = ""
+	buf_t = 0
 	projectile_out = false
 	airborne = false
 	crouching = false
@@ -147,22 +193,30 @@ func step(inp: Dictionary, opp) -> void:
 	history.append(dir)
 	if history.size() > 40:
 		history.pop_front()
-	buf_p = 6 if inp["p"] else maxi(buf_p - 1, 0)
-	buf_k = 6 if inp["k"] else maxi(buf_k - 1, 0)
+	# button buffer: remember the strongest button pressed in the last 6 frames
+	var pressed := ""
+	for b in BUTTONS:
+		if inp.get(b, false):
+			pressed = b
+			break
+	if pressed != "":
+		buf_btn = pressed
+		buf_t = 6
+	elif buf_t > 0:
+		buf_t -= 1
+		if buf_t == 0:
+			buf_btn = ""
 	var special: String = inp.get("special", "")
+	if special != "":
+		move_str = inp.get("str", "m")
 
 	match state:
 		"idle", "walk", "crouch":
 			_ground_control(dir, special, opp)
 		"air":
-			if not air_attacked and buf_p > 0:
-				buf_p = 0
+			if not air_attacked and buf_btn != "":
 				air_attacked = true
-				_start_move("j_lp")
-			elif not air_attacked and buf_k > 0:
-				buf_k = 0
-				air_attacked = true
-				_start_move("j_hk")
+				_start_move("j_" + _take_button())
 			elif _air_physics():
 				_land(3)
 		"attack":
@@ -215,16 +269,11 @@ func _ground_control(dir: int, special: String, opp) -> void:
 	airborne = false
 	if absf(opp.pos.x - pos.x) > 2.0:
 		facing = 1 if opp.pos.x > pos.x else -1
-	if (buf_p > 0 or special != "") and _try_special(special):
+	if (_punch_buffered() or special != "") and _try_special(special):
 		return
 	crouching = dir <= 3
-	if buf_p > 0:
-		buf_p = 0
-		_start_move("cr_lp" if crouching else "st_lp")
-		return
-	if buf_k > 0:
-		buf_k = 0
-		_start_move("cr_hk" if crouching else "st_hk")
+	if buf_btn != "":
+		_start_move(("cr_" if crouching else "st_") + _take_button())
 		return
 	if dir >= 7:
 		set_state("air")
@@ -266,22 +315,46 @@ func _motion(seq: Array, window: int) -> bool:
 	return false
 
 
+func _punch_buffered() -> bool:
+	return buf_btn == "lp" or buf_btn == "mp" or buf_btn == "hp"
+
+
+func _take_button() -> String:
+	var b := buf_btn
+	buf_btn = ""
+	buf_t = 0
+	return b
+
+
+## Whoosh pitch by strength: light moves sound higher, heavy moves lower.
+func _swing_pitch() -> float:
+	if move_name.ends_with("lp") or move_name.ends_with("lk"):
+		return 1.3
+	if move_name.ends_with("hp") or move_name.ends_with("hk"):
+		return 0.8
+	return 1.0
+
+
 func _try_special(special: String) -> bool:
 	var want := special
-	if want == "" and buf_p > 0:
+	if want == "" and _punch_buffered():
 		if meter >= 100.0 and _motion([2, 3, 6, 2, 3, 6], 34):
 			want = "super"
 		elif _motion([6, 2, 3], 16):
 			want = "upper"
 		elif _motion([2, 3, 6], 16):
 			want = "fireball"
+		if want != "":
+			move_str = buf_btn.substr(0, 1)   # "l" / "m" / "h" from the punch used
 	if want == "super" and meter < 100.0:
 		want = ""
 	if (want == "fireball" or want == "super") and projectile_out:
 		want = ""
 	if want == "":
 		return false
-	buf_p = 0
+	_take_button()
+	if want == "upper":
+		want = "upper_" + move_str
 	_start_move(want)
 	return true
 
@@ -301,7 +374,7 @@ func _start_move(mname: String) -> void:
 	if mname == "super":
 		meter = 0.0
 		events.append({"type": "super"})
-	elif mname == "fireball" or mname == "upper":
+	elif mname == "fireball" or mname.begins_with("upper"):
 		events.append({"type": "sound", "name": "special"})
 
 
@@ -310,23 +383,26 @@ func _attack_step(special: String) -> void:
 	var s: int = move["s"]
 	var a: int = move["a"]
 	var r: int = move["r"]
+	if move_name == "fireball":
+		r = int(FIREBALL_RECOVERY[move_str])
 	# normals that connect can be cancelled into a special move
 	if move.get("cancel", false) and move_hit and move_t <= s + a + 8:
-		if (buf_p > 0 or special != "") and _try_special(special):
+		if (_punch_buffered() or special != "") and _try_special(special):
 			return
 	if move_t == s + 1:
 		if move_name == "fireball" or move_name == "super":
-			events.append({"type": "projectile", "super": move_name == "super"})
+			events.append({"type": "projectile", "super": move_name == "super", "str": move_str})
 			projectile_out = true
-		elif move_name == "upper":
-			vel = Vector2(2.2 * facing, -7.6)
+		elif move_name.begins_with("upper"):
+			var v: Vector2 = UPPER_VEL[move_str]
+			vel = Vector2(v.x * facing, v.y)
 			airborne = true
 			events.append({"type": "sound", "name": "swing"})
 		else:
-			events.append({"type": "sound", "name": "swing"})
+			events.append({"type": "sound", "name": "swing", "pitch": _swing_pitch()})
 	if airborne:
 		if _air_physics():
-			_land(14 if move_name == "upper" else 3)
+			_land(int(UPPER_LANDING[move_str]) if move_name.begins_with("upper") else 3)
 		return
 	vel.x *= 0.8
 	pos.x += vel.x

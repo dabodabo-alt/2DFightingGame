@@ -3,6 +3,7 @@ extends RefCounted
 ## hitbox display and the training settings menu.
 
 const PF = preload("res://scripts/pixel_font.gd")
+const Fighter = preload("res://scripts/fighter.gd")
 const OUTLINE := Color(0.1, 0.06, 0.13)
 
 ## [label, setting key, choices]  (empty key = action item)
@@ -117,10 +118,12 @@ func record_input(inp: Dictionary, facing: int) -> void:
 		dir = 2 + fx
 	elif int(inp["y"]) < 0:
 		dir = 8 + fx
-	var p: bool = inp["p"]
-	var k: bool = inp["k"]
-	if history.is_empty() or int(history[0]["dir"]) != dir or p or k:
-		history.push_front({"dir": dir, "p": p, "k": k, "n": 1})
+	var btns: Array = []
+	for b in ["lp", "mp", "hp", "lk", "mk", "hk"]:
+		if inp.get(b, false):
+			btns.append(b)
+	if history.is_empty() or int(history[0]["dir"]) != dir or not btns.is_empty():
+		history.push_front({"dir": dir, "btns": btns, "n": 1})
 		if history.size() > 18:
 			history.pop_back()
 	else:
@@ -133,11 +136,12 @@ func after_step(p1, p2) -> void:
 	var fs := [p1, p2]
 	for i in 2:
 		var f = fs[i]
-		if int(settings["recover"]) == 1 and f.hp < 100.0 and f.is_actionable() and f.combo == 0:
+		var max_hp: float = Fighter.MAX_HP
+		if int(settings["recover"]) == 1 and f.hp < max_hp and f.is_actionable() and f.combo == 0:
 			recover_t[i] += 1
 			if recover_t[i] >= 60:
-				f.hp = 100.0
-				f.hp_trail = 100.0
+				f.hp = max_hp
+				f.hp_trail = max_hp
 				recover_t[i] = 0
 		else:
 			recover_t[i] = 0
@@ -296,7 +300,7 @@ func _draw_history(ci: CanvasItem, p: Vector2) -> void:
 	var n := mini(history.size(), int((236.0 - p.y) / 10.0))
 	if n <= 0:
 		return
-	_panel(ci, Rect2(p, Vector2(52, n * 10.0 + 3.0)))
+	_panel(ci, Rect2(p, Vector2(70, n * 10.0 + 3.0)))
 	for i in n:
 		var e: Dictionary = history[i]
 		var y := p.y + 3.0 + i * 10.0
@@ -304,10 +308,13 @@ func _draw_history(ci: CanvasItem, p: Vector2) -> void:
 		var cnt := str(e["n"])
 		PF.draw_text(ci, Vector2(p.x + 16 - PF.text_width(cnt), y), cnt, 1, Color(0.75, 0.75, 0.8, a), OUTLINE)
 		_draw_arrow(ci, Vector2(p.x + 26, y + 3.5), int(e["dir"]))
-		if e["p"]:
-			PF.draw_text(ci, Vector2(p.x + 34, y), "P", 1, Color(1, 0.55, 0.45), OUTLINE)
-		if e["k"]:
-			PF.draw_text(ci, Vector2(p.x + 42, y), "K", 1, Color(0.5, 0.75, 1.0), OUTLINE)
+		var bx := p.x + 34.0
+		var btns: Array = e["btns"]
+		for b in btns.slice(0, 2):
+			var label := str(b).to_upper()
+			var col := Color(1, 0.55, 0.45) if str(b).ends_with("p") else Color(0.5, 0.75, 1.0)
+			PF.draw_text(ci, Vector2(bx, y), label, 1, col, OUTLINE)
+			bx += 17.0
 
 
 func _draw_arrow(ci: CanvasItem, c: Vector2, dir: int) -> void:

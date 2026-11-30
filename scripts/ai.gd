@@ -1,5 +1,6 @@
 extends RefCounted
-## Simple CPU opponent. Produces the same input dictionary a human player would.
+## Simple CPU opponent. Produces the same input dictionary a human player would
+## (six attack buttons: lp mp hp lk mk hk, plus "special" / "str" shortcuts for special moves).
 
 var skill := 0.65          # 0.0 (easy) .. 1.0 (hard)
 var hold := 0
@@ -9,12 +10,29 @@ var handled_proj := -1
 
 
 func _neutral() -> Dictionary:
-	return {"x": 0, "y": 0, "p": false, "k": false, "special": ""}
+	return {"x": 0, "y": 0, "special": "", "str": "m",
+		"lp": false, "mp": false, "hp": false, "lk": false, "mk": false, "hk": false}
 
 
 func _set_plan(p: Dictionary, frames: int) -> void:
 	plan = p
 	hold = frames
+
+
+## Pick a strength: up close lights are favoured (fast), further out mediums and heavies (reach).
+func _strength(dist: float) -> String:
+	var r := randf()
+	if dist < 34.0:
+		return "l" if r < 0.55 else ("m" if r < 0.85 else "h")
+	if dist < 50.0:
+		return "l" if r < 0.25 else ("m" if r < 0.7 else "h")
+	return "l" if r < 0.1 else ("m" if r < 0.5 else "h")
+
+
+func _special(inp: Dictionary, name: String) -> void:
+	inp["special"] = name
+	var r := randf()
+	inp["str"] = "l" if r < 0.3 else ("m" if r < 0.7 else "h")
 
 
 func think(me, opp, projectiles: Array) -> Dictionary:
@@ -26,13 +44,13 @@ func think(me, opp, projectiles: Array) -> Dictionary:
 	# jump-in: attack on the way down
 	if me.state == "air":
 		if not me.air_attacked and dist < 58.0 and me.vel.y > -1.5:
-			inp["k"] = true
+			inp[["mk", "hk", "hp"][randi() % 3]] = true
 		return inp
 
 	# confirm a landed normal into a special
 	if me.state == "attack" and me.move_hit and me.move.get("cancel", false):
 		if randf() < 0.3 * skill:
-			inp["special"] = "upper" if (me.projectile_out or randf() < 0.4) else "fireball"
+			_special(inp, "upper" if (me.projectile_out or randf() < 0.4) else "fireball")
 		return inp
 
 	if not me.is_actionable():
@@ -60,19 +78,23 @@ func think(me, opp, projectiles: Array) -> Dictionary:
 			var high: bool = opp.move.get("lvl", "mid") == "high"
 			_set_plan({"x": -fwd, "y": 1 if (low or (not high and randf() < 0.4)) else 0}, 20)
 
-	# anti-air
+	# anti-air: rising uppercut or crouching heavy punch
 	if opp.airborne and opp.state != "juggle" and opp.state != "ko" and dist < 78.0 and dist > 12.0 and opp.vel.y > -2.5:
 		if randf() < 0.07 * skill:
-			inp["special"] = "upper"
+			if randf() < 0.6:
+				_special(inp, "upper")
+			else:
+				inp["y"] = 1
+				inp["hp"] = true
 			hold = 0
 			return inp
 
-	# punish a whiffed attack
+	# punish a whiffed attack with a sweep
 	if opp.state == "attack" and not opp.airborne and dist < 64.0 and hold <= 0:
 		var recov: bool = int(opp.move_t) > int(opp.move["s"]) + int(opp.move["a"])
 		if recov and randf() < 0.25 * skill:
 			inp["y"] = 1
-			inp["k"] = true
+			inp["hk"] = true
 			return inp
 
 	if hold > 0:
@@ -83,20 +105,20 @@ func think(me, opp, projectiles: Array) -> Dictionary:
 
 	# super when charged
 	if me.meter >= 100.0 and dist < 220.0 and not me.projectile_out and randf() < 0.012:
-		inp["special"] = "super"
+		_special(inp, "super")
 		return inp
 
 	var r := randf()
 	if dist > 170.0:
 		if r < 0.025 + 0.02 * skill and not me.projectile_out:
-			inp["special"] = "fireball"
+			_special(inp, "fireball")
 		elif r < 0.04:
 			_set_plan({"x": fwd, "y": -1}, 1)
 		else:
 			_set_plan({"x": fwd}, randi_range(10, 30))
-	elif dist > 58.0:
+	elif dist > 62.0:
 		if r < 0.02 and not me.projectile_out:
-			inp["special"] = "fireball"
+			_special(inp, "fireball")
 		elif r < 0.035:
 			_set_plan({"x": fwd, "y": -1}, 1)
 		elif r < 0.12:
@@ -107,17 +129,18 @@ func think(me, opp, projectiles: Array) -> Dictionary:
 			_set_plan({}, randi_range(4, 12))
 	else:
 		if r < 0.10 + 0.08 * skill:
+			var st := _strength(dist)
 			var a := randf()
-			if a < 0.35:
-				inp["p"] = true
-			elif a < 0.6:
-				inp["k"] = true
-			elif a < 0.8:
+			if a < 0.3:
+				inp[st + "p"] = true
+			elif a < 0.55:
+				inp[st + "k"] = true
+			elif a < 0.75:
 				inp["y"] = 1
-				inp["p"] = true
+				inp[st + "p"] = true
 			else:
 				inp["y"] = 1
-				inp["k"] = true
+				inp[st + "k"] = true
 		elif r < 0.16:
 			_set_plan({"x": -fwd}, 10)
 		elif r < 0.19:
