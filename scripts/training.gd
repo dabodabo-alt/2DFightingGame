@@ -12,7 +12,7 @@ const ITEMS := [
 	["DUMMY GUARD", "guard", ["OFF", "ALL"]],
 	["DUMMY THROW TECH", "tech", ["OFF", "ON"]],
 	["HP RECOVERY", "recover", ["OFF", "ON"]],
-	["POWER GAUGE", "meter", ["NORMAL", "ALWAYS MAX"]],
+	["POWER GAUGE", "meter", ["AUTO REFILL", "ALWAYS MAX", "NORMAL"]],
 	["DAMAGE INFO", "dmg_pos", ["TOP CENTER", "TOP LEFT", "TOP RIGHT", "OFF"]],
 	["INPUT HISTORY", "history", ["OFF", "ON"]],
 	["FRAME METER", "frames", ["OFF", "ON"]],
@@ -45,6 +45,7 @@ var scaling := 100
 
 # HP recovery timers
 var recover_t := [0, 0]
+var meter_t := [0, 0]
 
 # input history: newest first, {dir, p, k, n}
 var history: Array = []
@@ -146,9 +147,24 @@ func after_step(p1, p2) -> void:
 				recover_t[i] = 0
 		else:
 			recover_t[i] = 0
-		if int(settings["meter"]) == 1:
-			f.meter = 100.0
+		# power gauge: 0 = refills to MAX a second after the super is over, 1 = always MAX, 2 = normal
+		match int(settings["meter"]):
+			0:
+				if f.meter < 100.0 and f.is_actionable() and not f.projectile_out:
+					meter_t[i] += 1
+					if meter_t[i] >= 60:
+						f.meter = 100.0
+						meter_t[i] = 0
+				else:
+					meter_t[i] = 0
+			1:
+				f.meter = 100.0
 	_record_frames(p1.frame_code(), p2.frame_code())
+
+
+## Gauge at the start of a training session / after a reset.
+func start_meter() -> float:
+	return 0.0 if int(settings["meter"]) == 2 else 100.0
 
 
 func _record_frames(c1: int, c2: int) -> void:

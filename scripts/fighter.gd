@@ -60,11 +60,12 @@ const MOVES := {
 		"dmg": 8.5, "hs": 20, "bs": 14, "push": 3.0, "lvl": "high", "stop": 10, "air": true},
 	# --- specials (punch strength changes speed / height / damage)
 	"fireball": {"s": 12, "a": 2, "r": 24, "p1": "fb1", "p2": "fb2", "p3": "fb2"},
-	"upper_l": {"s": 3, "a": 10, "r": 0, "p1": "crouch", "p2": "up2", "box": [2, -84, 18, 40],
+	# uppercut hitbox reaches well forward and low so it combos from light / medium normals
+	"upper_l": {"s": 3, "a": 10, "r": 0, "p1": "crouch", "p2": "up2", "box": [4, -82, 34, 66],
 		"dmg": 10, "hs": 30, "bs": 14, "push": 2.0, "lvl": "mid", "stop": 10, "kd": true, "inv": 5, "chip": 1.0},
-	"upper_m": {"s": 3, "a": 12, "r": 0, "p1": "crouch", "p2": "up2", "box": [2, -84, 18, 40],
+	"upper_m": {"s": 3, "a": 12, "r": 0, "p1": "crouch", "p2": "up2", "box": [4, -84, 36, 68],
 		"dmg": 12, "hs": 30, "bs": 14, "push": 2.0, "lvl": "mid", "stop": 11, "kd": true, "inv": 7, "chip": 1.0},
-	"upper_h": {"s": 3, "a": 14, "r": 0, "p1": "crouch", "p2": "up2", "box": [2, -84, 18, 40],
+	"upper_h": {"s": 3, "a": 14, "r": 0, "p1": "crouch", "p2": "up2", "box": [4, -86, 38, 70],
 		"dmg": 14, "hs": 30, "bs": 14, "push": 2.0, "lvl": "mid", "stop": 12, "kd": true, "inv": 9, "chip": 1.5},
 	"super": {"s": 8, "a": 2, "r": 36, "p1": "fb1", "p2": "fb2", "p3": "fb2"},
 	# --- throw (LP+LK): no hitbox, main checks THROW_RANGE during the active frames
@@ -78,6 +79,17 @@ const THROW_HOLD_X := 20.0    # where the victim is held
 const THROW_RELEASE := 16     # frame of the toss (damage)
 const THROW_TOTAL := 30       # thrower's total animation
 const TECH_WINDOW := 7        # frames after being grabbed in which LP+LK breaks the throw
+
+## Accepted uppercut inputs (direction runs, neutral ignored)
+const UPPER_MOTIONS := [[6, 2, 3], [6, 3, 6], [6, 3, 2, 3, 6], [6, 3, 2, 3]]
+
+## Forward dash (66) and backstep (44)
+const DASH_GAP := 8           # max neutral frames between the two taps
+const DASH_FRAMES := 16
+const DASH_SPEED := 5.5       # ~44 units forward
+const BACKSTEP_FRAMES := 20
+const BACKSTEP_SPEED := 4.6   # ~46 units back
+const BACKSTEP_INVULN := 6    # strike invincible frames at the start of a backstep
 
 ## Per-strength numbers for special moves.
 const FIREBALL_SPEED := {"l": 0.75, "m": 1.0, "h": 1.3}
@@ -121,6 +133,7 @@ var lk_age := 99
 var throw_input := 0   # > 0 while an LP+LK throw input is buffered
 var throw_back := false
 var throw_protect := 0 # frames during which this fighter can't be thrown
+var inp_dash := ""
 var projectile_out := false
 var wins := 0
 var events: Array = []
@@ -207,10 +220,15 @@ func step(inp: Dictionary, opp) -> void:
 	var special: String = inp.get("special", "")
 	if special != "":
 		move_str = inp.get("str", "m")
+	inp_dash = inp.get("dash", "")   # CPU shortcut for 66 / 44
 
 	match state:
 		"idle", "walk", "crouch":
 			_ground_control(dir, special, opp)
+		"dash_f":
+			_dash_step(true)
+		"dash_b":
+			_dash_step(false)
 		"throw":
 			_throw_step(opp)
 		"thrown":
@@ -286,6 +304,41 @@ func feed_input(inp: Dictionary, decay: bool) -> void:
 		throw_input = 6
 	elif decay and throw_input > 0:
 		throw_input -= 1
+
+
+## True on the frame direction `d` is pressed again after a short release (66 or 44).
+## The release frames must be neutral, so motions like 63236 never count as a dash.
+func _double_tap(d: int) -> bool:
+	var n := history.size()
+	if n < 3 or history[n - 1] != d or history[n - 2] == d:
+		return false
+	var i := n - 2
+	var gap := 0
+	while i >= 0 and history[i] == 5 and gap <= DASH_GAP:
+		gap += 1
+		i -= 1
+	return gap >= 1 and gap <= DASH_GAP and i >= 0 and history[i] == d
+
+
+func _start_dash(forward: bool) -> void:
+	set_state("dash_f" if forward else "dash_b")
+	move = {}
+	crouching = false
+	if not forward:
+		invuln = BACKSTEP_INVULN       # strike invincible at the start
+		throw_protect = BACKSTEP_FRAMES
+	events.append({"type": "dust", "x": pos.x})
+	events.append({"type": "sound", "name": "swing", "pitch": 0.7})
+
+
+## Speed falls off linearly: total distance is about speed * frames / 2.
+func _dash_step(forward: bool) -> void:
+	var frames := DASH_FRAMES if forward else BACKSTEP_FRAMES
+	var spd := DASH_SPEED if forward else BACKSTEP_SPEED
+	var k := 1.0 - float(state_t - 1) / float(frames)
+	pos.x += (1.0 if forward else -1.0) * facing * spd * maxf(k, 0.0)
+	if state_t >= frames:
+		set_state("idle")
 
 
 func _is_normal() -> bool:
@@ -370,6 +423,12 @@ func _ground_control(dir: int, special: String, opp) -> void:
 	if buf_btn != "":
 		_start_move(("cr_" if crouching else "st_") + _take_button())
 		return
+	if not crouching and (_double_tap(6) or inp_dash == "f"):
+		_start_dash(true)
+		return
+	if not crouching and (_double_tap(4) or inp_dash == "b"):
+		_start_dash(false)
+		return
 	if dir >= 7:
 		set_state("air")
 		airborne = true
@@ -410,6 +469,37 @@ func _motion(seq: Array, window: int) -> bool:
 	return false
 
 
+## Recent stick directions with repeats and neutral (5) removed, oldest first.
+## e.g. holding 6, releasing, 2, 3 → [6, 2, 3]
+func _runs(window: int) -> Array:
+	var out: Array = []
+	for i in range(maxi(0, history.size() - window), history.size()):
+		var d: int = history[i]
+		if d != 5 and (out.is_empty() or out[out.size() - 1] != d):
+			out.append(d)
+	return out
+
+
+func _ends_with(runs: Array, seq: Array) -> bool:
+	if runs.size() < seq.size():
+		return false
+	var off := runs.size() - seq.size()
+	for i in seq.size():
+		if int(runs[off + i]) != int(seq[i]):
+			return false
+	return true
+
+
+## Uppercut: 623, plus the lenient 636 and 63236 (and 6323 when released early).
+## Walking forward then 236 gives [6, 2, 3, 6], which matches none of these, so it stays a fireball.
+func _upper_motion() -> bool:
+	var r := _runs(18)
+	for seq in UPPER_MOTIONS:
+		if _ends_with(r, seq):
+			return true
+	return false
+
+
 func _punch_buffered() -> bool:
 	return buf_btn == "lp" or buf_btn == "mp" or buf_btn == "hp"
 
@@ -433,21 +523,11 @@ func _swing_pitch() -> float:
 func _try_special(special: String) -> bool:
 	var want := special
 	if want == "" and _punch_buffered():
-		# When the stick ends on forward (6), the player meant 236, even if an earlier
-		# forward walk also completes 623 — so check the fireball first in that case.
-		var last_dir := 5
-		for i in range(history.size() - 1, maxi(-1, history.size() - 10), -1):
-			if history[i] != 5:
-				last_dir = history[i]
-				break
-		var ends_forward: bool = last_dir == 6
 		if meter >= 100.0 and _motion([2, 3, 6, 2, 3, 6], 34):
 			want = "super"
-		elif ends_forward and _motion([2, 3, 6], 16):
-			want = "fireball"
-		elif _motion([6, 2, 3], 16):
+		elif _upper_motion():
 			want = "upper"
-		elif _motion([2, 3, 6], 16):
+		elif _ends_with(_runs(16), [2, 3, 6]):
 			want = "fireball"
 		if want != "":
 			move_str = buf_btn.substr(0, 1)   # "l" / "m" / "h" from the punch used
@@ -659,6 +739,8 @@ func frame_code() -> int:
 			return 2
 		"thrown":
 			return 4
+		"dash_f", "dash_b":
+			return 5
 	return 0
 
 
@@ -704,6 +786,8 @@ func pose_name() -> String:
 			return "toss_b" if throw_back else "toss_f"
 		"thrown":
 			return "air_hurt" if pos.y < -10.0 else "hurt"
+		"dash_f", "dash_b":
+			return state
 	return "idle"
 
 

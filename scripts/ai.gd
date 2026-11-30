@@ -10,7 +10,7 @@ var handled_proj := -1
 
 
 func _neutral() -> Dictionary:
-	return {"x": 0, "y": 0, "special": "", "str": "m",
+	return {"x": 0, "y": 0, "special": "", "str": "m", "dash": "",
 		"lp": false, "mp": false, "hp": false, "lk": false, "mk": false, "hk": false}
 
 
@@ -119,6 +119,8 @@ func think(me, opp, projectiles: Array) -> Dictionary:
 	elif dist > 62.0:
 		if r < 0.02 and not me.projectile_out:
 			_special(inp, "fireball")
+		elif r < 0.03:
+			inp["dash"] = "f"
 		elif r < 0.035:
 			_set_plan({"x": fwd, "y": -1}, 1)
 		elif r < 0.12:
@@ -146,6 +148,8 @@ func think(me, opp, projectiles: Array) -> Dictionary:
 			else:
 				inp["y"] = 1
 				inp[st + "k"] = true
+		elif r < 0.13:
+			inp["dash"] = "b"
 		elif r < 0.16:
 			_set_plan({"x": -fwd}, 10)
 		elif r < 0.19:

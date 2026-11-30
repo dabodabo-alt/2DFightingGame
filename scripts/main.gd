@@ -349,6 +349,9 @@ func _start_match(c1: int, c2: int) -> void:
 	p2.no_ko = training
 	round_num = 1
 	tr.reset_stats()
+	if training:
+		p1.meter = tr.start_meter()
+		p2.meter = tr.start_meter()
 	_start_round()
 
 
