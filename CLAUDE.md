@@ -77,6 +77,12 @@
   - `--shots=フォルダ` 60フレームごとにスクリーンショットを保存し、1800フレームで終了（`--headless` なしで実行する）
 - 画面付きで実行するとゲームのウィンドウが一時的に表示される
 
+## exe の書き出し
+- `export_presets.cfg` の "Windows Desktop"（x86_64、PCK を exe に埋め込み、リソース書き換えなし）
+- コマンド: `--headless --path "C:\2D格ゲー" --export-release "Windows Desktop" "C:/2D格ゲー/export/DOT_FIST.exe"`
+- テンプレートは `%APPDATA%\Godot\export_templates\4.7.2.stable\`（デスクトップPCには Windows x86_64 用のみ導入済み。ノートPCは未導入）
+- 実測: exe 104.3MB / zip 36.4MB、実行時メモリ約186MB。書き出した exe でも `-- --demo` などの起動オプションは使える
+
 ## Git の運用
 - リモート: GitHub の非公開リポジトリ（`origin`）
 - 作業前に `git pull`、作業後に commit → push。2台で同時に作業しない
