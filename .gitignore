@@ -5,6 +5,7 @@
 export/
 *.exe
 *.pck
+*.zip
 
 # Screenshots written by the --shots debug option
 shots/
