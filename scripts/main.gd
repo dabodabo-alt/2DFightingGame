@@ -748,7 +748,7 @@ func _apply_attack(a, v, m: Dictionary, center: Vector2, dir: int, from_proj: bo
 		v.meter = minf(100.0, v.meter + dmg * 0.7)
 		stage.cheer(0.6 if heavy else 0.3)
 		if v.combo >= 2:
-			combo_disp[a.idx] = {"n": v.combo, "t": 70}
+			combo_disp[a.idx] = {"n": v.combo, "t": 70, "pop": 4}
 		if v.hp <= 0.0 and not v.no_ko:
 			hitstop = 40
 			shake = 8.0
@@ -1080,13 +1080,39 @@ func _draw_hud() -> void:
 	# power meters
 	_draw_meter(Vector2(16, 256), p1, false)
 	_draw_meter(Vector2(W - 116, 256), p2, true)
-	# combo counter
+	_draw_combo_counters()
+
+
+## Compact "N HIT COMBO" at the attacker's screen edge (VS and training).
+## Shown from the 2nd hit, lingers a moment after the combo ends, then fades out.
+func _draw_combo_counters() -> void:
 	for i in 2:
 		var c: Dictionary = combo_disp[i]
-		if int(c["t"]) > 0 and int(c["n"]) >= 2:
-			var txt := str(c["n"]) + " HITS"
-			var x := 16.0 if i == 0 else W - 16.0 - PF.text_width(txt, 2)
-			PF.draw_text(self, Vector2(x, 62), txt, 2, Color.WHITE, OUTLINE, gold_rows)
+		var t: int = c["t"]
+		if t <= 0 or int(c["n"]) < 2:
+			continue
+		var a := clampf(t / 20.0, 0.0, 1.0)
+		var num := str(c["n"])
+		var label := "HIT COMBO"
+		var w := PF.text_width(num, 2) + 4 + PF.text_width(label, 1)
+		var x := 12.0
+		if i == 0 and training and int(tr.settings["history"]) == 1:
+			x = 90.0   # keep clear of the input history panel
+		if i == 1:
+			x = W - 12.0 - w
+		var y := 92.0
+		var rows: Array = []
+		for col in gold_rows:
+			var cc: Color = col
+			cc.a = a
+			rows.append(cc)
+		var ol := OUTLINE
+		ol.a = a
+		# a small bounce when the count goes up
+		var bump := 1.0 if int(c.get("pop", 0)) > 0 else 0.0
+		PF.draw_text(self, Vector2(x, y - bump), num, 2, Color.WHITE, ol, rows)
+		PF.draw_text(self, Vector2(x + PF.text_width(num, 2) + 4, y + 7), label, 1, Color(1, 1, 1, a), ol)
+		c["pop"] = maxi(int(c.get("pop", 0)) - 1, 0)
 
 
 func _draw_bar(pos: Vector2, w: float, f, flip: bool) -> void:

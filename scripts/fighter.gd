@@ -18,45 +18,45 @@ const BUTTONS := ["hp", "mp", "lp", "hk", "mk", "lk"]   # strongest first (wins 
 ## Light = fast & safe & weak, Heavy = slow & punishable & strong, Medium = in between.
 const MOVES := {
 	# --- standing punches
-	"st_lp": {"s": 3, "a": 2, "r": 6, "p1": "lp1", "p2": "lp2", "box": [10, -61, 19, 9],
+	"st_lp": {"s": 3, "a": 2, "r": 6, "p1": "lp1", "p2": "lp2", "box": [10, -61, 20, 9],
 		"dmg": 3, "hs": 12, "bs": 9, "push": 2.5, "lvl": "mid", "stop": 6},
-	"st_mp": {"s": 5, "a": 3, "r": 10, "p1": "mp1", "p2": "mp2", "box": [12, -61, 23, 10],
+	"st_mp": {"s": 5, "a": 3, "r": 10, "p1": "mp1", "p2": "mp2", "box": [12, -61, 24, 10],
 		"dmg": 6, "hs": 17, "bs": 13, "push": 3.5, "lvl": "mid", "stop": 8},
-	"st_hp": {"s": 8, "a": 4, "r": 18, "p1": "hp1", "p2": "hp2", "box": [14, -62, 26, 12],
+	"st_hp": {"s": 8, "a": 4, "r": 18, "p1": "hp1", "p2": "hp2", "box": [14, -62, 28, 12],
 		"dmg": 9, "hs": 24, "bs": 15, "push": 5.0, "lvl": "mid", "stop": 11},
 	# --- standing kicks
-	"st_lk": {"s": 4, "a": 2, "r": 8, "p1": "lk1", "p2": "lk2", "box": [12, -28, 20, 10],
+	"st_lk": {"s": 4, "a": 2, "r": 8, "p1": "lk1", "p2": "lk2", "box": [12, -29, 23, 11],
 		"dmg": 3, "hs": 13, "bs": 10, "push": 2.5, "lvl": "mid", "stop": 6},
-	"st_mk": {"s": 6, "a": 3, "r": 12, "p1": "hk1", "p2": "mk2", "box": [14, -44, 24, 12],
+	"st_mk": {"s": 6, "a": 3, "r": 12, "p1": "hk1", "p2": "mk2", "box": [14, -45, 27, 12],
 		"dmg": 6, "hs": 18, "bs": 14, "push": 3.5, "lvl": "mid", "stop": 8},
-	"st_hk": {"s": 9, "a": 4, "r": 20, "p1": "hk1", "p2": "hk2", "box": [12, -54, 26, 14],
+	"st_hk": {"s": 9, "a": 4, "r": 20, "p1": "hk1", "p2": "hk2", "box": [14, -57, 32, 15],
 		"dmg": 10, "hs": 25, "bs": 17, "push": 5.5, "lvl": "mid", "stop": 11},
 	# --- crouching punches
 	"cr_lp": {"s": 3, "a": 2, "r": 6, "p1": "crouch", "p2": "clp2", "box": [12, -42, 19, 9],
 		"dmg": 3, "hs": 12, "bs": 9, "push": 2.5, "lvl": "mid", "stop": 6, "crouch": true},
-	"cr_mp": {"s": 5, "a": 3, "r": 11, "p1": "crouch", "p2": "cmp2", "box": [14, -44, 22, 10],
+	"cr_mp": {"s": 5, "a": 3, "r": 11, "p1": "crouch", "p2": "cmp2", "box": [14, -44, 24, 10],
 		"dmg": 6, "hs": 17, "bs": 13, "push": 3.5, "lvl": "mid", "stop": 8, "crouch": true},
-	"cr_hp": {"s": 7, "a": 4, "r": 20, "p1": "crouch", "p2": "chp2", "box": [2, -82, 20, 34],
+	"cr_hp": {"s": 7, "a": 4, "r": 20, "p1": "crouch", "p2": "chp2", "box": [2, -84, 24, 36],
 		"dmg": 9, "hs": 24, "bs": 16, "push": 4.0, "lvl": "mid", "stop": 11, "crouch": true},
 	# --- crouching kicks (all must be blocked low)
-	"cr_lk": {"s": 4, "a": 2, "r": 7, "p1": "crouch", "p2": "clk2", "box": [12, -10, 18, 10],
+	"cr_lk": {"s": 4, "a": 2, "r": 7, "p1": "crouch", "p2": "clk2", "box": [12, -10, 22, 10],
 		"dmg": 2.5, "hs": 12, "bs": 9, "push": 2.5, "lvl": "low", "stop": 6, "crouch": true},
-	"cr_mk": {"s": 6, "a": 3, "r": 13, "p1": "chk1", "p2": "cmk2", "box": [12, -10, 24, 10],
+	"cr_mk": {"s": 6, "a": 3, "r": 13, "p1": "chk1", "p2": "cmk2", "box": [12, -10, 29, 10],
 		"dmg": 5.5, "hs": 17, "bs": 13, "push": 3.0, "lvl": "low", "stop": 8, "crouch": true},
-	"cr_hk": {"s": 8, "a": 4, "r": 22, "p1": "chk1", "p2": "chk2", "box": [10, -12, 27, 12],
+	"cr_hk": {"s": 8, "a": 4, "r": 22, "p1": "chk1", "p2": "chk2", "box": [10, -12, 36, 12],
 		"dmg": 9, "hs": 20, "bs": 13, "push": 3.0, "lvl": "low", "stop": 10, "kd": true, "crouch": true},
 	# --- jumping attacks (must be blocked standing)
-	"j_lp": {"s": 3, "a": 40, "r": 0, "p1": "jlp", "p2": "jlp", "box": [10, -54, 17, 10],
+	"j_lp": {"s": 3, "a": 40, "r": 0, "p1": "jlp", "p2": "jlp", "box": [10, -54, 18, 10],
 		"dmg": 4, "hs": 14, "bs": 10, "push": 2.0, "lvl": "high", "stop": 6, "air": true},
-	"j_mp": {"s": 5, "a": 40, "r": 0, "p1": "jump", "p2": "jmp", "box": [10, -52, 21, 12],
+	"j_mp": {"s": 5, "a": 40, "r": 0, "p1": "jump", "p2": "jmp", "box": [10, -52, 22, 12],
 		"dmg": 6, "hs": 17, "bs": 12, "push": 2.5, "lvl": "high", "stop": 8, "air": true},
-	"j_hp": {"s": 7, "a": 40, "r": 0, "p1": "jump", "p2": "jhp", "box": [8, -46, 22, 16],
+	"j_hp": {"s": 7, "a": 40, "r": 0, "p1": "jump", "p2": "jhp", "box": [8, -46, 26, 16],
 		"dmg": 8.5, "hs": 20, "bs": 14, "push": 3.0, "lvl": "high", "stop": 10, "air": true},
-	"j_lk": {"s": 3, "a": 40, "r": 0, "p1": "jump", "p2": "jlk", "box": [6, -36, 16, 14],
+	"j_lk": {"s": 3, "a": 40, "r": 0, "p1": "jump", "p2": "jlk", "box": [6, -36, 22, 14],
 		"dmg": 4, "hs": 14, "bs": 10, "push": 2.0, "lvl": "high", "stop": 6, "air": true},
-	"j_mk": {"s": 5, "a": 40, "r": 0, "p1": "jump", "p2": "jmk", "box": [10, -36, 21, 14],
+	"j_mk": {"s": 5, "a": 40, "r": 0, "p1": "jump", "p2": "jmk", "box": [10, -36, 25, 14],
 		"dmg": 6, "hs": 17, "bs": 12, "push": 2.5, "lvl": "high", "stop": 8, "air": true},
-	"j_hk": {"s": 7, "a": 40, "r": 0, "p1": "jump", "p2": "jhk", "box": [10, -34, 24, 16],
+	"j_hk": {"s": 7, "a": 40, "r": 0, "p1": "jump", "p2": "jhk", "box": [10, -34, 30, 16],
 		"dmg": 8.5, "hs": 20, "bs": 14, "push": 3.0, "lvl": "high", "stop": 10, "air": true},
 	# --- specials (punch strength changes speed / height / damage)
 	"fireball": {"s": 12, "a": 2, "r": 24, "p1": "fb1", "p2": "fb2", "p3": "fb2"},
@@ -654,13 +654,13 @@ func limb_box() -> Rect2:
 func hurtbox() -> Rect2:
 	if invuln > 0 or is_down() or state == "win" or state == "ko" or state == "throw" or state == "thrown":
 		return Rect2()
-	var r := Rect2(-10, -68, 22, 68)
+	var r := Rect2(-12, -68, 26, 68)
 	if state == "juggle":
 		r = Rect2(-16, -48, 30, 30)
 	elif airborne:
-		r = Rect2(-10, -66, 22, 52)
+		r = Rect2(-12, -66, 25, 52)
 	elif crouching:
-		r = Rect2(-11, -48, 26, 48)
+		r = Rect2(-13, -48, 30, 48)
 	return _to_world(r)
 
 
