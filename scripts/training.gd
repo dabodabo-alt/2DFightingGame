@@ -10,6 +10,7 @@ const OUTLINE := Color(0.1, 0.06, 0.13)
 const ITEMS := [
 	["DUMMY ACTION", "dummy", ["STAND", "CROUCH", "JUMP"]],
 	["DUMMY GUARD", "guard", ["OFF", "ALL"]],
+	["DUMMY THROW TECH", "tech", ["OFF", "ON"]],
 	["HP RECOVERY", "recover", ["OFF", "ON"]],
 	["POWER GAUGE", "meter", ["NORMAL", "ALWAYS MAX"]],
 	["DAMAGE INFO", "dmg_pos", ["TOP CENTER", "TOP LEFT", "TOP RIGHT", "OFF"]],
@@ -32,7 +33,7 @@ const FM_COLORS := [
 	Color(0.6, 0.42, 0.75),    # 6 knockdown
 ]
 
-var settings := {"dummy": 0, "guard": 0, "recover": 1, "meter": 0, "dmg_pos": 0, "history": 1, "frames": 1, "boxes": 0}
+var settings := {"dummy": 0, "guard": 0, "tech": 0, "recover": 1, "meter": 0, "dmg_pos": 0, "history": 1, "frames": 1, "boxes": 0}
 var menu_idx := 0
 
 # damage info
@@ -236,7 +237,7 @@ func draw_menu(ci: CanvasItem, W: float, H: float, frame: int) -> void:
 	PF.draw_centered(ci, W / 2.0, 42, "TRAINING SETTINGS", 2, Color.WHITE, OUTLINE, [])
 	for i in ITEMS.size():
 		var item: Array = ITEMS[i]
-		var y := 66.0 + i * 14.0
+		var y := 64.0 + i * 13.0
 		var on := i == menu_idx
 		if on:
 			ci.draw_rect(Rect2(box.position.x + 6, y - 3, box.size.x - 12, 13), Color(0.35, 0.25, 0.55, 0.8))

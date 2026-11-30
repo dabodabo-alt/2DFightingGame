@@ -48,7 +48,7 @@ func think(me, opp, projectiles: Array) -> Dictionary:
 		return inp
 
 	# confirm a landed normal into a special
-	if me.state == "attack" and me.move_hit and me.move.get("cancel", false):
+	if me.state == "attack" and me.move_hit and (me.move_name.begins_with("st_") or me.move_name.begins_with("cr_")):
 		if randf() < 0.3 * skill:
 			_special(inp, "upper" if (me.projectile_out or randf() < 0.4) else "fireball")
 		return inp
@@ -128,6 +128,11 @@ func think(me, opp, projectiles: Array) -> Dictionary:
 		else:
 			_set_plan({}, randi_range(4, 12))
 	else:
+		# throw a grounded opponent who is standing still or blocking
+		if dist < 30.0 and not opp.airborne and (opp.state == "idle" or opp.state == "crouch" or opp.guarding) and randf() < 0.05 * skill:
+			inp["lp"] = true
+			inp["lk"] = true
+			return inp
 		if r < 0.10 + 0.08 * skill:
 			var st := _strength(dist)
 			var a := randf()

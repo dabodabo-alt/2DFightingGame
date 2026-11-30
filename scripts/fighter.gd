@@ -14,35 +14,35 @@ const BUTTONS := ["hp", "mp", "lp", "hk", "mk", "lk"]   # strongest first (wins 
 ## s = startup frames, a = active frames, r = recovery frames
 ## box = hitbox [x, y, w, h] relative to feet, facing right
 ## dmg (HP 100 = full bar) / hs (hitstun) / bs (blockstun) / push / lvl (mid, low, high) / stop (hitstop)
-## cancel = can be cancelled into a special move on hit or block
+## Every grounded normal (st_* / cr_*) can be cancelled into a special move on hit or block.
 ## Light = fast & safe & weak, Heavy = slow & punishable & strong, Medium = in between.
 const MOVES := {
 	# --- standing punches
 	"st_lp": {"s": 3, "a": 2, "r": 6, "p1": "lp1", "p2": "lp2", "box": [10, -61, 19, 9],
-		"dmg": 3, "hs": 12, "bs": 9, "push": 2.5, "lvl": "mid", "stop": 6, "cancel": true},
+		"dmg": 3, "hs": 12, "bs": 9, "push": 2.5, "lvl": "mid", "stop": 6},
 	"st_mp": {"s": 5, "a": 3, "r": 10, "p1": "mp1", "p2": "mp2", "box": [12, -61, 23, 10],
-		"dmg": 6, "hs": 17, "bs": 13, "push": 3.5, "lvl": "mid", "stop": 8, "cancel": true},
+		"dmg": 6, "hs": 17, "bs": 13, "push": 3.5, "lvl": "mid", "stop": 8},
 	"st_hp": {"s": 8, "a": 4, "r": 18, "p1": "hp1", "p2": "hp2", "box": [14, -62, 26, 12],
-		"dmg": 9, "hs": 24, "bs": 15, "push": 5.0, "lvl": "mid", "stop": 11, "cancel": true},
+		"dmg": 9, "hs": 24, "bs": 15, "push": 5.0, "lvl": "mid", "stop": 11},
 	# --- standing kicks
 	"st_lk": {"s": 4, "a": 2, "r": 8, "p1": "lk1", "p2": "lk2", "box": [12, -28, 20, 10],
 		"dmg": 3, "hs": 13, "bs": 10, "push": 2.5, "lvl": "mid", "stop": 6},
 	"st_mk": {"s": 6, "a": 3, "r": 12, "p1": "hk1", "p2": "mk2", "box": [14, -44, 24, 12],
-		"dmg": 6, "hs": 18, "bs": 14, "push": 3.5, "lvl": "mid", "stop": 8, "cancel": true},
+		"dmg": 6, "hs": 18, "bs": 14, "push": 3.5, "lvl": "mid", "stop": 8},
 	"st_hk": {"s": 9, "a": 4, "r": 20, "p1": "hk1", "p2": "hk2", "box": [12, -54, 26, 14],
 		"dmg": 10, "hs": 25, "bs": 17, "push": 5.5, "lvl": "mid", "stop": 11},
 	# --- crouching punches
 	"cr_lp": {"s": 3, "a": 2, "r": 6, "p1": "crouch", "p2": "clp2", "box": [12, -42, 19, 9],
-		"dmg": 3, "hs": 12, "bs": 9, "push": 2.5, "lvl": "mid", "stop": 6, "cancel": true, "crouch": true},
+		"dmg": 3, "hs": 12, "bs": 9, "push": 2.5, "lvl": "mid", "stop": 6, "crouch": true},
 	"cr_mp": {"s": 5, "a": 3, "r": 11, "p1": "crouch", "p2": "cmp2", "box": [14, -44, 22, 10],
-		"dmg": 6, "hs": 17, "bs": 13, "push": 3.5, "lvl": "mid", "stop": 8, "cancel": true, "crouch": true},
+		"dmg": 6, "hs": 17, "bs": 13, "push": 3.5, "lvl": "mid", "stop": 8, "crouch": true},
 	"cr_hp": {"s": 7, "a": 4, "r": 20, "p1": "crouch", "p2": "chp2", "box": [2, -82, 20, 34],
-		"dmg": 9, "hs": 24, "bs": 16, "push": 4.0, "lvl": "mid", "stop": 11, "cancel": true, "crouch": true},
+		"dmg": 9, "hs": 24, "bs": 16, "push": 4.0, "lvl": "mid", "stop": 11, "crouch": true},
 	# --- crouching kicks (all must be blocked low)
 	"cr_lk": {"s": 4, "a": 2, "r": 7, "p1": "crouch", "p2": "clk2", "box": [12, -10, 18, 10],
-		"dmg": 2.5, "hs": 12, "bs": 9, "push": 2.5, "lvl": "low", "stop": 6, "cancel": true, "crouch": true},
+		"dmg": 2.5, "hs": 12, "bs": 9, "push": 2.5, "lvl": "low", "stop": 6, "crouch": true},
 	"cr_mk": {"s": 6, "a": 3, "r": 13, "p1": "chk1", "p2": "cmk2", "box": [12, -10, 24, 10],
-		"dmg": 5.5, "hs": 17, "bs": 13, "push": 3.0, "lvl": "low", "stop": 8, "cancel": true, "crouch": true},
+		"dmg": 5.5, "hs": 17, "bs": 13, "push": 3.0, "lvl": "low", "stop": 8, "crouch": true},
 	"cr_hk": {"s": 8, "a": 4, "r": 22, "p1": "chk1", "p2": "chk2", "box": [10, -12, 27, 12],
 		"dmg": 9, "hs": 20, "bs": 13, "push": 3.0, "lvl": "low", "stop": 10, "kd": true, "crouch": true},
 	# --- jumping attacks (must be blocked standing)
@@ -67,7 +67,17 @@ const MOVES := {
 	"upper_h": {"s": 3, "a": 14, "r": 0, "p1": "crouch", "p2": "up2", "box": [2, -84, 18, 40],
 		"dmg": 14, "hs": 30, "bs": 14, "push": 2.0, "lvl": "mid", "stop": 12, "kd": true, "inv": 9, "chip": 1.5},
 	"super": {"s": 8, "a": 2, "r": 36, "p1": "fb1", "p2": "fb2", "p3": "fb2"},
+	# --- throw (LP+LK): no hitbox, main checks THROW_RANGE during the active frames
+	"throw": {"s": 4, "a": 2, "r": 20, "p1": "grab1", "p2": "grab2", "p3": "grab_miss"},
 }
+
+## Throws: LP+LK close to a grounded opponent. Beats blocking, loses to attacks, can be teched.
+const THROW_RANGE := 34.0     # max distance in front of the thrower
+const THROW_DMG := 12.0
+const THROW_HOLD_X := 20.0    # where the victim is held
+const THROW_RELEASE := 16     # frame of the toss (damage)
+const THROW_TOTAL := 30       # thrower's total animation
+const TECH_WINDOW := 7        # frames after being grabbed in which LP+LK breaks the throw
 
 ## Per-strength numbers for special moves.
 const FIREBALL_SPEED := {"l": 0.75, "m": 1.0, "h": 1.3}
@@ -106,6 +116,11 @@ var history: Array[int] = []
 var buf_btn := ""      # buffered attack button: "lp" "mp" "hp" "lk" "mk" "hk"
 var buf_t := 0
 var move_str := "m"    # strength of the current special move: "l" "m" "h"
+var lp_age := 99       # frames since light punch / light kick were pressed (throw detection)
+var lk_age := 99
+var throw_input := 0   # > 0 while an LP+LK throw input is buffered
+var throw_back := false
+var throw_protect := 0 # frames during which this fighter can't be thrown
 var projectile_out := false
 var wins := 0
 var events: Array = []
@@ -136,6 +151,8 @@ func reset_round(x: float, face: int) -> void:
 	history.clear()
 	buf_btn = ""
 	buf_t = 0
+	throw_input = 0
+	throw_protect = 0
 	projectile_out = false
 	airborne = false
 	crouching = false
@@ -183,6 +200,62 @@ func step(inp: Dictionary, opp) -> void:
 		else:
 			hp_trail = maxf(hp, hp_trail - 0.6)
 
+	feed_input(inp, true)
+	if throw_protect > 0:
+		throw_protect -= 1
+	var dir: int = history[history.size() - 1]
+	var special: String = inp.get("special", "")
+	if special != "":
+		move_str = inp.get("str", "m")
+
+	match state:
+		"idle", "walk", "crouch":
+			_ground_control(dir, special, opp)
+		"throw":
+			_throw_step(opp)
+		"thrown":
+			pass   # positioned by the thrower; main checks for a throw tech
+		"air":
+			if not air_attacked and buf_btn != "":
+				air_attacked = true
+				_start_move("j_" + _take_button())
+			elif _air_physics():
+				_land(3)
+		"attack":
+			_attack_step(special)
+		"hitstun", "blockstun":
+			stun -= 1
+			vel.x *= 0.82
+			pos.x += vel.x
+			if stun <= 0:
+				set_state("crouch" if crouching else "idle")
+				combo = 0
+				throw_protect = 3   # can't be thrown the instant stun ends
+		"land":
+			stun -= 1
+			if stun <= 0:
+				set_state("idle")
+		"juggle", "ko":
+			if _air_physics():
+				events.append({"type": "dust", "x": pos.x})
+				events.append({"type": "sound", "name": "knock"})
+				set_state("ko_down" if state == "ko" else "down")
+		"down":
+			if state_t > 34:
+				set_state("getup")
+		"getup":
+			if state_t > 14:
+				set_state("idle")
+				combo = 0
+				throw_protect = 4
+		_:
+			pass
+	_animate()
+
+
+## Record one frame of input: direction history, button buffer and throw detection.
+## Also called during hitstop (decay = false) so motions and buttons entered then are not lost.
+func feed_input(inp: Dictionary, decay: bool) -> void:
 	# direction in numpad notation, relative to facing (6 = forward)
 	var fx: int = int(inp["x"]) * facing
 	var dir := 5 + fx
@@ -202,51 +275,68 @@ func step(inp: Dictionary, opp) -> void:
 	if pressed != "":
 		buf_btn = pressed
 		buf_t = 6
-	elif buf_t > 0:
+	elif decay and buf_t > 0:
 		buf_t -= 1
 		if buf_t == 0:
 			buf_btn = ""
-	var special: String = inp.get("special", "")
-	if special != "":
-		move_str = inp.get("str", "m")
+	# throw = light punch + light kick within 2 frames of each other
+	lp_age = 0 if inp.get("lp", false) else mini(lp_age + 1, 99)
+	lk_age = 0 if inp.get("lk", false) else mini(lk_age + 1, 99)
+	if (lp_age == 0 or lk_age == 0) and lp_age <= 2 and lk_age <= 2:
+		throw_input = 6
+	elif decay and throw_input > 0:
+		throw_input -= 1
 
-	match state:
-		"idle", "walk", "crouch":
-			_ground_control(dir, special, opp)
-		"air":
-			if not air_attacked and buf_btn != "":
-				air_attacked = true
-				_start_move("j_" + _take_button())
-			elif _air_physics():
-				_land(3)
-		"attack":
-			_attack_step(special)
-		"hitstun", "blockstun":
-			stun -= 1
-			vel.x *= 0.82
-			pos.x += vel.x
-			if stun <= 0:
-				set_state("crouch" if crouching else "idle")
-				combo = 0
-		"land":
-			stun -= 1
-			if stun <= 0:
-				set_state("idle")
-		"juggle", "ko":
-			if _air_physics():
-				events.append({"type": "dust", "x": pos.x})
-				events.append({"type": "sound", "name": "knock"})
-				set_state("ko_down" if state == "ko" else "down")
-		"down":
-			if state_t > 34:
-				set_state("getup")
-		"getup":
-			if state_t > 14:
-				set_state("idle")
-				combo = 0
-		_:
-			pass
-	_animate()
+
+func _is_normal() -> bool:
+	return move_name.begins_with("st_") or move_name.begins_with("cr_")
+
+
+# ------------------------------------------------------------------ throws
+
+func _start_throw(dir: int) -> void:
+	throw_input = 0
+	_take_button()
+	throw_back = dir == 4 or dir == 1 or dir == 7
+	_start_move("throw")
+
+
+## Called by main when the throw's active frames catch the opponent.
+func grab(victim) -> void:
+	move_hit = true
+	set_state("throw")
+	victim.set_state("thrown")
+	victim.move = {}
+	victim.airborne = false
+	victim.crouching = false
+	victim.vel = Vector2.ZERO
+	victim.facing = -facing
+	victim.pos = Vector2(pos.x + facing * THROW_HOLD_X, 0.0)
+	events.append({"type": "sound", "name": "block", "pitch": 0.6})
+
+
+## Held victim follows the thrower; the toss happens at THROW_RELEASE.
+func _throw_step(victim) -> void:
+	if victim.state != "thrown":
+		if state_t >= THROW_TOTAL:
+			set_state("idle")
+		return
+	var t := clampf(float(state_t - 4) / float(THROW_RELEASE - 4), 0.0, 1.0)
+	if throw_back:
+		# carry the victim over the shoulder to the other side
+		var hx := lerpf(THROW_HOLD_X, -THROW_HOLD_X, t)
+		victim.pos = Vector2(pos.x + facing * hx, -sin(t * PI) * 42.0)
+	else:
+		victim.pos = Vector2(pos.x + facing * (THROW_HOLD_X + t * 6.0), -sin(t * PI * 0.5) * 18.0)
+	if state_t == THROW_RELEASE:
+		var out := -facing if throw_back else facing
+		events.append({"type": "throw_hit", "victim": victim, "dir": out})
+
+
+func throwable() -> bool:
+	if airborne or invuln > 0 or throw_protect > 0:
+		return false
+	return state == "idle" or state == "walk" or state == "crouch" or state == "attack" or state == "land"
 
 
 ## Blend the drawn skeleton toward the target pose for smooth, in-between frames.
@@ -257,6 +347,8 @@ func _animate() -> void:
 	var k := 0.38
 	if state == "attack":
 		k = 0.62
+	elif state == "throw" or state == "thrown":
+		k = 0.5
 	elif state == "hitstun" or state == "blockstun" or state == "juggle" or state == "ko":
 		k = 0.7
 	elif state == "walk":
@@ -272,6 +364,9 @@ func _ground_control(dir: int, special: String, opp) -> void:
 	if (_punch_buffered() or special != "") and _try_special(special):
 		return
 	crouching = dir <= 3
+	if throw_input > 0 and not crouching:
+		_start_throw(dir)
+		return
 	if buf_btn != "":
 		_start_move(("cr_" if crouching else "st_") + _take_button())
 		return
@@ -338,8 +433,18 @@ func _swing_pitch() -> float:
 func _try_special(special: String) -> bool:
 	var want := special
 	if want == "" and _punch_buffered():
+		# When the stick ends on forward (6), the player meant 236, even if an earlier
+		# forward walk also completes 623 — so check the fireball first in that case.
+		var last_dir := 5
+		for i in range(history.size() - 1, maxi(-1, history.size() - 10), -1):
+			if history[i] != 5:
+				last_dir = history[i]
+				break
+		var ends_forward: bool = last_dir == 6
 		if meter >= 100.0 and _motion([2, 3, 6, 2, 3, 6], 34):
 			want = "super"
+		elif ends_forward and _motion([2, 3, 6], 16):
+			want = "fireball"
 		elif _motion([6, 2, 3], 16):
 			want = "upper"
 		elif _motion([2, 3, 6], 16):
@@ -365,6 +470,8 @@ func _start_move(mname: String) -> void:
 	move_t = 0
 	move_hit = false
 	move_serial += 1
+	if mname != "throw":
+		throw_input = 0
 	set_state("attack")
 	crouching = move.get("crouch", false)
 	if not move.get("air", false):
@@ -385,8 +492,12 @@ func _attack_step(special: String) -> void:
 	var r: int = move["r"]
 	if move_name == "fireball":
 		r = int(FIREBALL_RECOVERY[move_str])
-	# normals that connect can be cancelled into a special move
-	if move.get("cancel", false) and move_hit and move_t <= s + a + 8:
+	# a light normal started a frame or two before LP+LK completed becomes a throw
+	if throw_input > 0 and move_t <= 2 and move_name in ["st_lp", "st_lk"]:
+		_start_throw(history[history.size() - 1])
+		return
+	# grounded normals that connect (hit or block) can be cancelled into a special move
+	if _is_normal() and move_hit and move_t <= s + a + 8:
 		if (_punch_buffered() or special != "") and _try_special(special):
 			return
 	if move_t == s + 1:
@@ -461,7 +572,7 @@ func limb_box() -> Rect2:
 
 
 func hurtbox() -> Rect2:
-	if invuln > 0 or is_down() or state == "win" or state == "ko":
+	if invuln > 0 or is_down() or state == "win" or state == "ko" or state == "throw" or state == "thrown":
 		return Rect2()
 	var r := Rect2(-10, -68, 22, 68)
 	if state == "juggle":
@@ -544,6 +655,10 @@ func frame_code() -> int:
 			return 5
 		"juggle", "down", "getup", "ko", "ko_down":
 			return 6
+		"throw":
+			return 2
+		"thrown":
+			return 4
 	return 0
 
 
@@ -583,6 +698,12 @@ func pose_name() -> String:
 			return "crouch"
 		"win":
 			return "win"
+		"throw":
+			if state_t < 5:
+				return "throw_hold"
+			return "toss_b" if throw_back else "toss_f"
+		"thrown":
+			return "air_hurt" if pos.y < -10.0 else "hurt"
 	return "idle"
 
 

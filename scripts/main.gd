@@ -57,6 +57,7 @@ var effects: Array = []
 var petals: Array = []
 var cam := Vector2.ZERO
 var cam_y := 0.0    # vertical camera offset in world units (negative = looking up)
+var tech_at := -1   # frame at which a CPU / dummy breaks the current throw (-1 = never)
 var Z := Z_MAX      # current world zoom (changes with the distance between fighters)
 var VIS_W := W / Z_MAX   # current visible world width
 var shake := 0.0
@@ -431,11 +432,16 @@ func _update_game() -> void:
 			c["t"] = int(c["t"]) - 1
 	if announce_t > 0:
 		announce_t -= 1
-	if freeze > 0:
-		freeze -= 1
-		return
-	if hitstop > 0:
-		hitstop -= 1
+	if freeze > 0 or hitstop > 0:
+		# keep reading human input during the pause so cancels / throws typed now still count
+		if mode == "fight":
+			for i in 2:
+				if ai[i] == null and not (training and i == 1):
+					fighters[i].feed_input(inputs[i], false)
+		if freeze > 0:
+			freeze -= 1
+		else:
+			hitstop -= 1
 		return
 	if mode == "ko" and mode_t < 80 and mode_t % 3 != 0:
 		_check_round_end()
@@ -476,10 +482,12 @@ func _update_game() -> void:
 			i1 = tr.dummy_input(p2, p1)
 	p1.step(i0, p2)
 	p2.step(i1, p1)
+	_check_tech()
 	_handle_events(p1)
 	_handle_events(p2)
 	_push_apart()
 	_update_projectiles()
+	_check_throws()
 	_check_hits()
 	_constrain()
 	_update_camera()
@@ -516,13 +524,112 @@ func _handle_events(f) -> void:
 				_announce(f.data["super_name"], 45, 2, 70.0)
 				_add_effect("ring", f.pos + Vector2(0, -40))
 				stage.cheer(2.0)
+			"throw_hit":
+				_throw_land(f, e["victim"], int(e["dir"]))
 	f.events.clear()
+
+
+# ------------------------------------------------------------------ throws
+
+func _in_throw_range(a, v) -> bool:
+	var front: float = (v.pos.x - a.pos.x) * a.facing
+	return front > 0.0 and front <= Fighter.THROW_RANGE and absf(v.pos.y - a.pos.y) < 2.0
+
+
+func _throw_active(f) -> bool:
+	if f.state != "attack" or f.move_name != "throw" or f.move_hit:
+		return false
+	var s: int = f.move["s"]
+	var a: int = f.move["a"]
+	return f.move_t > s and f.move_t <= s + a
+
+
+## Throw grabs happen before strikes are checked. Both throwing each other = automatic tech.
+func _check_throws() -> void:
+	var t1: bool = _throw_active(p1) and _in_throw_range(p1, p2) and p2.throwable()
+	var t2: bool = _throw_active(p2) and _in_throw_range(p2, p1) and p1.throwable()
+	if t1 and t2:
+		_throw_tech(p1, p2)
+		return
+	for pair in [[p1, p2, t1], [p2, p1, t2]]:
+		if not pair[2]:
+			continue
+		var a = pair[0]
+		var v = pair[1]
+		a.grab(v)
+		_handle_events(a)
+		hitstop = maxi(hitstop, 4)
+		# CPU victims (and the training dummy when set) may break the throw
+		tech_at = -1
+		var tech_chance := 0.0
+		if training and v == p2:
+			tech_chance = 1.0 if int(tr.settings["tech"]) == 1 else 0.0
+		elif ai[v.idx] != null:
+			tech_chance = 0.45 * float(ai[v.idx].skill)
+		if randf() < tech_chance:
+			tech_at = randi_range(2, Fighter.TECH_WINDOW - 1)
+		return
+
+
+## Called every frame after the fighters step: the held fighter can press LP+LK to break free.
+func _check_tech() -> void:
+	for pair in [[p1, p2], [p2, p1]]:
+		var a = pair[0]
+		var v = pair[1]
+		if a.state != "throw" or v.state != "thrown" or v.state_t > Fighter.TECH_WINDOW:
+			continue
+		var human: bool = ai[v.idx] == null and not (training and v == p2)
+		if (human and v.throw_input > 0) or (not human and v.state_t == tech_at):
+			_throw_tech(a, v)
+		return
+
+
+func _throw_tech(a, v) -> void:
+	var dir := 1 if v.pos.x > a.pos.x else -1
+	for f in [a, v]:
+		f.set_state("blockstun")
+		f.stun = 16
+		f.move = {}
+		f.throw_input = 0
+		f.crouching = false
+	a.vel.x = -dir * 3.2
+	v.vel.x = dir * 3.2
+	a.facing = dir
+	v.facing = -dir
+	hitstop = maxi(hitstop, 6)
+	sfx.play("block", 0.8)
+	_add_effect("block", (a.pos + v.pos) * 0.5 + Vector2(0, -50))
+	_announce("THROW TECH", 40, 2, 70.0)
+
+
+## The toss: damage, knockdown, effects.
+func _throw_land(a, v, dir: int) -> void:
+	var dmg: float = Fighter.THROW_DMG * float(a.data["power"])
+	v.apply_hit(dir, dmg, 0, 0.0, true)
+	if v.state == "juggle":
+		v.vel = Vector2(dir * 3.0, -4.5)
+	hitstop = maxi(hitstop, 10)
+	shake = 5.0
+	sfx.play("hit_h")
+	_add_effect("hit_big", v.pos + Vector2(0, -36))
+	a.meter = minf(100.0, a.meter + 8.0)
+	v.meter = minf(100.0, v.meter + 4.0)
+	stage.cheer(0.8)
+	if training and v == p2:
+		tr.on_hit(1, dmg, 1.0)
+	if v.hp <= 0.0 and not v.no_ko:
+		hitstop = 40
+		shake = 8.0
 
 
 # ------------------------------------------------------------------ physics & collisions
 
+func _in_throw_anim() -> bool:
+	return p1.state == "throw" or p1.state == "thrown" or p2.state == "throw" or p2.state == "thrown"
+
+
 func _push_apart() -> void:
-	if p1.is_down() or p2.is_down():
+	if p1.is_down() or p2.is_down() or _in_throw_anim():
 		return
 	if absf(p1.pos.y - p2.pos.y) > 46.0:
 		return
@@ -543,7 +650,7 @@ func _constrain() -> void:
 	for f in fighters:
 		f.pos.x = clampf(f.pos.x, WALL, STAGE_W - WALL)
 	# keep bodies apart when one is pinned to a wall
-	if p1.is_down() or p2.is_down() or absf(p1.pos.y - p2.pos.y) > 46.0:
+	if p1.is_down() or p2.is_down() or _in_throw_anim() or absf(p1.pos.y - p2.pos.y) > 46.0:
 		return
 	dx = p2.pos.x - p1.pos.x
 	if absf(dx) < MIN_SEP - 0.5:
@@ -1071,7 +1178,7 @@ func _draw_title() -> void:
 	PF.draw_centered(self, W / 2.0, 186, "W/S: SELECT    J OR ENTER: START", 1, Color.WHITE, OUTLINE)
 	PF.draw_centered(self, W / 2.0, 202, "P1  MOVE: WASD   PUNCH L/M/H: U I O   KICK L/M/H: J K L", 1, Color(1, 0.75, 0.75), OUTLINE)
 	PF.draw_centered(self, W / 2.0, 213, "P2  MOVE: ARROWS   PUNCH: NUM 4 5 6 (8 9 0)", 1, Color(0.7, 0.85, 1), OUTLINE)
-	PF.draw_centered(self, W / 2.0, 222, "KICK: NUM 1 2 3 (, . /)", 1, Color(0.7, 0.85, 1), OUTLINE)
+	PF.draw_centered(self, W / 2.0, 222, "KICK: NUM 1 2 3 (, . /)     THROW: LP + LK", 1, Color(0.7, 0.85, 1), OUTLINE)
 	PF.draw_centered(self, W / 2.0, 234, "ESC: PAUSE    M: MUSIC    F11: FULLSCREEN", 1, Color(0.85, 0.85, 0.85), OUTLINE)
 
 
