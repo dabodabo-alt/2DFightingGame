@@ -1,0 +1,1101 @@
+extends Node2D
+## DOT FIST - game manager: menus, rounds, input, collisions, camera, effects and HUD.
+
+const Fighter = preload("res://scripts/fighter.gd")
+const PF = preload("res://scripts/pixel_font.gd")
+const Sfx = preload("res://scripts/sfx.gd")
+const AI = preload("res://scripts/ai.gd")
+const Stage = preload("res://scripts/stage.gd")
+const Training = preload("res://scripts/training.gd")
+
+const W := 480          # logical screen size (game units)
+const H := 270
+const RS := 2.0         # render scale: 1 logical unit = 2 screen pixels (960x540 viewport)
+const Z_MAX := 1.7      # zoom when fighters are close (fighters ~42% of screen height)
+const Z_MIN := 1.2      # zoom when fighters are far apart (~30% of screen height)
+const ZOOM_MARGIN := 140.0   # extra world units kept visible around the two fighters
+const GROUND_Y := 240   # legacy logical ground line used by draw helpers
+const GROUND_SCREEN := 242.0   # where the ground sits on screen (logical units)
+const STAGE_W := 520.0
+const WALL := 16.0
+const MAX_SEP := W / Z_MIN - 40.0
+const MIN_SEP := 24.0
+const OUTLINE := Color(0.1, 0.06, 0.13)
+
+const P1_KEYS := {"l": [KEY_A], "r": [KEY_D], "u": [KEY_W], "d": [KEY_S], "p": [KEY_J], "k": [KEY_K]}
+const P2_KEYS := {"l": [KEY_LEFT], "r": [KEY_RIGHT], "u": [KEY_UP], "d": [KEY_DOWN],
+	"p": [KEY_KP_1, KEY_COMMA], "k": [KEY_KP_2, KEY_PERIOD]}
+
+var gold_rows: Array = [Color(1, 1, 0.9), Color(1, 0.95, 0.6), Color(1, 0.85, 0.3), Color(1, 0.7, 0.2),
+	Color(1, 0.55, 0.2), Color(0.92, 0.3, 0.2), Color(0.7, 0.15, 0.25)]
+
+var chars: Array = []
+var previews: Array = []
+var sfx: Node
+var stage
+var mode := "title"   # title, select, intro, fight, ko, roundend, matchend
+var vs_cpu := true
+var demo := false
+var training := false
+var tr = Training.new()
+var menu_idx := 0
+var sel: Array = [0, 1]
+var sel_done: Array = [false, false]
+var select_wait := 0
+var sel_frame := -1
+var p1 = null
+var p2 = null
+var fighters: Array = []
+var ai: Array = [null, null]
+var projectiles: Array = []
+var proj_id := 0
+var effects: Array = []
+var petals: Array = []
+var cam := Vector2.ZERO
+var cam_y := 0.0    # vertical camera offset in world units (negative = looking up)
+var Z := Z_MAX      # current world zoom (changes with the distance between fighters)
+var VIS_W := W / Z_MAX   # current visible world width
+var shake := 0.0
+var hitstop := 0
+var freeze := 0
+var mode_t := 0
+var round_num := 1
+var round_winner = null
+var timer := 99
+var timer_frames := 0
+var frame := 0
+var paused := false
+var music_on := true
+var announce_text := ""
+var announce_t := 0
+var announce_total := 1
+var announce_scale := 4
+var announce_y := 96.0
+var combo_disp: Array = [{"n": 0, "t": 0}, {"n": 0, "t": 0}]
+var inputs: Array = [{}, {}]
+var prev_raw: Array = [{}, {}]
+var prev_keys := {}
+var gk := {}
+var shot_dir := ""
+var shot_end := 0
+
+
+func _ready() -> void:
+	randomize()
+	scale = Vector2(RS, RS)
+	_init_chars()
+	sfx = Sfx.new()
+	add_child(sfx)
+	stage = Stage.new()
+	for i in 36:
+		petals.append(_new_petal(true))
+	var args := OS.get_cmdline_user_args()
+	for a in args:
+		if a.begins_with("--shots="):
+			shot_dir = a.substr(8)
+			shot_end = 1800
+	if "--training" in args:
+		# debug: jump straight into training (with "--bot" player 1 is CPU-controlled)
+		training = true
+		vs_cpu = true
+		_start_match(0, 1)
+		if "--bot" in args:
+			ai[0] = AI.new()
+		if "--boxes" in args:
+			tr.settings["boxes"] = 1
+		if "--menu" in args:
+			paused = true
+	elif "--demo" in args:
+		demo = true
+		vs_cpu = true
+		_start_match(0, 1)
+	elif "--select" in args:
+		mode = "select"
+	_poll()
+
+
+func _init_chars() -> void:
+	chars = [
+		{"name": "REN", "walk": 2.3, "power": 0.95, "fb_speed": 3.8, "sleeves": true, "hair": "short",
+			"style": "SPEED", "fb_name": "WIND WAVE", "up_name": "SKY FIST", "super_name": "STORM BLAST",
+			"pal": _pal("3d6fe0", "2a4aa0", "f2bd94", "c98e6a", "2b1a14", "e83a3a", "1a1a24", "6fe0ff", "ffffff"),
+			"pal2": _pal("e4e4ec", "9a9ab0", "f2bd94", "c98e6a", "6a3a1a", "3a8ae8", "1a1a24", "b0ff6f", "ffffff")},
+		{"name": "TORA", "walk": 1.95, "power": 1.12, "fb_speed": 2.9, "sleeves": false, "hair": "spiky",
+			"style": "POWER", "fb_name": "TIGER FLARE", "up_name": "TIGER RISE", "super_name": "TIGER CANNON",
+			"pal": _pal("e8682a", "a8461a", "d99a6c", "a8704a", "f2d23a", "2a2a2a", "2a1a10", "ffb02a", "fff0a0"),
+			"pal2": _pal("3aa84a", "267a32", "d99a6c", "a8704a", "e8e8e8", "c83a3a", "2a1a10", "ff5ad2", "ffe0f8")},
+	]
+	previews = []
+	for i in 2:
+		var f = Fighter.new()
+		f.setup(i, chars[i], chars[i]["pal"])
+		f.reset_round(0.0, 1 if i == 0 else -1)
+		previews.append(f)
+
+
+func _pal(gi: String, gid: String, skin: String, skind: String, hair: String, band: String,
+		belt: String, fx: String, fx2: String) -> Dictionary:
+	return {"gi": Color(gi), "gi_dark": Color(gid), "skin": Color(skin), "skin_dark": Color(skind),
+		"hair": Color(hair), "band": Color(band), "belt": Color(belt), "fx": Color(fx), "fx2": Color(fx2)}
+
+
+func _neutral() -> Dictionary:
+	return {"x": 0, "y": 0, "p": false, "k": false, "special": ""}
+
+
+# ------------------------------------------------------------------ input
+
+func _raw(pi: int) -> Dictionary:
+	var sets: Array = [P1_KEYS] if pi == 0 else [P2_KEYS]
+	if pi == 0 and vs_cpu:
+		sets.append(P2_KEYS)
+	var r := {"l": false, "r": false, "u": false, "d": false, "p": false, "k": false, "start": false}
+	for s in sets:
+		for key in ["l", "r", "u", "d", "p", "k"]:
+			if r[key]:
+				continue
+			for code in s[key]:
+				if Input.is_physical_key_pressed(code):
+					r[key] = true
+					break
+	var pads := Input.get_connected_joypads()
+	if pi < pads.size():
+		var dev: int = pads[pi]
+		var ax := Input.get_joy_axis(dev, JOY_AXIS_LEFT_X)
+		var ay := Input.get_joy_axis(dev, JOY_AXIS_LEFT_Y)
+		r["l"] = r["l"] or ax < -0.5 or Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_LEFT)
+		r["r"] = r["r"] or ax > 0.5 or Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_RIGHT)
+		r["u"] = r["u"] or ay < -0.5 or Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_UP)
+		r["d"] = r["d"] or ay > 0.5 or Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_DOWN)
+		r["p"] = r["p"] or Input.is_joy_button_pressed(dev, JOY_BUTTON_X) or Input.is_joy_button_pressed(dev, JOY_BUTTON_Y)
+		r["k"] = r["k"] or Input.is_joy_button_pressed(dev, JOY_BUTTON_A) or Input.is_joy_button_pressed(dev, JOY_BUTTON_B)
+		r["start"] = Input.is_joy_button_pressed(dev, JOY_BUTTON_START)
+	return r
+
+
+func _poll() -> void:
+	for i in 2:
+		var raw := _raw(i)
+		var pr: Dictionary = prev_raw[i]
+		inputs[i] = {
+			"x": int(raw["r"]) - int(raw["l"]),
+			"y": int(raw["d"]) - int(raw["u"]),
+			"p": raw["p"] and not pr.get("p", false),
+			"k": raw["k"] and not pr.get("k", false),
+			"start": raw["start"] and not pr.get("start", false),
+			"up": raw["u"] and not pr.get("u", false),
+			"down": raw["d"] and not pr.get("d", false),
+			"left": raw["l"] and not pr.get("l", false),
+			"right": raw["r"] and not pr.get("r", false),
+			"special": "",
+		}
+		prev_raw[i] = raw
+	var e := {}
+	for k in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_ESCAPE, KEY_BACKSPACE, KEY_M, KEY_F11, KEY_R]:
+		var now := Input.is_physical_key_pressed(k)
+		e[k] = now and not prev_keys.get(k, false)
+		prev_keys[k] = now
+	var start: bool = inputs[0]["start"] or inputs[1]["start"]
+	gk = {
+		"enter": e[KEY_ENTER] or e[KEY_KP_ENTER] or e[KEY_SPACE] or start,
+		"confirm": e[KEY_ENTER] or e[KEY_KP_ENTER] or e[KEY_SPACE],
+		"reset": e[KEY_R],
+		"esc": e[KEY_ESCAPE],
+		"pause": e[KEY_ESCAPE] or start,
+		"back": e[KEY_BACKSPACE],
+		"music": e[KEY_M],
+		"fullscreen": e[KEY_F11],
+	}
+
+
+# ------------------------------------------------------------------ main loop
+
+func _physics_process(_delta: float) -> void:
+	frame += 1
+	_poll()
+	if frame == 3 and music_on:
+		sfx.play_music()
+	if gk["music"]:
+		music_on = not music_on
+		if music_on:
+			sfx.play_music()
+		else:
+			sfx.stop_music()
+	if gk["fullscreen"]:
+		if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN:
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+		else:
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	match mode:
+		"title":
+			_update_title()
+		"select":
+			_update_select()
+		_:
+			_update_game()
+	_update_petals()
+	queue_redraw()
+	_debug_shots()
+
+
+func _debug_shots() -> void:
+	if shot_dir == "":
+		return
+	if frame % 60 == 0:
+		var img := get_viewport().get_texture().get_image()
+		img.save_png(shot_dir.path_join("shot_%05d.png" % frame))
+	if frame >= shot_end:
+		get_tree().quit()
+
+
+func _update_title() -> void:
+	stage.update()
+	_set_zoom(Z_MAX)
+	cam.x = (sin(frame * 0.004) * 0.5 + 0.5) * (STAGE_W - VIS_W)
+	cam_y = 0.0
+	var up: bool = inputs[0]["up"] or inputs[1]["up"]
+	var dn: bool = inputs[0]["down"] or inputs[1]["down"]
+	if up:
+		menu_idx = (menu_idx + 3) % 4
+		sfx.play("select")
+	if dn:
+		menu_idx = (menu_idx + 1) % 4
+		sfx.play("select")
+	if gk["enter"] or inputs[0]["p"] or inputs[1]["p"]:
+		sfx.play("confirm")
+		vs_cpu = menu_idx != 1
+		training = menu_idx == 2
+		demo = menu_idx == 3
+		if demo:
+			_start_match(randi() % 2, randi() % 2)
+		else:
+			mode = "select"
+			mode_t = 0
+			sel = [0, 1]
+			sel_done = [false, false]
+			select_wait = 0
+
+
+func _update_select() -> void:
+	mode_t += 1
+	stage.update()
+	for f in previews:
+		f.anim_t += 1
+	if gk["esc"]:
+		mode = "title"
+		return
+	for i in 2:
+		if i == 1 and vs_cpu and not training:
+			continue
+		if sel_done[i]:
+			continue
+		if i == 1 and training and not sel_done[0]:
+			continue
+		# in training, player 1 also picks the dummy
+		var inp: Dictionary = inputs[0] if training else inputs[i]
+		if i == 1 and training and sel_frame == frame:
+			continue
+		if inp["left"] or inp["right"]:
+			sel[i] = 1 - int(sel[i])
+			sfx.play("select")
+		if inp["p"] or ((i == 0 or training) and gk["enter"]):
+			sel_done[i] = true
+			sel_frame = frame
+			sfx.play("confirm")
+	if vs_cpu and not training and sel_done[0] and not sel_done[1]:
+		sel[1] = randi() % 2
+		sel_done[1] = true
+	if sel_done[0] and sel_done[1]:
+		select_wait += 1
+		if select_wait > 45:
+			_start_match(sel[0], sel[1])
+
+
+func _to_title() -> void:
+	mode = "title"
+	demo = false
+	training = false
+	vs_cpu = true
+	paused = false
+	projectiles.clear()
+	effects.clear()
+
+
+func _start_match(c1: int, c2: int) -> void:
+	p1 = Fighter.new()
+	p2 = Fighter.new()
+	p1.setup(0, chars[c1], chars[c1]["pal"])
+	p2.setup(1, chars[c2], chars[c2]["pal2"] if c1 == c2 else chars[c2]["pal"])
+	fighters = [p1, p2]
+	ai = [AI.new() if demo else null, AI.new() if (vs_cpu and not training) else null]
+	p1.no_ko = training
+	p2.no_ko = training
+	round_num = 1
+	tr.reset_stats()
+	_start_round()
+
+
+func _start_round() -> void:
+	p1.reset_round(STAGE_W * 0.5 - 55.0, 1)
+	p2.reset_round(STAGE_W * 0.5 + 55.0, -1)
+	projectiles.clear()
+	effects.clear()
+	timer = 99
+	timer_frames = 0
+	mode = "intro"
+	mode_t = 0
+	_set_zoom(Z_MAX)
+	cam.x = STAGE_W * 0.5 - VIS_W * 0.5
+	cam_y = 0.0
+	hitstop = 0
+	freeze = 0
+	round_winner = null
+	combo_disp = [{"n": 0, "t": 0}, {"n": 0, "t": 0}]
+	if training:
+		mode = "fight"
+		_announce("TRAINING", 60, 3)
+
+
+func _training_reset() -> void:
+	var m1: float = p1.meter
+	var m2: float = p2.meter
+	_start_round()
+	p1.meter = m1
+	p2.meter = m2
+	announce_t = 0
+
+
+func _announce(text: String, dur: int, scale: int = 4, y: float = 96.0) -> void:
+	announce_text = text
+	announce_t = dur
+	announce_total = dur
+	announce_scale = scale
+	announce_y = y
+
+
+func _update_game() -> void:
+	if demo and gk["enter"]:
+		_to_title()
+		return
+	if gk["pause"] and (mode == "fight" or mode == "intro"):
+		paused = not paused
+		sfx.play("select")
+		return
+	if paused:
+		if training:
+			var inp: Dictionary = inputs[0]
+			var act: String = tr.update_menu(inp, inp["p"] or gk["confirm"])
+			if tr.menu_moved(inp):
+				sfx.play("select")
+			match act:
+				"resume":
+					paused = false
+				"reset":
+					paused = false
+					_training_reset()
+				"exit":
+					_to_title()
+		elif gk["back"]:
+			_to_title()
+		return
+	if training:
+		tr.record_input(inputs[0], p1.facing)
+		if gk["reset"]:
+			_training_reset()
+			return
+	mode_t += 1
+	stage.update()
+	for f in fighters:
+		if f.hit_flash > 0:
+			f.hit_flash -= 1
+	shake = maxf(0.0, shake - 0.4)
+	_update_effects()
+	for c in combo_disp:
+		if int(c["t"]) > 0:
+			c["t"] = int(c["t"]) - 1
+	if announce_t > 0:
+		announce_t -= 1
+	if freeze > 0:
+		freeze -= 1
+		return
+	if hitstop > 0:
+		hitstop -= 1
+		return
+	if mode == "ko" and mode_t < 80 and mode_t % 3 != 0:
+		_check_round_end()
+		return
+
+	match mode:
+		"intro":
+			if mode_t == 10:
+				_announce("ROUND " + str(round_num), 60)
+				sfx.play("round")
+			elif mode_t == 80:
+				_announce("FIGHT!", 40)
+				sfx.play("fight")
+			elif mode_t >= 100:
+				mode = "fight"
+				mode_t = 0
+		"fight":
+			if not training:
+				timer_frames += 1
+				if timer_frames >= 60:
+					timer_frames = 0
+					timer = maxi(0, timer - 1)
+		"matchend":
+			var go: bool = gk["enter"] or inputs[0]["p"] or inputs[1]["p"]
+			if (mode_t > 90 and go) or (demo and mode_t > 300):
+				if demo:
+					_start_match(randi() % 2, randi() % 2)
+				else:
+					_to_title()
+				return
+
+	var i0 := _neutral()
+	var i1 := _neutral()
+	if mode == "fight":
+		i0 = ai[0].think(p1, p2, projectiles) if ai[0] != null else inputs[0]
+		i1 = ai[1].think(p2, p1, projectiles) if ai[1] != null else inputs[1]
+		if training:
+			i1 = tr.dummy_input(p2, p1)
+	p1.step(i0, p2)
+	p2.step(i1, p1)
+	_handle_events(p1)
+	_handle_events(p2)
+	_push_apart()
+	_update_projectiles()
+	_check_hits()
+	_constrain()
+	_update_camera()
+	if training:
+		tr.after_step(p1, p2)
+	else:
+		_check_round_end()
+
+
+func _handle_events(f) -> void:
+	for e in f.events:
+		match e["type"]:
+			"sound":
+				sfx.play(e["name"])
+			"dust":
+				_add_effect("dust", Vector2(float(e["x"]), 0.0))
+			"projectile":
+				var sup: bool = e["super"]
+				proj_id += 1
+				var spd: float = 4.6 if sup else float(f.data["fb_speed"])
+				projectiles.append({
+					"owner": f, "x": f.pos.x + 30.0 * f.facing, "y": f.pos.y - 48.0,
+					"vx": spd * f.facing, "r": 11.0 if sup else 6.0, "t": 0, "id": proj_id, "super": sup,
+					"dead": false,
+					"m": {"dmg": 26.0 if sup else 9.0, "hs": 24, "bs": 16, "push": 4.0, "lvl": "mid",
+						"chip": 4.0 if sup else 1.5, "kd": sup, "stop": 14 if sup else 9},
+				})
+				sfx.play("fireball")
+			"super":
+				freeze = 45
+				sfx.play("super")
+				_announce(f.data["super_name"], 45, 2, 70.0)
+				_add_effect("ring", f.pos + Vector2(0, -40))
+				stage.cheer(2.0)
+	f.events.clear()
+
+
+# ------------------------------------------------------------------ physics & collisions
+
+func _push_apart() -> void:
+	if p1.is_down() or p2.is_down():
+		return
+	if absf(p1.pos.y - p2.pos.y) > 46.0:
+		return
+	var dx: float = p2.pos.x - p1.pos.x
+	if absf(dx) < MIN_SEP:
+		var s := 1.0 if dx > 0.0 else (-1.0 if dx < 0.0 else float(p1.facing))
+		var ov := (MIN_SEP - absf(dx)) * 0.5
+		p1.pos.x -= s * ov
+		p2.pos.x += s * ov
+
+
+func _constrain() -> void:
+	var dx: float = p2.pos.x - p1.pos.x
+	if absf(dx) > MAX_SEP:
+		var ex := (absf(dx) - MAX_SEP) * 0.5 * signf(dx)
+		p1.pos.x += ex
+		p2.pos.x -= ex
+	for f in fighters:
+		f.pos.x = clampf(f.pos.x, WALL, STAGE_W - WALL)
+	# keep bodies apart when one is pinned to a wall
+	if p1.is_down() or p2.is_down() or absf(p1.pos.y - p2.pos.y) > 46.0:
+		return
+	dx = p2.pos.x - p1.pos.x
+	if absf(dx) < MIN_SEP - 0.5:
+		var left = p1 if dx >= 0.0 else p2
+		var right = p2 if dx >= 0.0 else p1
+		if left.pos.x <= WALL + 1.0:
+			right.pos.x = left.pos.x + MIN_SEP
+		elif right.pos.x >= STAGE_W - WALL - 1.0:
+			left.pos.x = right.pos.x - MIN_SEP
+
+
+func _update_camera() -> void:
+	# zoom in when the fighters are close, zoom out as they separate
+	var dist: float = absf(p2.pos.x - p1.pos.x)
+	var want_w := clampf(dist + ZOOM_MARGIN, W / Z_MAX, W / Z_MIN)
+	var z := lerpf(Z, W / want_w, 0.08)
+	z = minf(z, W / (dist + 44.0))   # never let a fighter leave the screen while zooming
+	_set_zoom(z)
+	var mid: float = (p1.pos.x + p2.pos.x) * 0.5
+	var target := clampf(mid - VIS_W * 0.5, 0.0, STAGE_W - VIS_W)
+	cam.x = clampf(lerpf(cam.x, target, 0.15), 0.0, STAGE_W - VIS_W)
+	# follow jumps upward so heads stay below the HUD
+	var top := 0.0
+	for f in fighters:
+		top = minf(top, f.pos.y)
+	var ty := minf(0.0, top - 72.0 + (GROUND_SCREEN - 44.0) / Z)
+	cam_y = lerpf(cam_y, ty, 0.25)
+
+
+func _set_zoom(z: float) -> void:
+	Z = clampf(z, Z_MIN, Z_MAX)
+	VIS_W = W / Z
+	for f in fighters:
+		f.px = 1.0 / (RS * Z)
+
+
+func _check_hits() -> void:
+	var res: Array = []
+	for pair in [[p1, p2], [p2, p1]]:
+		var a = pair[0]
+		var v = pair[1]
+		var hb: Rect2 = a.hitbox()
+		if hb.size.x <= 0.0:
+			continue
+		var hu: Rect2 = v.hurtbox()
+		if hu.size.x <= 0.0:
+			continue
+		var lb: Rect2 = v.limb_box()
+		var target := Rect2()
+		if hb.intersects(hu):
+			target = hu
+		elif lb.size.x > 0.0 and hb.intersects(lb):
+			target = lb
+		if target.size.x > 0.0:
+			res.append([a, v, a.move, hb.intersection(target).get_center()])
+	for r in res:
+		var a = r[0]
+		var v = r[1]
+		a.move_hit = true
+		var dir: int = a.facing
+		if absf(v.pos.x - a.pos.x) >= 1.0:
+			dir = 1 if v.pos.x > a.pos.x else -1
+		_apply_attack(a, v, r[2], r[3], dir, false)
+
+
+func _apply_attack(a, v, m: Dictionary, center: Vector2, dir: int, from_proj: bool) -> void:
+	var lvl: String = m.get("lvl", "mid")
+	var push: float = m["push"]
+	if v.can_block(lvl):
+		v.apply_block(dir, int(m["bs"]), push, float(m.get("chip", 0.0)))
+		hitstop = maxi(hitstop, 6)
+		sfx.play("block")
+		_add_effect("block", center)
+		a.meter = minf(100.0, a.meter + 2.0)
+		v.meter = minf(100.0, v.meter + 4.0)
+		if v.hp <= 0.0 and not v.no_ko:
+			v.apply_hit(dir, 0.0, 0, 0.0, true)
+			hitstop = 40
+	else:
+		var scaling := maxf(0.4, 1.0 - 0.1 * v.combo)
+		var dmg: float = float(m["dmg"]) * float(a.data["power"]) * scaling
+		v.apply_hit(dir, dmg, int(m["hs"]), push, bool(m.get("kd", false)))
+		if training and v == p2:
+			tr.on_hit(v.combo, dmg, scaling)
+		var heavy := dmg >= 9.0
+		hitstop = maxi(hitstop, int(m.get("stop", 8)))
+		sfx.play("hit_h" if heavy else "hit_l")
+		_add_effect("hit_big" if heavy else "hit", center)
+		if heavy:
+			shake = 5.0
+		a.meter = minf(100.0, a.meter + dmg * 1.3)
+		v.meter = minf(100.0, v.meter + dmg * 0.7)
+		stage.cheer(0.6 if heavy else 0.3)
+		if v.combo >= 2:
+			combo_disp[a.idx] = {"n": v.combo, "t": 70}
+		if v.hp <= 0.0 and not v.no_ko:
+			hitstop = 40
+			shake = 8.0
+	# pushback goes to the attacker when the victim is cornered
+	if not from_proj and not a.airborne:
+		if (v.pos.x <= WALL + 3.0 and dir < 0) or (v.pos.x >= STAGE_W - WALL - 3.0 and dir > 0):
+			a.pushback = -dir * push * 0.9
+
+
+func _update_projectiles() -> void:
+	for pr in projectiles:
+		pr["x"] = float(pr["x"]) + float(pr["vx"])
+		pr["t"] = int(pr["t"]) + 1
+		var x: float = pr["x"]
+		if x < cam.x - 30.0 or x > cam.x + VIS_W + 30.0:
+			pr["dead"] = true
+	# projectile clash
+	for i in projectiles.size():
+		for k in range(i + 1, projectiles.size()):
+			var a: Dictionary = projectiles[i]
+			var b: Dictionary = projectiles[k]
+			if a["dead"] or b["dead"] or a["owner"] == b["owner"]:
+				continue
+			if absf(float(a["x"]) - float(b["x"])) < float(a["r"]) + float(b["r"]):
+				if a["super"] and not b["super"]:
+					b["dead"] = true
+				elif b["super"] and not a["super"]:
+					a["dead"] = true
+				else:
+					a["dead"] = true
+					b["dead"] = true
+				_add_effect("hit", Vector2((float(a["x"]) + float(b["x"])) * 0.5, float(a["y"])))
+				sfx.play("block")
+	# projectile vs fighter
+	for pr in projectiles:
+		if pr["dead"]:
+			continue
+		var owner = pr["owner"]
+		var victim = p2 if owner == p1 else p1
+		var hu: Rect2 = victim.hurtbox()
+		if hu.size.x <= 0.0:
+			continue
+		var r: float = pr["r"]
+		var rect := Rect2(float(pr["x"]) - r, float(pr["y"]) - r, r * 2.0, r * 2.0)
+		if rect.intersects(hu):
+			var dir := 1 if float(pr["vx"]) > 0.0 else -1
+			_apply_attack(owner, victim, pr["m"], rect.intersection(hu).get_center(), dir, true)
+			pr["dead"] = true
+	var keep: Array = []
+	for pr in projectiles:
+		if pr["dead"]:
+			pr["owner"].projectile_out = false
+			var col: Color = pr["owner"].pal["fx"]
+			_add_effect("burst", Vector2(float(pr["x"]), float(pr["y"])), col)
+		else:
+			keep.append(pr)
+	projectiles = keep
+
+
+func _check_round_end() -> void:
+	match mode:
+		"fight":
+			var k1: bool = p1.hp <= 0.0
+			var k2: bool = p2.hp <= 0.0
+			if k1 or k2:
+				mode = "ko"
+				mode_t = 0
+				if k1 and k2:
+					round_winner = null
+				else:
+					round_winner = p2 if k1 else p1
+				_announce("K.O.", 120, 5)
+				sfx.play("ko")
+				stage.cheer(3.0)
+			elif timer <= 0:
+				mode = "ko"
+				mode_t = 0
+				if absf(p1.hp - p2.hp) < 0.5:
+					round_winner = null
+				else:
+					round_winner = p1 if p1.hp > p2.hp else p2
+				_announce("TIME UP", 120)
+		"ko":
+			if mode_t > 170:
+				var settled := true
+				for f in fighters:
+					if f.state in ["ko", "juggle", "attack", "air", "hitstun", "blockstun", "land"]:
+						settled = false
+				if settled or mode_t > 320:
+					mode = "roundend"
+					mode_t = 0
+					if round_winner != null:
+						round_winner.wins += 1
+						round_winner.set_state("win")
+						_announce(str(round_winner.data["name"]) + " WINS", 110, 3)
+					else:
+						_announce("DRAW", 110)
+		"roundend":
+			if mode_t > 130:
+				if p1.wins >= 2 or p2.wins >= 2 or round_num >= 5:
+					mode = "matchend"
+					mode_t = 0
+					sfx.play("confirm")
+				else:
+					round_num += 1
+					_start_round()
+
+
+# ------------------------------------------------------------------ effects
+
+func _add_effect(kind: String, p: Vector2, col: Color = Color.WHITE) -> void:
+	effects.append({"k": kind, "p": p, "t": 0, "c": col, "seed": randi() % 1000})
+
+
+func _effect_life(kind: String) -> int:
+	match kind:
+		"hit":
+			return 10
+		"hit_big":
+			return 14
+		"block":
+			return 10
+		"dust":
+			return 18
+		"burst":
+			return 12
+		"ring":
+			return 40
+	return 10
+
+
+func _update_effects() -> void:
+	var keep: Array = []
+	for e in effects:
+		e["t"] = int(e["t"]) + 1
+		if int(e["t"]) < _effect_life(e["k"]):
+			keep.append(e)
+	effects = keep
+
+
+func _new_petal(anywhere: bool) -> Dictionary:
+	return {"x": randf_range(0, W + 60), "y": randf_range(-10, H) if anywhere else randf_range(-20, -4),
+		"vx": randf_range(-0.7, -0.25), "vy": randf_range(0.25, 0.6), "ph": randf() * TAU,
+		"c": Color("ffc0d8") if randf() < 0.6 else Color("ff90b8")}
+
+
+func _update_petals() -> void:
+	for i in petals.size():
+		var p: Dictionary = petals[i]
+		p["ph"] = float(p["ph"]) + 0.05
+		p["x"] = float(p["x"]) + float(p["vx"]) + sin(float(p["ph"])) * 0.3
+		p["y"] = float(p["y"]) + float(p["vy"])
+		if float(p["y"]) > H + 4 or float(p["x"]) < -6:
+			petals[i] = _new_petal(false)
+
+
+# ------------------------------------------------------------------ drawing
+
+func _draw() -> void:
+	var sh := Vector2.ZERO
+	if shake > 0.0:
+		sh = Vector2(randf_range(-shake, shake), randf_range(-shake, shake)).round()
+	var cx := _snap(cam.x)
+	var cy := _snap(cam_y)
+	stage.draw(self, cx * Z - sh.x, -cy * Z + sh.y, frame)
+	if mode == "title":
+		_draw_petals()
+		_draw_title()
+		return
+	if mode == "select":
+		_draw_petals()
+		_draw_select()
+		return
+	if freeze > 0:
+		draw_rect(Rect2(0, 0, W, H), Color(0.0, 0.0, 0.05, 0.6))
+	# world layer: zoomed so that point (x - cam, GROUND_Y + y) lands on the zoomed ground line
+	draw_set_transform(Vector2(sh.x, GROUND_SCREEN - cy * Z - Z * GROUND_Y + sh.y), 0.0, Vector2(Z, Z))
+	for f in fighters:
+		_draw_shadow(f, cx, 0.0)
+	var order: Array = [p1, p2]
+	if p1.state == "attack" and p2.state != "attack":
+		order = [p2, p1]
+	for f in order:
+		f.draw(self, Vector2(_snap(f.pos.x - cx), _snap(GROUND_Y + f.pos.y)), frame)
+	_draw_projectiles(cx, 0.0)
+	_draw_effects(cx, 0.0)
+	if training and int(tr.settings["boxes"]) == 1:
+		tr.draw_boxes(self, fighters, projectiles, cx, GROUND_Y, 1.0 / (RS * Z))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	_draw_petals()
+	_draw_hud()
+	_draw_announce()
+	if mode == "matchend":
+		_draw_matchend()
+	if training and not paused:
+		tr.draw_hud(self, W, frame)
+	if paused:
+		if training:
+			tr.draw_menu(self, W, H, frame)
+		else:
+			_draw_pause()
+	if demo and frame % 60 < 40:
+		PF.draw_centered(self, W * 0.5, 228, "DEMO - PRESS ENTER", 1, Color(1, 1, 1), OUTLINE)
+
+
+## Round to the nearest screen pixel in the zoomed world (a quarter of a world unit).
+func _snap(v: float) -> float:
+	return roundf(v * RS * Z) / (RS * Z)
+
+
+func _draw_shadow(f, cx: float, shy: float) -> void:
+	var x := _snap(f.pos.x - cx)
+	var y := GROUND_Y + shy
+	var k := clampf(1.0 + f.pos.y / 120.0, 0.4, 1.0)
+	var w := 32.0 * k
+	if f.state == "down" or f.state == "ko_down":
+		x -= 14.0 * f.facing
+		w = 48.0
+	for layer in 2:
+		var rw := w * (1.0 - layer * 0.3) * 0.5
+		var rh := 3.0 * (1.0 - layer * 0.3)
+		var pts := PackedVector2Array()
+		for i in 20:
+			var a := TAU * i / 20.0
+			pts.append(Vector2(x + cos(a) * rw, y + sin(a) * rh))
+		draw_colored_polygon(pts, Color(0.05, 0.0, 0.1, 0.22 * k))
+
+
+func _draw_projectiles(cx: float, shy: float) -> void:
+	for pr in projectiles:
+		var s := Vector2(_snap(float(pr["x"]) - cx), _snap(GROUND_Y + float(pr["y"]) + shy))
+		var o = pr["owner"]
+		var c1: Color = o.pal["fx"]
+		var c2: Color = o.pal["fx2"]
+		var r: float = pr["r"]
+		var dir := signf(float(pr["vx"]))
+		var t: int = pr["t"]
+		for i in range(4, 0, -1):
+			var tc := c1
+			tc.a = 0.55 - i * 0.1
+			draw_circle(s - Vector2(dir * i * r * 0.8, 0), r * (1.0 - i * 0.15), tc)
+		draw_circle(s, r + 1.0, OUTLINE)
+		draw_circle(s, r + (1.0 if t % 4 < 2 else 0.0), c1)
+		draw_circle(s + Vector2(dir * r * 0.25, 0), r * 0.55, c2)
+		for i in 4:
+			var ang := float(t * 7 + i * 90) * 0.06
+			var sp := s + Vector2(cos(ang), sin(ang)) * (r + 3.0)
+			draw_rect(Rect2(sp, Vector2(1, 1)), c2)
+
+
+func _draw_effects(cx: float, shy: float) -> void:
+	for e in effects:
+		var p: Vector2 = e["p"]
+		var s := Vector2(_snap(p.x - cx), _snap(GROUND_Y + p.y + shy))
+		var t: int = e["t"]
+		var kind: String = e["k"]
+		match kind:
+			"hit", "hit_big":
+				var big := kind == "hit_big"
+				var life := 14.0 if big else 10.0
+				var prog := t / life
+				var rad := (26.0 if big else 16.0) * sqrt(prog)
+				if t < 3:
+					draw_circle(s, 8.0 if big else 5.0, Color.WHITE)
+				var rot := float(e["seed"]) * 0.01
+				var col := Color(1, 0.95, 0.5).lerp(Color(1, 0.35, 0.15), prog)
+				for i in 8:
+					var ang := rot + i * TAU / 8.0
+					var d := Vector2(cos(ang), sin(ang))
+					var r1 := rad * (1.0 if i % 2 == 0 else 0.6)
+					draw_line(s + d * rad * 0.35, s + d * r1, col, 1.5 if big else 1.0)
+					draw_line(s + d * rad * 0.35, s + d * r1 * 0.8, Color(1, 1, 0.9, 1.0 - prog), 0.5)
+			"block":
+				var r := 4.0 + t * 1.6
+				var col := Color(0.5, 0.9, 1.0, 1.0 - t / 10.0)
+				var pts := PackedVector2Array([s + Vector2(0, -r), s + Vector2(r, 0), s + Vector2(0, r),
+					s + Vector2(-r, 0), s + Vector2(0, -r)])
+				draw_polyline(pts, col, 2.0)
+				if t < 3:
+					draw_circle(s, 4.0, Color.WHITE)
+			"dust":
+				var a := 1.0 - t / 18.0
+				for side in 2:
+					var dx := (side * 2 - 1) * (4.0 + t * 1.2)
+					draw_circle((s + Vector2(dx, -2.0 - t * 0.3)).round(), maxf(1.0, 4.0 - t * 0.2), Color(0.85, 0.78, 0.7, a * 0.8))
+			"burst":
+				var col: Color = e["c"]
+				col.a = 1.0 - t / 12.0
+				draw_arc(s, 3.0 + t * 1.5, 0.0, TAU, 16, col, 2.0)
+			"ring":
+				var r := 6.0 + t * 3.0
+				draw_arc(s, r, 0.0, TAU, 32, Color(1, 1, 0.8, 1.0 - t / 40.0), 3.0)
+				draw_arc(s, r * 0.6, 0.0, TAU, 24, Color(1, 0.7, 0.3, 1.0 - t / 40.0), 2.0)
+
+
+func _draw_petals() -> void:
+	for p in petals:
+		var c: Color = p["c"]
+		var x := _snap(float(p["x"]))
+		var y := _snap(float(p["y"]))
+		var wide := sin(float(p["ph"]) * 2.0) > 0.0
+		draw_rect(Rect2(x, y, 1.5 if wide else 1.0, 1.0 if wide else 1.5), c)
+		draw_rect(Rect2(x, y, 0.5, 0.5), c.lightened(0.4))
+
+
+func _draw_hud() -> void:
+	var bw := 180.0
+	_draw_bar(Vector2(16, 10), bw, p1, false)
+	_draw_bar(Vector2(W - 16 - bw, 10), bw, p2, true)
+	var n1: String = p1.data["name"]
+	var n2: String = p2.data["name"]
+	PF.draw_text(self, Vector2(16, 24), n1, 1, Color.WHITE, OUTLINE)
+	PF.draw_text(self, Vector2(W - 16 - PF.text_width(n2), 24), n2, 1, Color.WHITE, OUTLINE)
+	var t1 := "CPU" if ai[0] != null else "P1"
+	var t2 := "CPU" if ai[1] != null else "P2"
+	if training:
+		t2 = "DUMMY"
+	PF.draw_text(self, Vector2(16 + PF.text_width(n1) + 6, 24), t1, 1, Color(1, 0.5, 0.5), OUTLINE)
+	PF.draw_text(self, Vector2(W - 22 - PF.text_width(n2) - PF.text_width(t2), 24), t2, 1, Color(0.5, 0.7, 1), OUTLINE)
+	for i in p1.wins:
+		_draw_win_mark(Vector2(16 + bw - 8 - i * 10, 24))
+	for i in p2.wins:
+		_draw_win_mark(Vector2(W - 16 - bw + 3 + i * 10, 24))
+	# timer
+	draw_rect(Rect2(W / 2.0 - 17, 5, 34, 27), OUTLINE)
+	draw_rect(Rect2(W / 2.0 - 16, 6, 32, 25), Color(0.2, 0.12, 0.28))
+	var tcol := Color(1, 0.9, 0.4) if timer > 10 or frame % 30 < 15 else Color(1, 0.3, 0.3)
+	PF.draw_centered(self, W / 2.0, 8, "--" if training else "%02d" % timer, 3, tcol, OUTLINE)
+	# power meters
+	_draw_meter(Vector2(16, 256), p1, false)
+	_draw_meter(Vector2(W - 116, 256), p2, true)
+	# combo counter
+	for i in 2:
+		var c: Dictionary = combo_disp[i]
+		if int(c["t"]) > 0 and int(c["n"]) >= 2:
+			var txt := str(c["n"]) + " HITS"
+			var x := 16.0 if i == 0 else W - 16.0 - PF.text_width(txt, 2)
+			PF.draw_text(self, Vector2(x, 62), txt, 2, Color.WHITE, OUTLINE, gold_rows)
+
+
+func _draw_bar(pos: Vector2, w: float, f, flip: bool) -> void:
+	draw_rect(Rect2(pos - Vector2(2, 2), Vector2(w + 4, 13)), OUTLINE)
+	draw_rect(Rect2(pos - Vector2(1, 1), Vector2(w + 2, 11)), Color(0.45, 0.38, 0.55))
+	draw_rect(Rect2(pos, Vector2(w, 9)), Color(0.16, 0.1, 0.18))
+	var tw: float = roundf(w * f.hp_trail / 100.0)
+	var hw: float = roundf(w * f.hp / 100.0)
+	var col := Color(0.98, 0.85, 0.22)
+	if f.hp < 25.0 and frame % 20 < 10:
+		col = Color(1.0, 0.45, 0.25)
+	var tx := pos.x + (w - tw if flip else 0.0)
+	var hx := pos.x + (w - hw if flip else 0.0)
+	draw_rect(Rect2(tx, pos.y, tw, 9), Color(0.85, 0.22, 0.22))
+	draw_rect(Rect2(hx, pos.y, hw, 9), col)
+	draw_rect(Rect2(hx, pos.y + 1, hw, 2), col.lightened(0.45))
+	draw_rect(Rect2(hx, pos.y + 7, hw, 2), col.darkened(0.25))
+
+
+func _draw_win_mark(p: Vector2) -> void:
+	draw_rect(Rect2(p - Vector2(1, 1), Vector2(8, 8)), OUTLINE)
+	draw_rect(Rect2(p, Vector2(6, 6)), Color(1, 0.8, 0.2))
+	draw_rect(Rect2(p + Vector2(1, 1), Vector2(2, 2)), Color(1, 1, 0.8))
+
+
+func _draw_meter(pos: Vector2, f, flip: bool) -> void:
+	var w := 100.0
+	var m: float = f.meter
+	draw_rect(Rect2(pos - Vector2(1, 1), Vector2(w + 2, 7)), OUTLINE)
+	draw_rect(Rect2(pos, Vector2(w, 5)), Color(0.12, 0.1, 0.2))
+	var full := m >= 100.0
+	var col := Color(0.25, 0.6, 1.0)
+	if full:
+		col = Color(0.5, 1.0, 1.0) if frame % 10 < 5 else Color(1, 1, 1)
+	var fw := roundf(w * m / 100.0)
+	var x := pos.x + (w - fw if flip else 0.0)
+	draw_rect(Rect2(x, pos.y, fw, 5), col)
+	var label := "MAX" if full else "POWER"
+	var lx := pos.x if not flip else pos.x + w - PF.text_width(label)
+	PF.draw_text(self, Vector2(lx, pos.y - 10), label, 1, Color(1, 1, 0.6) if full else Color(0.7, 0.8, 1.0), OUTLINE)
+
+
+func _draw_announce() -> void:
+	if announce_t <= 0:
+		return
+	var s := announce_scale
+	var tw := PF.text_width(announce_text, s)
+	var age := announce_total - announce_t
+	var x := W / 2.0 - tw / 2.0
+	if age < 8:
+		x += (8 - age) * 40.0
+	PF.draw_text(self, Vector2(x, announce_y), announce_text, s, Color.WHITE, OUTLINE, gold_rows)
+
+
+func _draw_matchend() -> void:
+	draw_rect(Rect2(0, 120, W, 70), Color(0, 0, 0, 0.55))
+	var winner = null
+	if p1.wins > p2.wins:
+		winner = p1
+	elif p2.wins > p1.wins:
+		winner = p2
+	if winner == null:
+		PF.draw_centered(self, W / 2.0, 132, "DRAW GAME", 3, Color.WHITE, OUTLINE, gold_rows)
+	else:
+		var who := "CPU" if ai[winner.idx] != null else ("P1" if winner.idx == 0 else "P2")
+		PF.draw_centered(self, W / 2.0, 130, str(winner.data["name"]) + " WINS!", 3, Color.WHITE, OUTLINE, gold_rows)
+		PF.draw_centered(self, W / 2.0, 158, who + " IS THE CHAMPION", 1, Color(1, 0.8, 0.9), OUTLINE)
+	if mode_t > 90 and frame % 60 < 40 and not demo:
+		PF.draw_centered(self, W / 2.0, 174, "PRESS ENTER", 1, Color.WHITE, OUTLINE)
+
+
+func _draw_pause() -> void:
+	draw_rect(Rect2(0, 0, W, H), Color(0, 0, 0, 0.6))
+	PF.draw_centered(self, W / 2.0, 100, "PAUSE", 4, Color.WHITE, OUTLINE, gold_rows)
+	PF.draw_centered(self, W / 2.0, 140, "ESC: RESUME    BACKSPACE: TITLE", 1, Color.WHITE, OUTLINE)
+
+
+func _draw_title() -> void:
+	draw_rect(Rect2(0, 0, W, H), Color(0.05, 0.02, 0.1, 0.45))
+	var bob := roundf(sin(frame * 0.05) * 2.0)
+	PF.draw_centered(self, W / 2.0, 30 + bob, "DOT FIST", 7, Color.WHITE, OUTLINE, gold_rows)
+	PF.draw_centered(self, W / 2.0, 88, "- PIXEL FIGHTING ACTION -", 1, Color(1, 0.7, 0.85), OUTLINE)
+	var items := ["VS CPU", "VS 2P", "TRAINING", "CPU VS CPU"]
+	for i in items.size():
+		var y := 108.0 + i * 17.0
+		var on := i == menu_idx
+		var col := Color(1, 0.9, 0.3) if on else Color(0.75, 0.7, 0.85)
+		PF.draw_centered(self, W / 2.0, y, items[i], 2, col, OUTLINE)
+		if on and frame % 30 < 20:
+			var tw := PF.text_width(items[i], 2)
+			PF.draw_text(self, Vector2(W / 2.0 - tw / 2.0 - 18, y), ">", 2, col, OUTLINE)
+	PF.draw_centered(self, W / 2.0, 186, "W/S: SELECT    J OR ENTER: START", 1, Color.WHITE, OUTLINE)
+	PF.draw_centered(self, W / 2.0, 206, "P1  MOVE: W A S D    PUNCH: J    KICK: K", 1, Color(1, 0.75, 0.75), OUTLINE)
+	PF.draw_centered(self, W / 2.0, 218, "P2  MOVE: ARROWS  PUNCH: COMMA/NUM1  KICK: PERIOD/NUM2", 1, Color(0.7, 0.85, 1), OUTLINE)
+	PF.draw_centered(self, W / 2.0, 234, "ESC: PAUSE    M: MUSIC    F11: FULLSCREEN", 1, Color(0.85, 0.85, 0.85), OUTLINE)
+
+
+func _draw_select() -> void:
+	draw_rect(Rect2(0, 0, W, H), Color(0.04, 0.02, 0.08, 0.6))
+	var title := "SELECT YOUR FIGHTER"
+	if training:
+		title = "SELECT THE DUMMY" if sel_done[0] else "TRAINING: SELECT YOUR FIGHTER"
+	PF.draw_centered(self, W / 2.0, 10, title, 2, Color.WHITE, OUTLINE, gold_rows)
+	for i in 2:
+		var cxp := 140.0 + i * 200.0
+		var panel := Rect2(cxp - 65, 32, 130, 146)
+		var on1: bool = int(sel[0]) == i
+		var on2: bool = int(sel[1]) == i and (not vs_cpu or sel_done[1] or (training and sel_done[0]))
+		var border := Color(0.35, 0.3, 0.45)
+		if on1 and on2:
+			border = Color(1, 0.4, 0.4) if frame % 20 < 10 else Color(0.4, 0.6, 1)
+		elif on1:
+			border = Color(1, 0.4, 0.4)
+		elif on2:
+			border = Color(0.4, 0.6, 1)
+		draw_rect(panel.grow(2), OUTLINE)
+		draw_rect(panel.grow(1), border)
+		draw_rect(panel, Color(0.12, 0.07, 0.18, 0.9))
+		var f = previews[i]
+		var chosen: bool = (on1 and sel_done[0]) or (on2 and sel_done[1])
+		f.state = "win" if chosen else "idle"
+		draw_set_transform(Vector2(cxp, 172), 0.0, Vector2(2, 2))
+		f.draw(self, Vector2.ZERO, frame)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		var c: Dictionary = chars[i]
+		PF.draw_centered(self, cxp, 184, c["name"], 2, Color.WHITE, OUTLINE)
+		PF.draw_centered(self, cxp, 201, "STYLE: " + str(c["style"]), 1, Color(1, 0.85, 0.5), OUTLINE)
+		PF.draw_text(self, Vector2(cxp - 62, 213), "236P  " + str(c["fb_name"]), 1, Color(0.85, 0.9, 1), OUTLINE)
+		PF.draw_text(self, Vector2(cxp - 62, 223), "623P  " + str(c["up_name"]), 1, Color(0.85, 0.9, 1), OUTLINE)
+		PF.draw_text(self, Vector2(cxp - 62, 233), "MAX 236236P", 1, Color(1, 1, 0.6), OUTLINE)
+		if on1 and (frame % 30 < 22 or sel_done[0]):
+			PF.draw_text(self, Vector2(panel.position.x + 3, 36), "P1", 1, Color(1, 0.5, 0.5), OUTLINE)
+		if on2:
+			var tag := "CPU" if vs_cpu else "P2"
+			if training:
+				tag = "DUMMY"
+			PF.draw_text(self, Vector2(panel.end.x - 3 - PF.text_width(tag), 36), tag, 1, Color(0.5, 0.7, 1), OUTLINE)
+	PF.draw_centered(self, W / 2.0, 248, "236 = DOWN, DOWN-FWD, FWD     623 = FWD, DOWN, DOWN-FWD", 1, Color(0.8, 0.8, 0.8), OUTLINE)
+	var hint := "A/D: CHOOSE   J: OK   ESC: BACK" if vs_cpu else "P1: A/D + J     P2: ARROWS + COMMA     ESC: BACK"
+	PF.draw_centered(self, W / 2.0, 259, hint, 1, Color.WHITE, OUTLINE)

@@ -1,0 +1,127 @@
+extends RefCounted
+## Simple CPU opponent. Produces the same input dictionary a human player would.
+
+var skill := 0.65          # 0.0 (easy) .. 1.0 (hard)
+var hold := 0
+var plan := {}
+var handled_serial := -1
+var handled_proj := -1
+
+
+func _neutral() -> Dictionary:
+	return {"x": 0, "y": 0, "p": false, "k": false, "special": ""}
+
+
+func _set_plan(p: Dictionary, frames: int) -> void:
+	plan = p
+	hold = frames
+
+
+func think(me, opp, projectiles: Array) -> Dictionary:
+	var inp := _neutral()
+	var dx: float = opp.pos.x - me.pos.x
+	var dist := absf(dx)
+	var fwd := 1 if dx >= 0.0 else -1
+
+	# jump-in: attack on the way down
+	if me.state == "air":
+		if not me.air_attacked and dist < 58.0 and me.vel.y > -1.5:
+			inp["k"] = true
+		return inp
+
+	# confirm a landed normal into a special
+	if me.state == "attack" and me.move_hit and me.move.get("cancel", false):
+		if randf() < 0.3 * skill:
+			inp["special"] = "upper" if (me.projectile_out or randf() < 0.4) else "fireball"
+		return inp
+
+	if not me.is_actionable():
+		hold = 0
+		return inp
+
+	# incoming projectile
+	for pr in projectiles:
+		if pr["owner"] == me:
+			continue
+		var rel: float = float(pr["x"]) - me.pos.x
+		if rel * float(pr["vx"]) < 0.0 and absf(rel) < 150.0 and int(pr["id"]) != handled_proj:
+			handled_proj = int(pr["id"])
+			var roll := randf()
+			if roll < 0.3 * skill + 0.1:
+				_set_plan({"x": fwd, "y": -1}, 1)
+			elif roll < 0.85:
+				_set_plan({"x": -fwd, "y": 0}, 34)
+
+	# incoming attack: try to block
+	if opp.state == "attack" and int(opp.move_serial) != handled_serial and dist < 115.0:
+		handled_serial = int(opp.move_serial)
+		if randf() < skill * 0.85:
+			var low: bool = opp.move.get("lvl", "mid") == "low"
+			var high: bool = opp.move.get("lvl", "mid") == "high"
+			_set_plan({"x": -fwd, "y": 1 if (low or (not high and randf() < 0.4)) else 0}, 20)
+
+	# anti-air
+	if opp.airborne and opp.state != "juggle" and opp.state != "ko" and dist < 78.0 and dist > 12.0 and opp.vel.y > -2.5:
+		if randf() < 0.07 * skill:
+			inp["special"] = "upper"
+			hold = 0
+			return inp
+
+	# punish a whiffed attack
+	if opp.state == "attack" and not opp.airborne and dist < 64.0 and hold <= 0:
+		var recov: bool = int(opp.move_t) > int(opp.move["s"]) + int(opp.move["a"])
+		if recov and randf() < 0.25 * skill:
+			inp["y"] = 1
+			inp["k"] = true
+			return inp
+
+	if hold > 0:
+		hold -= 1
+		inp["x"] = plan.get("x", 0)
+		inp["y"] = plan.get("y", 0)
+		return inp
+
+	# super when charged
+	if me.meter >= 100.0 and dist < 220.0 and not me.projectile_out and randf() < 0.012:
+		inp["special"] = "super"
+		return inp
+
+	var r := randf()
+	if dist > 170.0:
+		if r < 0.025 + 0.02 * skill and not me.projectile_out:
+			inp["special"] = "fireball"
+		elif r < 0.04:
+			_set_plan({"x": fwd, "y": -1}, 1)
+		else:
+			_set_plan({"x": fwd}, randi_range(10, 30))
+	elif dist > 58.0:
+		if r < 0.02 and not me.projectile_out:
+			inp["special"] = "fireball"
+		elif r < 0.035:
+			_set_plan({"x": fwd, "y": -1}, 1)
+		elif r < 0.12:
+			_set_plan({"x": -fwd}, randi_range(6, 16))
+		elif r < 0.55:
+			_set_plan({"x": fwd}, randi_range(8, 20))
+		else:
+			_set_plan({}, randi_range(4, 12))
+	else:
+		if r < 0.10 + 0.08 * skill:
+			var a := randf()
+			if a < 0.35:
+				inp["p"] = true
+			elif a < 0.6:
+				inp["k"] = true
+			elif a < 0.8:
+				inp["y"] = 1
+				inp["p"] = true
+			else:
+				inp["y"] = 1
+				inp["k"] = true
+		elif r < 0.16:
+			_set_plan({"x": -fwd}, 10)
+		elif r < 0.19:
+			_set_plan({"x": -fwd, "y": 1}, 12)
+		else:
+			_set_plan({}, 3)
+	return inp

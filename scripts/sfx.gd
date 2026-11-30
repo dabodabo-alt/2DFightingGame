@@ -1,0 +1,198 @@
+extends Node
+## Chiptune sound effects and background music, synthesized at startup (no audio files needed).
+
+const RATE := 22050
+
+var players: Array[AudioStreamPlayer] = []
+var sounds := {}
+var bgm: AudioStreamPlayer
+var _next := 0
+
+
+func _ready() -> void:
+	for i in 12:
+		var p := AudioStreamPlayer.new()
+		p.volume_db = -4.0
+		add_child(p)
+		players.append(p)
+	bgm = AudioStreamPlayer.new()
+	bgm.volume_db = -13.0
+	add_child(bgm)
+	_build_sounds()
+
+
+func play(sound_name: String, pitch: float = 1.0) -> void:
+	if not sounds.has(sound_name):
+		return
+	var p := players[_next]
+	_next = (_next + 1) % players.size()
+	p.stream = sounds[sound_name]
+	p.pitch_scale = pitch
+	p.play()
+
+
+func play_music() -> void:
+	if bgm.stream == null:
+		bgm.stream = _build_bgm()
+	if not bgm.playing:
+		bgm.play()
+
+
+func stop_music() -> void:
+	bgm.stop()
+
+
+# ------------------------------------------------------------------ synthesis
+
+func _wav(buf: PackedFloat32Array, loop: bool = false) -> AudioStreamWAV:
+	var bytes := PackedByteArray()
+	bytes.resize(buf.size() * 2)
+	for i in buf.size():
+		bytes.encode_s16(i * 2, int(clampf(buf[i], -1.0, 1.0) * 32000.0))
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = RATE
+	w.stereo = false
+	w.data = bytes
+	if loop:
+		w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		w.loop_begin = 0
+		w.loop_end = buf.size()
+	return w
+
+
+## wave: "sq", "tri", "sine", "noise" (for noise, frequency = sample-and-hold rate)
+func _tone(dur: float, f0: float, f1: float, wave: String, vol: float, env_pow: float = 2.0,
+		duty: float = 0.5, vib: float = 0.0) -> PackedFloat32Array:
+	var n := int(dur * RATE)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var ph := 0.0
+	var nz := 0.0
+	for i in n:
+		var t := float(i) / float(n)
+		var f := lerpf(f0, f1, t) * (1.0 + vib * sin(float(i) / RATE * TAU * 12.0))
+		ph += f / RATE
+		var s := 0.0
+		if wave == "noise":
+			if ph >= 1.0:
+				ph -= floorf(ph)
+				nz = randf_range(-1.0, 1.0)
+			s = nz
+		else:
+			var p := ph - floorf(ph)
+			if wave == "sq":
+				s = 1.0 if p < duty else -1.0
+			elif wave == "tri":
+				s = 4.0 * absf(p - 0.5) - 1.0
+			else:
+				s = sin(p * TAU)
+		out[i] = s * vol * pow(1.0 - t, env_pow)
+	return out
+
+
+func _mix(a: PackedFloat32Array, b: PackedFloat32Array) -> PackedFloat32Array:
+	var out := a.duplicate() if a.size() >= b.size() else b.duplicate()
+	var other := b if a.size() >= b.size() else a
+	for i in other.size():
+		out[i] += other[i]
+	return out
+
+
+func _concat(parts: Array) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	for p in parts:
+		out.append_array(p)
+	return out
+
+
+func _build_sounds() -> void:
+	sounds["swing"] = _wav(_tone(0.09, 9000, 1500, "noise", 0.22, 1.5))
+	sounds["hit_l"] = _wav(_mix(_tone(0.08, 12000, 3000, "noise", 0.6), _tone(0.08, 260, 80, "sq", 0.35)))
+	sounds["hit_h"] = _wav(_mix(_tone(0.2, 6000, 600, "noise", 0.75, 1.6), _tone(0.18, 170, 40, "sq", 0.45, 1.5)))
+	sounds["block"] = _wav(_mix(_tone(0.07, 1400, 1000, "sq", 0.25, 2.0, 0.25), _tone(0.04, 15000, 8000, "noise", 0.25)))
+	sounds["special"] = _wav(_tone(0.2, 300, 700, "sq", 0.22, 1.2, 0.25, 0.04))
+	sounds["fireball"] = _wav(_mix(_tone(0.35, 180, 520, "sq", 0.22, 1.0, 0.125, 0.06), _tone(0.35, 4000, 800, "noise", 0.18, 1.0)))
+	sounds["super"] = _wav(_mix(_tone(0.7, 120, 1100, "sq", 0.28, 0.8, 0.5, 0.05), _tone(0.7, 2000, 9000, "noise", 0.15, 0.8)))
+	sounds["ko"] = _wav(_mix(_tone(1.0, 520, 50, "sq", 0.32, 1.0, 0.5, 0.08), _tone(0.6, 5000, 300, "noise", 0.4, 1.5)))
+	sounds["jump"] = _wav(_tone(0.08, 220, 440, "sq", 0.12, 1.0, 0.25))
+	sounds["land"] = _wav(_tone(0.06, 3000, 500, "noise", 0.22))
+	sounds["knock"] = _wav(_mix(_tone(0.25, 110, 35, "sine", 0.7, 1.5), _tone(0.2, 2500, 300, "noise", 0.4)))
+	sounds["select"] = _wav(_tone(0.05, 880, 880, "sq", 0.18, 1.0, 0.25))
+	sounds["confirm"] = _wav(_concat([_tone(0.06, 660, 660, "sq", 0.22, 0.5, 0.25), _tone(0.14, 1320, 1320, "sq", 0.22, 1.0, 0.25)]))
+	sounds["round"] = _wav(_concat([_tone(0.1, 523, 523, "sq", 0.22, 0.5), _tone(0.1, 659, 659, "sq", 0.22, 0.5), _tone(0.3, 784, 784, "sq", 0.22, 1.0)]))
+	var chord := _mix(_mix(_tone(0.6, 523, 523, "sq", 0.15, 1.0, 0.25), _tone(0.6, 659, 659, "sq", 0.15, 1.0, 0.25)), _tone(0.6, 784, 784, "sq", 0.15, 1.0, 0.25))
+	sounds["fight"] = _wav(_mix(chord, _tone(0.25, 8000, 2000, "noise", 0.3)))
+
+
+# ------------------------------------------------------------------ music
+
+func _mtof(m: int) -> float:
+	return 440.0 * pow(2.0, (m - 69) / 12.0)
+
+
+func _note(buf: PackedFloat32Array, start: int, length: int, freq: float, wave: String, vol: float, duty: float = 0.5) -> void:
+	var ph := 0.0
+	var n := mini(length, buf.size() - start)
+	for i in n:
+		var t := float(i) / float(length)
+		ph += freq / RATE
+		var p := ph - floorf(ph)
+		var s: float
+		if wave == "tri":
+			s = 4.0 * absf(p - 0.5) - 1.0
+		else:
+			s = 1.0 if p < duty else -1.0
+		var env := 1.0 - t * 0.6
+		var edge := minf(1.0, minf(float(i), float(n - i)) / 120.0)
+		buf[start + i] += s * vol * env * edge
+
+
+func _add(buf: PackedFloat32Array, start: int, src: PackedFloat32Array) -> void:
+	var n := mini(src.size(), buf.size() - start)
+	for i in n:
+		buf[start + i] += src[i]
+
+
+func _build_bgm() -> AudioStreamWAV:
+	var ss := int(60.0 / 150.0 / 4.0 * RATE)   # samples per 16th note at 150 BPM
+	var buf := PackedFloat32Array()
+	buf.resize(ss * 128)
+	var roots := [45, 45, 41, 43, 45, 45, 41, 40]   # Am Am F G Am Am F E
+	var bass_pat := [0, 0, 12, 0, 7, 0, 12, 7]
+	# 8 bars of 8th notes. 0 = rest, -1 = hold previous note
+	var lead := [
+		76, -1, 74, 72, 74, -1, 69, -1,
+		72, -1, 74, -1, 76, 79, 76, 74,
+		72, -1, 69, -1, 65, -1, 69, 72,
+		74, -1, 71, -1, 67, 71, 74, 79,
+		81, -1, 79, 76, 79, -1, 76, -1,
+		74, 76, 72, -1, 69, -1, 72, 74,
+		77, -1, 76, -1, 72, -1, 69, 72,
+		71, -1, 68, -1, 64, -1, 0, 0,
+	]
+	for bar in 8:
+		for e in 8:
+			var m: int = int(roots[bar]) + int(bass_pat[e])
+			_note(buf, (bar * 16 + e * 2) * ss, ss * 2, _mtof(m), "tri", 0.30)
+	for i in 64:
+		var m: int = lead[i]
+		if m <= 0:
+			continue
+		var length := 1
+		while i + length < 64 and int(lead[i + length]) == -1:
+			length += 1
+		_note(buf, i * 2 * ss, length * 2 * ss, _mtof(m), "sq", 0.11, 0.25)
+		_note(buf, i * 2 * ss, length * 2 * ss, _mtof(m) * 1.004, "sq", 0.04, 0.5)
+	var kick := _tone(0.12, 150, 40, "sine", 0.55, 2.0)
+	var snare := _mix(_tone(0.12, 9000, 3000, "noise", 0.28, 2.0), _tone(0.08, 220, 160, "tri", 0.2))
+	var hat := _tone(0.03, 16000, 16000, "noise", 0.10, 3.0)
+	for s in 128:
+		var beat := s % 16
+		if beat == 0 or beat == 8 or beat == 10:
+			_add(buf, s * ss, kick)
+		if beat == 4 or beat == 12:
+			_add(buf, s * ss, snare)
+		if s % 2 == 1:
+			_add(buf, s * ss, hat)
+	return _wav(buf, true)

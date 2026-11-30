@@ -1,0 +1,379 @@
+extends RefCounted
+## Training mode: dummy behaviour, HP recovery, damage info, input history, frame meter,
+## hitbox display and the training settings menu.
+
+const PF = preload("res://scripts/pixel_font.gd")
+const OUTLINE := Color(0.1, 0.06, 0.13)
+
+## [label, setting key, choices]  (empty key = action item)
+const ITEMS := [
+	["DUMMY ACTION", "dummy", ["STAND", "CROUCH", "JUMP"]],
+	["DUMMY GUARD", "guard", ["OFF", "ALL"]],
+	["HP RECOVERY", "recover", ["OFF", "ON"]],
+	["POWER GAUGE", "meter", ["NORMAL", "ALWAYS MAX"]],
+	["DAMAGE INFO", "dmg_pos", ["TOP CENTER", "TOP LEFT", "TOP RIGHT", "OFF"]],
+	["INPUT HISTORY", "history", ["OFF", "ON"]],
+	["FRAME METER", "frames", ["OFF", "ON"]],
+	["HITBOXES", "boxes", ["OFF", "ON"]],
+	["RESET POSITION", "", []],
+	["RESUME", "", []],
+	["EXIT TO TITLE", "", []],
+]
+
+const FM_CELLS := 70
+const FM_COLORS := [
+	Color(0.22, 0.2, 0.28),    # 0 neutral
+	Color(0.2, 0.85, 0.6),     # 1 startup
+	Color(0.95, 0.3, 0.35),    # 2 active
+	Color(0.3, 0.55, 1.0),     # 3 recovery
+	Color(0.98, 0.85, 0.25),   # 4 hit/block stun
+	Color(0.6, 0.85, 1.0),     # 5 jump
+	Color(0.6, 0.42, 0.75),    # 6 knockdown
+]
+
+var settings := {"dummy": 0, "guard": 0, "recover": 1, "meter": 0, "dmg_pos": 0, "history": 1, "frames": 1, "boxes": 0}
+var menu_idx := 0
+
+# damage info
+var dmg_last := 0.0
+var dmg_combo := 0.0
+var dmg_max := 0.0
+var dmg_hits := 0
+var scaling := 100
+
+# HP recovery timers
+var recover_t := [0, 0]
+
+# input history: newest first, {dir, p, k, n}
+var history: Array = []
+
+# frame meter
+var fm_rows: Array = [[], []]
+var fm_on := false
+var fm_idle := 99
+var fm_seg_t := 0
+var fm_end := [0, 0]
+var fm_acted := [false, false]
+var fm_startup_cnt := 0
+var fm_startup := 0
+var fm_total := 0
+var fm_adv := 0
+var fm_has_adv := false
+
+
+func reset_stats() -> void:
+	dmg_last = 0.0
+	dmg_combo = 0.0
+	dmg_hits = 0
+	scaling = 100
+	history.clear()
+	fm_rows = [[], []]
+	fm_on = false
+	fm_idle = 99
+
+
+# ------------------------------------------------------------------ hooks from main
+
+func on_hit(victim_combo: int, dmg: float, scale: float) -> void:
+	if victim_combo <= 1:
+		dmg_combo = 0.0
+	dmg_last = dmg
+	dmg_combo += dmg
+	dmg_hits = victim_combo
+	dmg_max = maxf(dmg_max, dmg_combo)
+	scaling = int(roundf(scale * 100.0))
+
+
+func dummy_input(me, opp) -> Dictionary:
+	var inp := {"x": 0, "y": 0, "p": false, "k": false, "special": ""}
+	var fwd := 1 if opp.pos.x >= me.pos.x else -1
+	match int(settings["dummy"]):
+		1:
+			inp["y"] = 1
+		2:
+			if me.is_actionable():
+				inp["y"] = -1
+	if int(settings["guard"]) == 1 and not me.airborne:
+		var threat: bool = (opp.state == "attack" and absf(opp.pos.x - me.pos.x) < 140.0) or opp.projectile_out
+		if threat:
+			inp["x"] = -fwd
+			var lvl := "mid"
+			if opp.state == "attack":
+				lvl = opp.move.get("lvl", "mid")
+			if lvl == "low":
+				inp["y"] = 1
+			elif lvl == "high":
+				inp["y"] = 0
+			elif int(settings["dummy"]) == 2:
+				inp["y"] = 0
+	return inp
+
+
+## Called every frame (also during hitstop) to log player 1's inputs.
+func record_input(inp: Dictionary, facing: int) -> void:
+	var fx: int = int(inp["x"]) * facing
+	var dir := 5 + fx
+	if int(inp["y"]) > 0:
+		dir = 2 + fx
+	elif int(inp["y"]) < 0:
+		dir = 8 + fx
+	var p: bool = inp["p"]
+	var k: bool = inp["k"]
+	if history.is_empty() or int(history[0]["dir"]) != dir or p or k:
+		history.push_front({"dir": dir, "p": p, "k": k, "n": 1})
+		if history.size() > 18:
+			history.pop_back()
+	else:
+		history[0]["n"] = mini(int(history[0]["n"]) + 1, 99)
+
+
+## Called once per simulated frame (hitstop frames are skipped, like most frame meters).
+func after_step(p1, p2) -> void:
+	# HP recovery once the combo is over and the fighter is back to neutral
+	var fs := [p1, p2]
+	for i in 2:
+		var f = fs[i]
+		if int(settings["recover"]) == 1 and f.hp < 100.0 and f.is_actionable() and f.combo == 0:
+			recover_t[i] += 1
+			if recover_t[i] >= 60:
+				f.hp = 100.0
+				f.hp_trail = 100.0
+				recover_t[i] = 0
+		else:
+			recover_t[i] = 0
+		if int(settings["meter"]) == 1:
+			f.meter = 100.0
+	_record_frames(p1.frame_code(), p2.frame_code())
+
+
+func _record_frames(c1: int, c2: int) -> void:
+	if c1 == 0 and c2 == 0:
+		fm_idle += 1
+		if fm_on:
+			_push_cells(c1, c2)
+			if fm_idle >= 6:
+				fm_on = false
+				fm_has_adv = fm_acted[0] and fm_acted[1]
+				fm_adv = int(fm_end[1]) - int(fm_end[0])
+		return
+	if not fm_on:
+		# a new exchange starts: clear the meter
+		fm_on = true
+		fm_rows = [[], []]
+		fm_seg_t = 0
+		fm_end = [0, 0]
+		fm_acted = [false, false]
+		fm_startup_cnt = 0
+		fm_startup = 0
+		fm_total = 0
+		fm_has_adv = false
+	fm_idle = 0
+	_push_cells(c1, c2)
+	fm_seg_t += 1
+	if c1 != 0:
+		fm_end[0] = fm_seg_t
+		fm_acted[0] = true
+		fm_total += 1
+	if c2 != 0:
+		fm_end[1] = fm_seg_t
+		fm_acted[1] = true
+	if c1 == 1:
+		fm_startup_cnt += 1
+	elif c1 == 2 and fm_startup == 0 and fm_startup_cnt > 0:
+		fm_startup = fm_startup_cnt + 1
+
+
+func _push_cells(c1: int, c2: int) -> void:
+	fm_rows[0].append(c1)
+	fm_rows[1].append(c2)
+	for r in fm_rows:
+		while r.size() > FM_CELLS:
+			r.pop_front()
+
+
+# ------------------------------------------------------------------ settings menu
+
+## Returns "", "resume", "reset" or "exit".
+func update_menu(inp: Dictionary, confirm: bool) -> String:
+	if inp["up"]:
+		menu_idx = (menu_idx + ITEMS.size() - 1) % ITEMS.size()
+	if inp["down"]:
+		menu_idx = (menu_idx + 1) % ITEMS.size()
+	var item: Array = ITEMS[menu_idx]
+	var key: String = item[1]
+	if key != "":
+		var n: int = (item[2] as Array).size()
+		if inp["left"]:
+			settings[key] = (int(settings[key]) + n - 1) % n
+		if inp["right"] or confirm:
+			settings[key] = (int(settings[key]) + 1) % n
+		return ""
+	if confirm:
+		match str(item[0]):
+			"RESET POSITION":
+				return "reset"
+			"RESUME":
+				return "resume"
+			"EXIT TO TITLE":
+				return "exit"
+	return ""
+
+
+func menu_moved(inp: Dictionary) -> bool:
+	return inp["up"] or inp["down"] or inp["left"] or inp["right"]
+
+
+func draw_menu(ci: CanvasItem, W: float, H: float, frame: int) -> void:
+	ci.draw_rect(Rect2(0, 0, W, H), Color(0, 0, 0, 0.55))
+	var box := Rect2(W / 2.0 - 150, 34, 300, 206)
+	ci.draw_rect(box.grow(2), OUTLINE)
+	ci.draw_rect(box.grow(1), Color(0.45, 0.38, 0.6))
+	ci.draw_rect(box, Color(0.08, 0.05, 0.14, 0.95))
+	PF.draw_centered(ci, W / 2.0, 42, "TRAINING SETTINGS", 2, Color.WHITE, OUTLINE, [])
+	for i in ITEMS.size():
+		var item: Array = ITEMS[i]
+		var y := 66.0 + i * 14.0
+		var on := i == menu_idx
+		if on:
+			ci.draw_rect(Rect2(box.position.x + 6, y - 3, box.size.x - 12, 13), Color(0.35, 0.25, 0.55, 0.8))
+		var col := Color(1, 0.9, 0.35) if on else Color(0.85, 0.82, 0.95)
+		PF.draw_text(ci, Vector2(box.position.x + 14, y), str(item[0]), 1, col, OUTLINE)
+		var key: String = item[1]
+		if key != "":
+			var choices: Array = item[2]
+			var val: String = choices[int(settings[key])]
+			var txt := ("< " + val + " >") if on else val
+			PF.draw_text(ci, Vector2(box.end.x - 14 - PF.text_width(txt), y), txt, 1, col, OUTLINE)
+	PF.draw_centered(ci, W / 2.0, 226, "W/S: SELECT   A/D: CHANGE   J: OK   ESC: CLOSE", 1, Color(0.8, 0.8, 0.8), OUTLINE)
+
+
+# ------------------------------------------------------------------ HUD overlays
+
+func draw_hud(ci: CanvasItem, W: float, frame: int) -> void:
+	var top := 36.0
+	if int(settings["frames"]) == 1:
+		_draw_frame_meter(ci, W, top)
+		top += 30.0
+	var hist_top := top
+	var pos := int(settings["dmg_pos"])
+	if pos != 3:
+		var pw := 132.0
+		var x := W / 2.0 - pw / 2.0
+		if pos == 1:
+			x = 12.0
+		elif pos == 2:
+			x = W - 12.0 - pw
+		_draw_damage(ci, Vector2(x, top), pw)
+		if pos == 1:
+			hist_top = top + 62.0
+	if int(settings["history"]) == 1:
+		_draw_history(ci, Vector2(12, hist_top))
+	PF.draw_text(ci, Vector2(W - 12 - PF.text_width("ESC: SETTINGS   R: RESET"), 262), "ESC: SETTINGS   R: RESET", 1, Color(0.85, 0.85, 0.85), OUTLINE)
+
+
+func _panel(ci: CanvasItem, r: Rect2) -> void:
+	ci.draw_rect(r.grow(1), Color(0, 0, 0, 0.55))
+	ci.draw_rect(r, Color(0.08, 0.04, 0.14, 0.6))
+
+
+func _draw_damage(ci: CanvasItem, p: Vector2, w: float) -> void:
+	_panel(ci, Rect2(p, Vector2(w, 56)))
+	var rows := [
+		["DAMAGE", "%.1f" % dmg_last],
+		["COMBO DAMAGE", "%.1f" % dmg_combo],
+		["MAX COMBO", "%.1f" % dmg_max],
+		["HITS", str(dmg_hits)],
+		["SCALING", str(scaling) + "%"],
+	]
+	for i in rows.size():
+		var y := p.y + 4.0 + i * 10.0
+		PF.draw_text(ci, Vector2(p.x + 5, y), rows[i][0], 1, Color(0.8, 0.85, 1.0), OUTLINE)
+		var v: String = rows[i][1]
+		PF.draw_text(ci, Vector2(p.x + w - 5 - PF.text_width(v), y), v, 1, Color(1, 0.92, 0.45), OUTLINE)
+
+
+func _draw_history(ci: CanvasItem, p: Vector2) -> void:
+	var n := mini(history.size(), int((236.0 - p.y) / 10.0))
+	if n <= 0:
+		return
+	_panel(ci, Rect2(p, Vector2(52, n * 10.0 + 3.0)))
+	for i in n:
+		var e: Dictionary = history[i]
+		var y := p.y + 3.0 + i * 10.0
+		var a := 1.0 if i == 0 else 0.85
+		var cnt := str(e["n"])
+		PF.draw_text(ci, Vector2(p.x + 16 - PF.text_width(cnt), y), cnt, 1, Color(0.75, 0.75, 0.8, a), OUTLINE)
+		_draw_arrow(ci, Vector2(p.x + 26, y + 3.5), int(e["dir"]))
+		if e["p"]:
+			PF.draw_text(ci, Vector2(p.x + 34, y), "P", 1, Color(1, 0.55, 0.45), OUTLINE)
+		if e["k"]:
+			PF.draw_text(ci, Vector2(p.x + 42, y), "K", 1, Color(0.5, 0.75, 1.0), OUTLINE)
+
+
+func _draw_arrow(ci: CanvasItem, c: Vector2, dir: int) -> void:
+	var dirs := {1: Vector2(-1, 1), 2: Vector2(0, 1), 3: Vector2(1, 1), 4: Vector2(-1, 0),
+		6: Vector2(1, 0), 7: Vector2(-1, -1), 8: Vector2(0, -1), 9: Vector2(1, -1)}
+	if not dirs.has(dir):
+		ci.draw_rect(Rect2(c - Vector2(1, 1), Vector2(2, 2)), Color(0.6, 0.6, 0.65))
+		return
+	var d: Vector2 = (dirs[dir] as Vector2).normalized()
+	var col := Color(1, 1, 1)
+	var tip := c + d * 3.2
+	ci.draw_line(c - d * 3.2, tip, OUTLINE, 2.0)
+	ci.draw_line(c - d * 3.0, tip, col, 1.0)
+	var side := Vector2(-d.y, d.x)
+	ci.draw_line(tip, tip - d * 2.2 + side * 2.0, col, 1.0)
+	ci.draw_line(tip, tip - d * 2.2 - side * 2.0, col, 1.0)
+
+
+func _draw_frame_meter(ci: CanvasItem, W: float, y: float) -> void:
+	var pitch := 5.0
+	var x0 := W / 2.0 - FM_CELLS * pitch / 2.0
+	_panel(ci, Rect2(x0 - 18, y - 2, FM_CELLS * pitch + 22, 28))
+	for r in 2:
+		var row: Array = fm_rows[r]
+		var ry := y + r * 8.0
+		PF.draw_text(ci, Vector2(x0 - 16, ry), "P1" if r == 0 else "P2", 1, Color(1, 0.6, 0.6) if r == 0 else Color(0.6, 0.75, 1), OUTLINE)
+		for i in FM_CELLS:
+			var cx := x0 + i * pitch
+			var col := Color(0.12, 0.1, 0.16, 0.8)
+			if i < row.size():
+				col = FM_COLORS[int(row[i])]
+			ci.draw_rect(Rect2(cx, ry, pitch - 1.0, 7.0), col)
+	var adv := "--"
+	if fm_has_adv:
+		adv = ("+" if fm_adv > 0 else "") + str(fm_adv)
+	var st := str(fm_startup) + "F" if fm_startup > 0 else "--"
+	var info := "STARTUP " + st + "  TOTAL " + str(fm_total) + "F  ADV " + adv
+	PF.draw_text(ci, Vector2(x0, y + 17), info, 1, Color(0.95, 0.95, 0.95), OUTLINE)
+	# legend
+	var legend := [["START", 1], ["ACTIVE", 2], ["RECOV", 3], ["STUN", 4]]
+	var lx := x0 + FM_CELLS * pitch - 4.0
+	for i in range(legend.size() - 1, -1, -1):
+		var label: String = legend[i][0]
+		lx -= PF.text_width(label) + 8.0
+		ci.draw_rect(Rect2(lx, y + 18, 4, 5), FM_COLORS[int(legend[i][1])])
+		PF.draw_text(ci, Vector2(lx + 6, y + 17), label, 1, Color(0.8, 0.8, 0.85), OUTLINE)
+
+
+## Hitbox overlay, drawn inside main's zoomed world transform.
+func draw_boxes(ci: CanvasItem, fighters: Array, projectiles: Array, cx: float, ground_y: float, px: float) -> void:
+	for f in fighters:
+		_box(ci, f.hurtbox(), cx, ground_y, Color(0.3, 1.0, 0.4), px)
+		_box(ci, f.limb_box(), cx, ground_y, Color(0.3, 0.7, 1.0), px)
+		_box(ci, f.hitbox(), cx, ground_y, Color(1.0, 0.25, 0.25), px)
+		# push box
+		_box(ci, Rect2(f.pos.x - 12.0, f.pos.y - 40.0, 24.0, 40.0), cx, ground_y, Color(1, 1, 1, 0.5), px)
+	for pr in projectiles:
+		var r: float = pr["r"]
+		_box(ci, Rect2(float(pr["x"]) - r, float(pr["y"]) - r, r * 2.0, r * 2.0), cx, ground_y, Color(1.0, 0.25, 0.25), px)
+
+
+func _box(ci: CanvasItem, r: Rect2, cx: float, ground_y: float, col: Color, px: float) -> void:
+	if r.size.x <= 0.0:
+		return
+	var rr := Rect2(r.position.x - cx, ground_y + r.position.y, r.size.x, r.size.y)
+	var fill := col
+	fill.a = 0.18
+	ci.draw_rect(rr, fill)
+	ci.draw_rect(rr, col, false, px * 2.0)

@@ -1,0 +1,16 @@
+# Godot 4 cache (regenerated automatically on each PC)
+.godot/
+
+# Exported game builds
+export/
+*.exe
+*.pck
+
+# Screenshots written by the --shots debug option
+shots/
+
+# OS / editor junk
+Thumbs.db
+desktop.ini
+.DS_Store
+*.tmp

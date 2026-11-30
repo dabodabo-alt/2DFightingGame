@@ -1,0 +1,809 @@
+extends RefCounted
+## One fighter: state machine, move data, hit/hurt boxes and pixel drawing.
+
+const Poses = preload("res://scripts/poses.gd")
+
+const GRAVITY := 0.42
+const JUMP_VY := -7.6
+const JUMP_VX := 2.8
+const OUTLINE := Color(0.1, 0.06, 0.13)
+
+## s = startup frames, a = active frames, r = recovery frames
+## box = hitbox [x, y, w, h] relative to feet, facing right
+## dmg / hs (hitstun) / bs (blockstun) / push / lvl (mid, low, high) / stop (hitstop)
+const MOVES := {
+	"st_lp": {"s": 3, "a": 3, "r": 8, "p1": "lp1", "p2": "lp2", "box": [10, -61, 20, 9],
+		"dmg": 5, "hs": 14, "bs": 9, "push": 3.0, "lvl": "mid", "stop": 7, "cancel": true},
+	"st_hk": {"s": 7, "a": 4, "r": 17, "p1": "hk1", "p2": "hk2", "box": [12, -54, 24, 14],
+		"dmg": 11, "hs": 19, "bs": 13, "push": 5.0, "lvl": "mid", "stop": 10},
+	"cr_lp": {"s": 3, "a": 3, "r": 8, "p1": "crouch", "p2": "clp2", "box": [12, -42, 20, 9],
+		"dmg": 4, "hs": 14, "bs": 9, "push": 3.0, "lvl": "mid", "stop": 7, "cancel": true, "crouch": true},
+	"cr_hk": {"s": 6, "a": 5, "r": 20, "p1": "chk1", "p2": "chk2", "box": [10, -12, 26, 12],
+		"dmg": 9, "hs": 20, "bs": 12, "push": 3.0, "lvl": "low", "stop": 9, "kd": true, "crouch": true},
+	"j_lp": {"s": 3, "a": 40, "r": 0, "p1": "jlp", "p2": "jlp", "box": [10, -54, 18, 10],
+		"dmg": 6, "hs": 15, "bs": 10, "push": 2.5, "lvl": "high", "stop": 7, "air": true},
+	"j_hk": {"s": 5, "a": 40, "r": 0, "p1": "jump", "p2": "jhk", "box": [10, -34, 22, 16],
+		"dmg": 10, "hs": 18, "bs": 12, "push": 3.0, "lvl": "high", "stop": 10, "air": true},
+	"fireball": {"s": 12, "a": 2, "r": 24, "p1": "fb1", "p2": "fb2", "p3": "fb2"},
+	"upper": {"s": 3, "a": 12, "r": 0, "p1": "crouch", "p2": "up2", "box": [2, -84, 18, 40],
+		"dmg": 13, "hs": 30, "bs": 14, "push": 2.0, "lvl": "mid", "stop": 11, "kd": true, "inv": 8, "chip": 1.0},
+	"super": {"s": 8, "a": 2, "r": 36, "p1": "fb1", "p2": "fb2", "p3": "fb2"},
+}
+
+var idx := 0
+var data: Dictionary = {}
+var pal: Dictionary = {}
+var pos := Vector2.ZERO
+var vel := Vector2.ZERO
+var pushback := 0.0
+var facing := 1
+var hp := 100.0
+var hp_trail := 100.0
+var trail_delay := 0
+var meter := 0.0
+var state := "idle"
+var state_t := 0
+var anim_t := 0
+var move: Dictionary = {}
+var move_name := ""
+var move_t := 0
+var move_hit := false
+var move_serial := 0
+var air_attacked := false
+var airborne := false
+var crouching := false
+var guarding := false
+var stun := 0
+var invuln := 0
+var hit_flash := 0
+var combo := 0
+var history: Array[int] = []
+var buf_p := 0
+var buf_k := 0
+var projectile_out := false
+var wins := 0
+var events: Array = []
+var draw_pose := PackedVector2Array()
+var no_ko := false   # training mode: HP can reach 0 but the fighter is never knocked out
+var px := 0.25   # size of one screen pixel in world units (set by the camera zoom)
+
+
+func setup(i: int, d: Dictionary, palette: Dictionary) -> void:
+	idx = i
+	data = d
+	pal = palette
+
+
+func reset_round(x: float, face: int) -> void:
+	pos = Vector2(x, 0)
+	vel = Vector2.ZERO
+	pushback = 0.0
+	facing = face
+	hp = 100.0
+	hp_trail = 100.0
+	set_state("idle")
+	move = {}
+	move_name = ""
+	stun = 0
+	invuln = 0
+	combo = 0
+	history.clear()
+	buf_p = 0
+	buf_k = 0
+	projectile_out = false
+	airborne = false
+	crouching = false
+	guarding = false
+	hit_flash = 0
+	events.clear()
+	draw_pose = PackedVector2Array()
+
+
+func set_state(s: String) -> void:
+	state = s
+	state_t = 0
+
+
+func is_actionable() -> bool:
+	return state == "idle" or state == "walk" or state == "crouch"
+
+
+func is_down() -> bool:
+	return state == "down" or state == "ko_down" or state == "getup"
+
+
+func is_threatening(other) -> bool:
+	if state == "attack" and absf(other.pos.x - pos.x) < 130.0:
+		return true
+	return projectile_out
+
+
+# ------------------------------------------------------------------ update
+
+func step(inp: Dictionary, opp) -> void:
+	state_t += 1
+	anim_t += 1
+	guarding = false
+	if invuln > 0:
+		invuln -= 1
+	if absf(pushback) > 0.05:
+		pos.x += pushback
+		pushback *= 0.8
+	else:
+		pushback = 0.0
+	if hp_trail > hp:
+		if trail_delay > 0:
+			trail_delay -= 1
+		else:
+			hp_trail = maxf(hp, hp_trail - 0.6)
+
+	# direction in numpad notation, relative to facing (6 = forward)
+	var fx: int = int(inp["x"]) * facing
+	var dir := 5 + fx
+	if int(inp["y"]) > 0:
+		dir = 2 + fx
+	elif int(inp["y"]) < 0:
+		dir = 8 + fx
+	history.append(dir)
+	if history.size() > 40:
+		history.pop_front()
+	buf_p = 6 if inp["p"] else maxi(buf_p - 1, 0)
+	buf_k = 6 if inp["k"] else maxi(buf_k - 1, 0)
+	var special: String = inp.get("special", "")
+
+	match state:
+		"idle", "walk", "crouch":
+			_ground_control(dir, special, opp)
+		"air":
+			if not air_attacked and buf_p > 0:
+				buf_p = 0
+				air_attacked = true
+				_start_move("j_lp")
+			elif not air_attacked and buf_k > 0:
+				buf_k = 0
+				air_attacked = true
+				_start_move("j_hk")
+			elif _air_physics():
+				_land(3)
+		"attack":
+			_attack_step(special)
+		"hitstun", "blockstun":
+			stun -= 1
+			vel.x *= 0.82
+			pos.x += vel.x
+			if stun <= 0:
+				set_state("crouch" if crouching else "idle")
+				combo = 0
+		"land":
+			stun -= 1
+			if stun <= 0:
+				set_state("idle")
+		"juggle", "ko":
+			if _air_physics():
+				events.append({"type": "dust", "x": pos.x})
+				events.append({"type": "sound", "name": "knock"})
+				set_state("ko_down" if state == "ko" else "down")
+		"down":
+			if state_t > 34:
+				set_state("getup")
+		"getup":
+			if state_t > 14:
+				set_state("idle")
+				combo = 0
+		_:
+			pass
+	_animate()
+
+
+## Blend the drawn skeleton toward the target pose for smooth, in-between frames.
+func _animate() -> void:
+	var target := Poses.get_pose(pose_name())
+	if draw_pose.size() != target.size():
+		draw_pose = target.duplicate()
+	var k := 0.38
+	if state == "attack":
+		k = 0.62
+	elif state == "hitstun" or state == "blockstun" or state == "juggle" or state == "ko":
+		k = 0.7
+	elif state == "walk":
+		k = 0.3
+	for i in target.size():
+		draw_pose[i] = draw_pose[i].lerp(target[i], k)
+
+
+func _ground_control(dir: int, special: String, opp) -> void:
+	airborne = false
+	if absf(opp.pos.x - pos.x) > 2.0:
+		facing = 1 if opp.pos.x > pos.x else -1
+	if (buf_p > 0 or special != "") and _try_special(special):
+		return
+	crouching = dir <= 3
+	if buf_p > 0:
+		buf_p = 0
+		_start_move("cr_lp" if crouching else "st_lp")
+		return
+	if buf_k > 0:
+		buf_k = 0
+		_start_move("cr_hk" if crouching else "st_hk")
+		return
+	if dir >= 7:
+		set_state("air")
+		airborne = true
+		air_attacked = false
+		crouching = false
+		vel = Vector2((dir - 8) * facing * JUMP_VX, JUMP_VY)
+		events.append({"type": "sound", "name": "jump"})
+		return
+	var back := dir == 4 or dir == 1
+	guarding = back and opp.is_threatening(self)
+	if crouching:
+		if state != "crouch":
+			set_state("crouch")
+		return
+	var spd: float = data["walk"]
+	if dir == 6:
+		if state != "walk":
+			set_state("walk")
+		pos.x += spd * facing
+	elif dir == 4:
+		if state != "walk":
+			set_state("walk")
+		if not guarding:
+			pos.x -= spd * 0.75 * facing
+	elif state != "idle":
+		set_state("idle")
+
+
+func _motion(seq: Array, window: int) -> bool:
+	var want := seq.size() - 1
+	var n := history.size()
+	var stop := maxi(0, n - window)
+	for i in range(n - 1, stop - 1, -1):
+		if history[i] == int(seq[want]):
+			want -= 1
+			if want < 0:
+				return true
+	return false
+
+
+func _try_special(special: String) -> bool:
+	var want := special
+	if want == "" and buf_p > 0:
+		if meter >= 100.0 and _motion([2, 3, 6, 2, 3, 6], 34):
+			want = "super"
+		elif _motion([6, 2, 3], 16):
+			want = "upper"
+		elif _motion([2, 3, 6], 16):
+			want = "fireball"
+	if want == "super" and meter < 100.0:
+		want = ""
+	if (want == "fireball" or want == "super") and projectile_out:
+		want = ""
+	if want == "":
+		return false
+	buf_p = 0
+	_start_move(want)
+	return true
+
+
+func _start_move(mname: String) -> void:
+	move = MOVES[mname]
+	move_name = mname
+	move_t = 0
+	move_hit = false
+	move_serial += 1
+	set_state("attack")
+	crouching = move.get("crouch", false)
+	if not move.get("air", false):
+		vel.x = 0.0
+	if move.has("inv"):
+		invuln = int(move["inv"])
+	if mname == "super":
+		meter = 0.0
+		events.append({"type": "super"})
+	elif mname == "fireball" or mname == "upper":
+		events.append({"type": "sound", "name": "special"})
+
+
+func _attack_step(special: String) -> void:
+	move_t += 1
+	var s: int = move["s"]
+	var a: int = move["a"]
+	var r: int = move["r"]
+	# normals that connect can be cancelled into a special move
+	if move.get("cancel", false) and move_hit and move_t <= s + a + 8:
+		if (buf_p > 0 or special != "") and _try_special(special):
+			return
+	if move_t == s + 1:
+		if move_name == "fireball" or move_name == "super":
+			events.append({"type": "projectile", "super": move_name == "super"})
+			projectile_out = true
+		elif move_name == "upper":
+			vel = Vector2(2.2 * facing, -7.6)
+			airborne = true
+			events.append({"type": "sound", "name": "swing"})
+		else:
+			events.append({"type": "sound", "name": "swing"})
+	if airborne:
+		if _air_physics():
+			_land(14 if move_name == "upper" else 3)
+		return
+	vel.x *= 0.8
+	pos.x += vel.x
+	if move_t >= s + a + r:
+		set_state("crouch" if move.get("crouch", false) else "idle")
+		move = {}
+
+
+func _air_physics() -> bool:
+	vel.y += GRAVITY
+	pos += vel
+	if pos.y >= 0.0:
+		pos.y = 0.0
+		vel = Vector2.ZERO
+		airborne = false
+		return true
+	return false
+
+
+func _land(lag: int) -> void:
+	move = {}
+	set_state("land")
+	stun = lag
+	crouching = false
+	events.append({"type": "dust", "x": pos.x})
+	events.append({"type": "sound", "name": "land"})
+
+
+# ------------------------------------------------------------------ boxes
+
+func _to_world(r: Rect2) -> Rect2:
+	var x: float = pos.x + r.position.x if facing == 1 else pos.x - r.position.x - r.size.x
+	return Rect2(x, pos.y + r.position.y, r.size.x, r.size.y)
+
+
+func hitbox() -> Rect2:
+	if state != "attack" or move_hit or not move.has("box"):
+		return Rect2()
+	var s: int = move["s"]
+	var a: int = move["a"]
+	if move_t <= s or move_t > s + a:
+		return Rect2()
+	var b: Array = move["box"]
+	return _to_world(Rect2(float(b[0]), float(b[1]), float(b[2]), float(b[3])))
+
+
+## Extended hurtbox on an attacking limb, so whiffed moves can be punished.
+func limb_box() -> Rect2:
+	if state != "attack" or not move.has("box") or invuln > 0:
+		return Rect2()
+	var s: int = move["s"]
+	if move_t <= s:
+		return Rect2()
+	var b: Array = move["box"]
+	return _to_world(Rect2(float(b[0]), float(b[1]) + 2.0, float(b[2]) - 4.0, float(b[3]) - 4.0))
+
+
+func hurtbox() -> Rect2:
+	if invuln > 0 or is_down() or state == "win" or state == "ko":
+		return Rect2()
+	var r := Rect2(-10, -68, 22, 68)
+	if state == "juggle":
+		r = Rect2(-16, -48, 30, 30)
+	elif airborne:
+		r = Rect2(-10, -66, 22, 52)
+	elif crouching:
+		r = Rect2(-11, -48, 26, 48)
+	return _to_world(r)
+
+
+# ------------------------------------------------------------------ getting hit
+
+func can_block(level: String) -> bool:
+	if not (state == "idle" or state == "walk" or state == "crouch" or state == "blockstun"):
+		return false
+	if airborne or history.is_empty():
+		return false
+	var d: int = history[history.size() - 1]
+	if level == "low":
+		return d == 1
+	if level == "high":
+		return d == 4
+	return d == 4 or d == 1
+
+
+func apply_block(dir: int, bs: int, push: float, chip: float) -> void:
+	var d: int = history[history.size() - 1]
+	crouching = d == 1
+	hp = maxf(0.0, hp - chip)
+	trail_delay = 20
+	set_state("blockstun")
+	stun = bs
+	vel.x = dir * push
+	facing = -dir
+	move = {}
+
+
+func apply_hit(dir: int, dmg: float, hs: int, push: float, kd: bool) -> void:
+	hp = maxf(0.0, hp - dmg)
+	trail_delay = 30
+	hit_flash = 3
+	combo += 1
+	move = {}
+	facing = -dir
+	if hp <= 0.0 and not no_ko:
+		set_state("ko")
+		airborne = true
+		vel = Vector2(dir * 3.0, -6.5)
+		pos.y = minf(pos.y, -1.0)
+		return
+	if airborne or kd or state == "juggle":
+		set_state("juggle")
+		airborne = true
+		vel = Vector2(dir * 2.4, -6.0 if kd else -4.5)
+		pos.y = minf(pos.y, -1.0)
+		return
+	set_state("hitstun")
+	stun = hs
+	vel.x = dir * push
+
+
+## Frame meter category for this frame:
+## 0 neutral, 1 startup, 2 active, 3 recovery, 4 hit/block stun, 5 jump, 6 knockdown
+func frame_code() -> int:
+	match state:
+		"attack":
+			var s: int = move["s"]
+			var a: int = move["a"]
+			if move_t <= s:
+				return 1
+			if move_t <= s + a:
+				return 2
+			return 3
+		"land":
+			return 3
+		"hitstun", "blockstun":
+			return 4
+		"air":
+			return 5
+		"juggle", "down", "getup", "ko", "ko_down":
+			return 6
+	return 0
+
+
+# ------------------------------------------------------------------ drawing
+
+func pose_name() -> String:
+	match state:
+		"idle":
+			if guarding:
+				return "block"
+			return "idle" if int(anim_t / 24.0) % 2 == 0 else "idle2"
+		"walk":
+			if guarding:
+				return "block"
+			return "walk1" if int(anim_t / 8.0) % 2 == 0 else "walk2"
+		"crouch":
+			return "cblock" if guarding else "crouch"
+		"air":
+			return "jump_up" if vel.y < -3.0 else "jump"
+		"attack":
+			var s: int = move["s"]
+			var a: int = move["a"]
+			if move_t <= s:
+				return move["p1"]
+			if move_t <= s + a or airborne:
+				return move["p2"]
+			return move.get("p3", move["p1"])
+		"hitstun":
+			return "churt" if crouching else "hurt"
+		"blockstun":
+			return "cblock" if crouching else "block"
+		"juggle", "ko":
+			return "air_hurt"
+		"down", "ko_down":
+			return "down"
+		"getup", "land":
+			return "crouch"
+		"win":
+			return "win"
+	return "idle"
+
+
+## ---- high-detail renderer (world units; 0.25 unit = 1 screen pixel when zoomed) ----
+
+const LIGHT := Vector2(0.45, -0.89)   # sunset light from upper right
+
+
+
+func _colors(white: bool) -> Dictionary:
+	var keys := ["gi", "gi_dark", "skin", "skin_dark", "hair", "band", "belt"]
+	var c := {}
+	for k in keys:
+		c[k] = Color(0.97, 0.97, 1.0) if white else pal[k]
+	return c
+
+
+func draw(ci: CanvasItem, origin: Vector2, frame: int) -> void:
+	var pose := Poses.get_pose(pose_name())
+	if draw_pose.size() == pose.size():
+		pose = draw_pose
+	var f := float(facing)
+	var j: Array[Vector2] = []
+	for v in pose:
+		j.append(origin + Vector2(v.x * f, v.y))
+	var c := _colors(hit_flash > 0)
+	var hurt := state in ["hitstun", "juggle", "ko", "down", "ko_down"]
+	var sleeve: bool = data["sleeves"]
+	var gi: Color = c["gi"]
+	var gid: Color = c["gi_dark"]
+	var skin: Color = c["skin"]
+	var skind: Color = c["skin_dark"]
+
+	# --- back arm
+	_limb(ci, j[1], j[5], j[6], 5.6, 4.8, 4.6, 3.6, gid if sleeve else skind, skind)
+	if sleeve:
+		_sleeve(ci, j[5], j[6], gid)
+	else:
+		_band_on(ci, j[5], j[6], c["band"].darkened(0.25))
+	_fist(ci, j[6], skind, f)
+	# --- back leg
+	var b_ankle := j[10].lerp(j[9], 0.16)
+	var f_ankle := j[8].lerp(j[7], 0.16)
+	_limb(ci, j[0], j[9], b_ankle, 9.0, 7.2, 7.2, 5.6, gid, gid)
+	_cuff(ci, j[9], b_ankle, gid)
+	_foot(ci, j[10], skind, f)
+	# --- torso
+	_torso(ci, j[0], j[1], f, c, frame)
+	# --- front leg
+	_limb(ci, j[0], j[7], f_ankle, 9.0, 7.2, 7.2, 5.6, gi, gi)
+	_fold(ci, j[0], j[7], gi)
+	_cuff(ci, j[7], f_ankle, gi)
+	_foot(ci, j[8], skin, f)
+	# --- head
+	_head(ci, j[2], j[1], f, c, frame, hurt)
+	# --- front arm
+	_limb(ci, j[1], j[3], j[4], 5.6, 4.8, 4.6, 3.6, gi if sleeve else skin, skin)
+	if sleeve:
+		_sleeve(ci, j[3], j[4], gi)
+	else:
+		_band_on(ci, j[3], j[4], c["band"])
+	_fist(ci, j[4], skin, f)
+
+
+# ---- primitives
+
+func _quad(ci: CanvasItem, a: Vector2, b: Vector2, wa: float, wb: float, col: Color) -> void:
+	var d := b - a
+	if d.length_squared() < 0.0001:
+		return
+	var n := Vector2(-d.y, d.x).normalized()
+	var pts := PackedVector2Array([a + n * wa * 0.5, b + n * wb * 0.5, b - n * wb * 0.5, a - n * wa * 0.5])
+	ci.draw_primitive(pts, PackedColorArray([col, col, col, col]), PackedVector2Array())
+
+
+func _taper(ci: CanvasItem, a: Vector2, b: Vector2, wa: float, wb: float, col: Color) -> void:
+	_quad(ci, a, b, wa, wb, col)
+	ci.draw_circle(a, wa * 0.5, col)
+	ci.draw_circle(b, wb * 0.5, col)
+
+
+func _shade(ci: CanvasItem, a: Vector2, b: Vector2, wa: float, wb: float, col: Color) -> void:
+	var d := b - a
+	if d.length_squared() < 0.01:
+		return
+	var n := Vector2(-d.y, d.x).normalized()
+	if n.dot(LIGHT) < 0.0:
+		n = -n
+	var a2 := a + d * 0.06
+	var b2 := b - d * 0.06
+	_quad(ci, a2 - n * wa * 0.3, b2 - n * wb * 0.3, wa * 0.36, wb * 0.36, col.darkened(0.28))
+	_quad(ci, a2 + n * wa * 0.22, b2 + n * wb * 0.22, wa * 0.22, wb * 0.22, col.lightened(0.2))
+	_quad(ci, a2 + n * wa * 0.36, b2 + n * wb * 0.36, px, px, col.lightened(0.42))
+
+
+func _limb(ci: CanvasItem, a: Vector2, b: Vector2, c: Vector2, wa: float, wb: float, wb2: float, wc: float,
+		col1: Color, col2: Color) -> void:
+	_taper(ci, a, b, wa + px * 2.0, wb + px * 2.0, OUTLINE)
+	_taper(ci, b, c, wb2 + px * 2.0, wc + px * 2.0, OUTLINE)
+	_taper(ci, a, b, wa, wb, col1)
+	_taper(ci, b, c, wb2, wc, col2)
+	_shade(ci, a, b, wa, wb, col1)
+	_shade(ci, b, c, wb2, wc, col2)
+
+
+## Rolled gi sleeve just past the elbow.
+func _sleeve(ci: CanvasItem, elbow: Vector2, hand: Vector2, col: Color) -> void:
+	var e2 := elbow.lerp(hand, 0.38)
+	_taper(ci, elbow, e2, 5.6 + px * 2.0, 5.4 + px * 2.0, OUTLINE)
+	_taper(ci, elbow, e2, 5.6, 5.4, col)
+	_shade(ci, elbow, e2, 5.6, 5.4, col)
+
+
+## Wrist wrap.
+func _band_on(ci: CanvasItem, elbow: Vector2, hand: Vector2, col: Color) -> void:
+	var a := hand.lerp(elbow, 0.42)
+	var b := hand.lerp(elbow, 0.2)
+	_quad(ci, a, b, 4.6 + px * 2.0, 4.4 + px * 2.0, OUTLINE)
+	_quad(ci, a, b, 4.6, 4.4, col)
+	_quad(ci, a.lerp(b, 0.5), b, 4.4, 4.4, col.lightened(0.25))
+
+
+## Trouser hem above the ankle.
+func _cuff(ci: CanvasItem, knee: Vector2, foot: Vector2, col: Color) -> void:
+	var a := knee.lerp(foot, 0.72)
+	var b := knee.lerp(foot, 0.86)
+	_quad(ci, a, b, 7.4 + px * 2.0, 7.6 + px * 2.0, OUTLINE)
+	_quad(ci, a, b, 7.4, 7.6, col.darkened(0.12))
+	_quad(ci, a, a.lerp(b, px * 1.4), 7.4, 7.4, col.lightened(0.12))
+
+
+## Cloth crease on the thigh.
+func _fold(ci: CanvasItem, hip: Vector2, knee: Vector2, col: Color) -> void:
+	var d := knee - hip
+	var n := Vector2(-d.y, d.x).normalized()
+	var p := hip.lerp(knee, 0.55)
+	ci.draw_line(p + n * 1.5, p - n * 2.0 + d * 0.15, col.darkened(0.35), px)
+	ci.draw_line(p + n * 2.5 + d * 0.2, p + d * 0.32, col.darkened(0.3), px)
+
+
+func _fist(ci: CanvasItem, p: Vector2, col: Color, f: float) -> void:
+	ci.draw_circle(p, 2.8 + px, OUTLINE)
+	ci.draw_circle(p, 2.8, col)
+	ci.draw_circle(p + Vector2(0.6 * f, -0.8), 1.4, col.lightened(0.18))
+	ci.draw_line(p + Vector2(1.4 * f, -1.8), p + Vector2(1.4 * f, 1.6), col.darkened(0.32), px)
+	ci.draw_line(p + Vector2(-0.4 * f, 1.4), p + Vector2(1.2 * f, 1.4), col.darkened(0.25), px)
+
+
+func _foot(ci: CanvasItem, p: Vector2, col: Color, f: float) -> void:
+	var rel := [Vector2(-2.2, 0.6), Vector2(-2.4, -2.4), Vector2(1.2, -3.6), Vector2(4.6, -2.4),
+		Vector2(7.2, -1.0), Vector2(7.2, 0.6)]
+	var pts := PackedVector2Array()
+	for r in rel:
+		pts.append(p + Vector2(r.x * f, r.y))
+	var out := PackedVector2Array()
+	for r in rel:
+		var e: Vector2 = r + (r - Vector2(2.4, -1.4)).normalized() * px * 1.2
+		out.append(p + Vector2(e.x * f, e.y))
+	ci.draw_colored_polygon(out, OUTLINE)
+	ci.draw_colored_polygon(pts, col)
+	ci.draw_line(p + Vector2(-1.6 * f, -2.2), p + Vector2(2.0 * f, -3.0), col.lightened(0.2), px)
+	ci.draw_line(p + Vector2(5.4 * f, -1.2), p + Vector2(5.4 * f, 0.4), col.darkened(0.3), px)
+
+
+func _torso(ci: CanvasItem, hip: Vector2, chest: Vector2, f: float, c: Dictionary, frame: int) -> void:
+	var gi: Color = c["gi"]
+	var skin: Color = c["skin"]
+	var skind: Color = c["skin_dark"]
+	var belt: Color = c["belt"]
+	var axis := chest - hip
+	var ln := maxf(axis.length(), 0.01)
+	var u := axis / ln
+	var n := Vector2(-u.y, u.x)
+	var left := [hip + n * 5.8, hip + axis * 0.35 + n * 5.4, hip + axis * 0.82 + n * 7.6, chest + u * 2.6 + n * 6.4]
+	var right := [hip - n * 5.8, hip + axis * 0.35 - n * 5.4, hip + axis * 0.82 - n * 7.6, chest + u * 2.6 - n * 6.4]
+	var poly := PackedVector2Array()
+	for p in left:
+		poly.append(p)
+	for i in range(right.size() - 1, -1, -1):
+		poly.append(right[i])
+	# outline: same shape grown by one pixel
+	var center := hip + axis * 0.5
+	var grown := PackedVector2Array()
+	for p in poly:
+		grown.append(p + (p - center).normalized() * px * 1.4)
+	ci.draw_colored_polygon(grown, OUTLINE)
+	ci.draw_colored_polygon(poly, gi)
+	# side shading
+	var ln_side := n if n.dot(LIGHT) > 0.0 else -n
+	_quad(ci, hip + axis * 0.1 - ln_side * 4.2, chest - ln_side * 5.4, 2.6, 3.2, gi.darkened(0.28))
+	_quad(ci, hip + axis * 0.15 + ln_side * 4.4, chest + ln_side * 5.8, 1.2, 1.6, gi.lightened(0.22))
+	if data["sleeves"]:
+		# crossed gi lapels with chest showing
+		var top := chest + u * 2.4
+		ci.draw_colored_polygon(PackedVector2Array([top + n * 3.0, top - n * 3.0, chest - u * 5.5]), skin)
+		ci.draw_line(top + n * 3.2, hip + u * 3.0 - n * 2.6, gi.darkened(0.35), px * 1.4)
+		ci.draw_line(top - n * 3.2, chest - u * 5.5, gi.darkened(0.35), px * 1.4)
+		ci.draw_line(top + n * 3.6, chest - u * 4.0 + n * 0.5, gi.lightened(0.3), px)
+		ci.draw_line(chest - u * 2.0, chest - u * 3.4 + n * 1.0, skind, px)
+	else:
+		# open vest: bare chest and abs
+		var top := chest + u * 2.4
+		ci.draw_colored_polygon(PackedVector2Array([top + n * 4.2, top - n * 4.2, hip + u * 5.0 - n * 1.4, hip + u * 5.0 + n * 1.4]), skin)
+		var pec := chest - u * 2.6
+		ci.draw_line(pec + n * 3.4, pec + n * 0.3 + u * 0.4, skind, px * 1.4)
+		ci.draw_line(pec - n * 3.4, pec - n * 0.3 + u * 0.4, skind, px * 1.4)
+		ci.draw_line(chest - u * 3.4, hip + u * 5.4, skind, px)
+		for k in 2:
+			var ab := chest - u * (5.6 + k * 2.6)
+			ci.draw_line(ab + n * 1.6, ab - n * 1.6, skind, px)
+		ci.draw_line(top + n * 3.8, pec + n * 3.0 + u * 1.0, skin.lightened(0.2), px)
+	# belt with knot and tails
+	var b0 := hip + u * 2.4
+	_quad(ci, b0 - n * 6.4, b0 + n * 6.4, 3.4 + px * 2.0, 3.4 + px * 2.0, OUTLINE)
+	_quad(ci, b0 - n * 6.0, b0 + n * 6.0, 3.0, 3.0, belt)
+	_quad(ci, b0 - n * 6.0 + u * 0.8, b0 + n * 6.0 + u * 0.8, px * 1.4, px * 1.4, belt.lightened(0.3))
+	var knot := b0 + Vector2(1.6 * f, 0.0)
+	var sway := sin(frame * 0.2 + idx) * 1.2
+	for t in 2:
+		var tip := knot + Vector2((-1.2 + t * 2.4 + sway) * f, 6.5 - t * 0.6)
+		_taper(ci, knot, tip, 1.6 + px * 2.0, 1.2 + px * 2.0, OUTLINE)
+		_taper(ci, knot, tip, 1.6, 1.2, belt)
+	ci.draw_circle(knot, 1.3 + px, OUTLINE)
+	ci.draw_circle(knot, 1.3, belt.lightened(0.15))
+
+
+func _head(ci: CanvasItem, h: Vector2, chest: Vector2, f: float, c: Dictionary, frame: int, hurt: bool) -> void:
+	var skin: Color = c["skin"]
+	var skind: Color = c["skin_dark"]
+	var hair: Color = c["hair"]
+	var band: Color = c["band"]
+	# neck
+	var neck_top := h + Vector2(-0.4 * f, 4.0)
+	_taper(ci, chest, neck_top, 4.6 + px * 2.0, 4.0 + px * 2.0, OUTLINE)
+	_taper(ci, chest, neck_top, 4.6, 4.0, skin)
+	_quad(ci, chest, neck_top, 1.6, 1.4, skind)
+	var face_c := h + Vector2(1.4 * f, 1.2)
+	var chin := h + Vector2(3.2 * f, 4.0)
+	# spikes (TORA)
+	var spikes: Array = []
+	if data["hair"] == "spiky":
+		for i in 6:
+			var ang := deg_to_rad(-170.0 + i * 26.0)
+			var base := h + Vector2(cos(ang) * 4.5 * f, sin(ang) * 4.5)
+			var dirv := Vector2(cos(ang) * f, sin(ang)).rotated(-0.5 * f) * (6.5 + (i % 2) * 2.0)
+			spikes.append([base, base + dirv + Vector2(-2.0 * f, -1.0)])
+		for s in spikes:
+			_taper(ci, s[0], s[1], 4.0 + px * 2.0, 0.4 + px * 2.0, OUTLINE)
+	else:
+		# short hair tufts at the back
+		for i in 3:
+			var base := h + Vector2((-4.0 - i * 0.6) * f, -3.0 + i * 2.6)
+			spikes.append([base, base + Vector2(-3.4 * f, 0.8 + i * 0.8)])
+		for s in spikes:
+			_taper(ci, s[0], s[1], 3.0 + px * 2.0, 0.4 + px * 2.0, OUTLINE)
+	ci.draw_circle(h, 6.1 + px, OUTLINE)
+	ci.draw_circle(chin, 2.2 + px, OUTLINE)
+	for s in spikes:
+		_taper(ci, s[0], s[1], 4.0 if data["hair"] == "spiky" else 3.0, 0.4, hair)
+	ci.draw_circle(h, 6.1, hair)
+	ci.draw_circle(face_c, 4.9, skin)
+	ci.draw_circle(chin, 2.2, skin)
+	# cheek shadow and highlight
+	ci.draw_circle(face_c + Vector2(-1.6 * f, 1.6), 2.0, skin.darkened(0.1))
+	ci.draw_circle(face_c + Vector2(1.6 * f, -1.4), 1.4, skin.lightened(0.12))
+	# fringe
+	var fringe := PackedVector2Array([h + Vector2(-2.0 * f, -6.2), h + Vector2(5.6 * f, -4.0),
+		h + Vector2(4.8 * f, -2.0), h + Vector2(2.6 * f, -3.0), h + Vector2(1.0 * f, -2.2)])
+	ci.draw_colored_polygon(fringe, hair)
+	for s in spikes:
+		_quad(ci, s[0], s[0].lerp(s[1], 0.7), 0.8, 0.3, hair.lightened(0.35))
+	ci.draw_arc(h + Vector2(-0.5 * f, -0.5), 5.0, -PI * 0.85 if f > 0 else -PI * 0.65, -PI * 0.35 if f > 0 else -PI * 0.15, 8, hair.lightened(0.3), px * 1.4)
+	# ear
+	ci.draw_circle(h + Vector2(-0.8 * f, 1.0), 1.1 + px, OUTLINE)
+	ci.draw_circle(h + Vector2(-0.8 * f, 1.0), 1.1, skind)
+	# eye, brow, nose, mouth
+	var ex := h.x + 3.6 * f
+	if hurt:
+		ci.draw_line(Vector2(ex - 1.2, h.y - 0.6), Vector2(ex + 1.2, h.y + 0.4), OUTLINE, px * 1.4)
+		ci.draw_rect(Rect2(h.x + (3.6 if f > 0 else -5.0), h.y + 2.6, 1.4, 1.2), OUTLINE)
+	else:
+		ci.draw_rect(Rect2(ex - 1.0, h.y - 0.8, 2.0, 1.4), Color(0.97, 0.95, 0.9))
+		ci.draw_rect(Rect2(ex + (0.2 if f > 0 else -0.9), h.y - 0.8, 0.7, 1.4), OUTLINE)
+		ci.draw_line(Vector2(h.x + 3.4 * f, h.y + 3.3), Vector2(h.x + 5.0 * f, h.y + 3.0), skind.darkened(0.3), px)
+	ci.draw_line(h + Vector2(1.8 * f, -2.4), h + Vector2(4.9 * f, -1.5), hair.darkened(0.4), px * 2.0)
+	ci.draw_line(h + Vector2(5.8 * f, -0.2), h + Vector2(6.3 * f, 1.5), skind, px * 1.4)
+	# headband with fluttering tails
+	var b1 := h + Vector2(-6.3 * f, -2.0)
+	var b2 := h + Vector2(5.9 * f, -3.6)
+	_quad(ci, b1, b2, 2.0 + px * 2.0, 2.0 + px * 2.0, OUTLINE)
+	_quad(ci, b1, b2, 2.0, 2.0, band)
+	_quad(ci, b1 + Vector2(0, -0.5), b2 + Vector2(0, -0.5), px, px, band.lightened(0.35))
+	var wave := sin(frame * 0.3 + idx * 2.0) * 2.0
+	var knot := h + Vector2(-6.0 * f, -2.0)
+	for t in 2:
+		var tip := knot + Vector2((-7.0 - t * 2.0) * f, 2.0 + t * 3.0 + (wave if t == 0 else -wave))
+		_taper(ci, knot, tip, 1.8 + px * 2.0, 1.0 + px * 2.0, OUTLINE)
+		_taper(ci, knot, tip, 1.8, 1.0, band)
+	ci.draw_circle(knot, 1.0 + px, OUTLINE)
+	ci.draw_circle(knot, 1.0, band.darkened(0.2))
