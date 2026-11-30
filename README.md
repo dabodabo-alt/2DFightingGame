@@ -32,7 +32,7 @@
 | 設定項目 | 選択肢 | 内容 |
 |---|---|---|
 | DUMMY ACTION | STAND / CROUCH / JUMP | ダミーの状態（立ち・しゃがみ・ジャンプし続ける） |
-| DUMMY GUARD | OFF / ALL | ALL にすると、ダミーがすべての攻撃をガードする（投げはガードできない） |
+| DUMMY GUARD | OFF / ALL / AFTER HIT | ALL にすると、ダミーがすべての攻撃をガードする（投げはガードできない）。AFTER HIT にすると、最初の1発は当たり、それ以降はコンボがつながっていない攻撃をすべてガードする（連携やコンボがつながっているかの確認用）。何もせずに約1秒たつと、また最初の1発が当たる状態に戻る |
 | DUMMY THROW TECH | OFF / ON | ON にすると、ダミーが投げをすべて投げ抜けする（投げ抜けされたときの状況の練習用） |
 | HP RECOVERY | ON / OFF | 体力の自動回復 |
 | POWER GAUGE | AUTO REFILL / ALWAYS MAX / NORMAL | 初期設定は AUTO REFILL：最初から満タンで、超必殺技を使っても約1秒で満タンに戻る。ALWAYS MAX は常に満タン、NORMAL は通常の対戦と同じ |

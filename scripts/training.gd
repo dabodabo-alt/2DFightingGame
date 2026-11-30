@@ -9,7 +9,7 @@ const OUTLINE := Color(0.1, 0.06, 0.13)
 ## [label, setting key, choices]  (empty key = action item)
 const ITEMS := [
 	["DUMMY ACTION", "dummy", ["STAND", "CROUCH", "JUMP"]],
-	["DUMMY GUARD", "guard", ["OFF", "ALL"]],
+	["DUMMY GUARD", "guard", ["OFF", "ALL", "AFTER HIT"]],
 	["DUMMY THROW TECH", "tech", ["OFF", "ON"]],
 	["HP RECOVERY", "recover", ["OFF", "ON"]],
 	["POWER GAUGE", "meter", ["AUTO REFILL", "ALWAYS MAX", "NORMAL"]],
@@ -43,6 +43,12 @@ var dmg_max := 0.0
 var dmg_hits := 0
 var scaling := 100
 
+# DUMMY GUARD = AFTER HIT: the first hit lands, then the dummy blocks everything that isn't a true combo.
+# It goes back to "not guarding" after GUARD_RESET frames in neutral with no attack coming.
+const GUARD_RESET := 60
+var guard_armed := false
+var guard_calm := 0
+
 # HP recovery timers
 var recover_t := [0, 0]
 var meter_t := [0, 0]
@@ -73,11 +79,15 @@ func reset_stats() -> void:
 	fm_rows = [[], []]
 	fm_on = false
 	fm_idle = 99
+	guard_armed = false
+	guard_calm = 0
 
 
 # ------------------------------------------------------------------ hooks from main
 
 func on_hit(victim_combo: int, dmg: float, scale: float) -> void:
+	guard_armed = true
+	guard_calm = 0
 	if victim_combo <= 1:
 		dmg_combo = 0.0
 	dmg_last = dmg
@@ -96,8 +106,20 @@ func dummy_input(me, opp) -> Dictionary:
 		2:
 			if me.is_actionable():
 				inp["y"] = -1
-	if int(settings["guard"]) == 1 and not me.airborne:
-		var threat: bool = (opp.state == "attack" and absf(opp.pos.x - me.pos.x) < 140.0) or opp.projectile_out
+	var threat: bool = (opp.state == "attack" and absf(opp.pos.x - me.pos.x) < 140.0) or opp.projectile_out
+	var guard_mode := int(settings["guard"])
+	if guard_mode != 2:
+		guard_armed = false
+	elif guard_armed:
+		# disarm once things have been quiet for a while (the player is starting a new exchange)
+		if threat or not me.is_actionable():
+			guard_calm = 0
+		else:
+			guard_calm += 1
+			if guard_calm >= GUARD_RESET:
+				guard_armed = false
+	var guarding := guard_mode == 1 or (guard_mode == 2 and guard_armed)
+	if guarding and not me.airborne:
 		if threat:
 			inp["x"] = -fwd
 			var lvl := "mid"
