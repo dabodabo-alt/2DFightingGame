@@ -18,7 +18,9 @@ const GROUND_Y := 240   # legacy logical ground line used by draw helpers
 const GROUND_SCREEN := 242.0   # where the ground sits on screen (logical units)
 const STAGE_W := 520.0
 const WALL := 16.0
-const MAX_SEP := W / Z_MIN - 40.0
+## Max distance between the fighters = exactly where the camera reaches its widest zoom (Z_MIN).
+## A fighter who keeps backing off stops here; the opponent is never dragged along.
+const MAX_SEP := W / Z_MIN - ZOOM_MARGIN
 const MIN_SEP := 24.0
 const OUTLINE := Color(0.1, 0.06, 0.13)
 
@@ -483,6 +485,7 @@ func _update_game() -> void:
 		i1 = ai[1].think(p2, p1, projectiles) if ai[1] != null else inputs[1]
 		if training:
 			i1 = tr.dummy_input(p2, p1)
+	var prev_x := [p1.pos.x, p2.pos.x]
 	p1.step(i0, p2)
 	p2.step(i1, p1)
 	_check_tech()
@@ -492,7 +495,7 @@ func _update_game() -> void:
 	_update_projectiles()
 	_check_throws()
 	_check_hits()
-	_constrain()
+	_constrain(prev_x)
 	_update_camera()
 	if training:
 		tr.after_step(p1, p2)
@@ -644,12 +647,19 @@ func _push_apart() -> void:
 		p2.pos.x += s * ov
 
 
-func _constrain() -> void:
+## prev_x = both fighters' x before this frame's step.
+func _constrain(prev_x: Array) -> void:
 	var dx: float = p2.pos.x - p1.pos.x
 	if absf(dx) > MAX_SEP:
-		var ex := (absf(dx) - MAX_SEP) * 0.5 * signf(dx)
-		p1.pos.x += ex
-		p2.pos.x -= ex
+		# Only the fighter(s) who moved away this frame are held back; the other one stays put.
+		var excess := absf(dx) - MAX_SEP
+		var s := signf(dx)   # +1: p2 is on the right
+		var out1 := maxf(0.0, -(p1.pos.x - float(prev_x[0])) * s)   # p1 moving away from p2
+		var out2 := maxf(0.0, (p2.pos.x - float(prev_x[1])) * s)    # p2 moving away from p1
+		var total := out1 + out2
+		var share1 := 0.5 if total <= 0.0 else out1 / total
+		p1.pos.x += excess * share1 * s
+		p2.pos.x -= excess * (1.0 - share1) * s
 	for f in fighters:
 		f.pos.x = clampf(f.pos.x, WALL, STAGE_W - WALL)
 	# keep bodies apart when one is pinned to a wall
