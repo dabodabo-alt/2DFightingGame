@@ -18,9 +18,11 @@ const GROUND_Y := 240   # legacy logical ground line used by draw helpers
 const GROUND_SCREEN := 242.0   # where the ground sits on screen (logical units)
 const STAGE_W := 520.0
 const WALL := 16.0
-## Max distance between the fighters = exactly where the camera reaches its widest zoom (Z_MIN).
-## A fighter who keeps backing off stops here; the opponent is never dragged along.
-const MAX_SEP := W / Z_MIN - ZOOM_MARGIN
+## How far each fighter's centre is kept from the screen edge (half a body plus a little room).
+const EDGE := 22.0
+## Max distance between the fighters: at the widest zoom (Z_MIN) both stand right at the screen edges.
+## A fighter who keeps backing off stops at the edge; the opponent is never dragged along.
+const MAX_SEP := W / Z_MIN - EDGE * 2.0
 const MIN_SEP := 24.0
 const OUTLINE := Color(0.1, 0.06, 0.13)
 
@@ -680,11 +682,17 @@ func _update_camera() -> void:
 	var dist: float = absf(p2.pos.x - p1.pos.x)
 	var want_w := clampf(dist + ZOOM_MARGIN, W / Z_MAX, W / Z_MIN)
 	var z := lerpf(Z, W / want_w, 0.08)
-	z = minf(z, W / (dist + 44.0))   # never let a fighter leave the screen while zooming
+	z = minf(z, W / (dist + EDGE * 2.0))   # never let a fighter leave the screen while zooming
 	_set_zoom(z)
 	var mid: float = (p1.pos.x + p2.pos.x) * 0.5
 	var target := clampf(mid - VIS_W * 0.5, 0.0, STAGE_W - VIS_W)
-	cam.x = clampf(lerpf(cam.x, target, 0.15), 0.0, STAGE_W - VIS_W)
+	var cx := lerpf(cam.x, target, 0.15)
+	# the smoothed camera must still keep both fighters inside the screen edges
+	var lo := minf(p1.pos.x, p2.pos.x)
+	var hi := maxf(p1.pos.x, p2.pos.x)
+	if hi - lo <= VIS_W - EDGE * 2.0:
+		cx = clampf(cx, hi + EDGE - VIS_W, lo - EDGE)
+	cam.x = clampf(cx, 0.0, STAGE_W - VIS_W)
 	# follow jumps upward so heads stay below the HUD
 	var top := 0.0
 	for f in fighters:
