@@ -25,8 +25,8 @@ const MOVES := {
 	"st_hp": {"s": 8, "a": 4, "r": 18, "p1": "hp1", "p2": "hp2", "box": [14, -62, 28, 12],
 		"dmg": 9, "hs": 24, "bs": 15, "push": 5.0, "lvl": "mid", "stop": 11},
 	# --- standing kicks
-	# st.LK: +6 on hit, so 5F moves (LP) link after it with a 2-frame window
-	"st_lk": {"s": 4, "a": 2, "r": 8, "p1": "lk1", "p2": "lk2", "box": [12, -29, 23, 11],
+	# st.LK: 5F startup (links after cr.LP), +6 on hit so 5F moves link after it with a 2-frame window
+	"st_lk": {"s": 3, "a": 2, "r": 8, "p1": "lk1", "p2": "lk2", "box": [12, -29, 23, 11],
 		"dmg": 3, "hs": 15, "bs": 10, "push": 2.5, "lvl": "mid", "stop": 6},
 	"st_mk": {"s": 6, "a": 3, "r": 12, "p1": "hk1", "p2": "mk2", "box": [14, -45, 27, 12],
 		"dmg": 6, "hs": 18, "bs": 14, "push": 3.5, "lvl": "mid", "stop": 8},
@@ -34,7 +34,7 @@ const MOVES := {
 		"dmg": 10, "hs": 25, "bs": 17, "push": 5.5, "lvl": "mid", "stop": 11},
 	# --- crouching punches
 	"cr_lp": {"s": 3, "a": 2, "r": 6, "p1": "crouch", "p2": "clp2", "box": [12, -42, 19, 9],
-		"dmg": 3, "hs": 12, "bs": 9, "push": 2.5, "lvl": "mid", "stop": 6, "crouch": true},
+		"dmg": 3, "hs": 13, "bs": 9, "push": 2.5, "lvl": "mid", "stop": 6, "crouch": true},
 	"cr_mp": {"s": 5, "a": 3, "r": 11, "p1": "crouch", "p2": "cmp2", "box": [14, -44, 24, 10],
 		"dmg": 6, "hs": 17, "bs": 13, "push": 3.5, "lvl": "mid", "stop": 8, "crouch": true},
 	"cr_hp": {"s": 7, "a": 4, "r": 20, "p1": "crouch", "p2": "chp2", "box": [2, -84, 24, 36],

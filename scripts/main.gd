@@ -493,7 +493,7 @@ func _update_game() -> void:
 	_check_tech()
 	_handle_events(p1)
 	_handle_events(p2)
-	_push_apart()
+	_push_apart(prev_x)
 	_update_projectiles()
 	_check_throws()
 	_check_hits()
@@ -636,17 +636,34 @@ func _in_throw_anim() -> bool:
 	return p1.state == "throw" or p1.state == "thrown" or p2.state == "throw" or p2.state == "thrown"
 
 
-func _push_apart() -> void:
-	if p1.is_down() or p2.is_down() or _in_throw_anim():
+## Push boxes. They stay solid while a fighter is knocked down, so walking into a downed
+## opponent stops you instead of letting you pass through and swap sides.
+func _push_apart(prev_x: Array) -> void:
+	if _in_throw_anim():
 		return
 	if absf(p1.pos.y - p2.pos.y) > 46.0:
 		return
 	var dx: float = p2.pos.x - p1.pos.x
-	if absf(dx) < MIN_SEP:
-		var s := 1.0 if dx > 0.0 else (-1.0 if dx < 0.0 else float(p1.facing))
-		var ov := (MIN_SEP - absf(dx)) * 0.5
+	if absf(dx) >= MIN_SEP:
+		return
+	# On the ground keep the sides they had before this frame (p2 right of p1 -> +1).
+	# In the air use the current sides, so jumping over (cross-ups) still works.
+	var pdx: float = float(prev_x[1]) - float(prev_x[0])
+	if p1.airborne or p2.airborne:
+		pdx = dx
+	var s := signf(pdx) if absf(pdx) > 0.01 else (signf(dx) if absf(dx) > 0.01 else float(p1.facing))
+	var ov := MIN_SEP - dx * s   # how far they overlap (also covers a pass-through)
+	if ov <= 0.0:
+		return
+	var d1: bool = p1.is_down()
+	var d2: bool = p2.is_down()
+	if d1 and not d2:
+		p2.pos.x += s * ov           # the downed fighter stays put, the standing one is stopped
+	elif d2 and not d1:
 		p1.pos.x -= s * ov
-		p2.pos.x += s * ov
+	else:
+		p1.pos.x -= s * ov * 0.5
+		p2.pos.x += s * ov * 0.5
 
 
 ## prev_x = both fighters' x before this frame's step.
@@ -664,13 +681,16 @@ func _constrain(prev_x: Array) -> void:
 		p2.pos.x -= excess * (1.0 - share1) * s
 	for f in fighters:
 		f.pos.x = clampf(f.pos.x, WALL, STAGE_W - WALL)
-	# keep bodies apart when one is pinned to a wall
-	if p1.is_down() or p2.is_down() or _in_throw_anim() or absf(p1.pos.y - p2.pos.y) > 46.0:
+	# keep bodies apart when one is pinned to a wall (downed fighters included)
+	if _in_throw_anim() or absf(p1.pos.y - p2.pos.y) > 46.0:
 		return
 	dx = p2.pos.x - p1.pos.x
-	if absf(dx) < MIN_SEP - 0.5:
-		var left = p1 if dx >= 0.0 else p2
-		var right = p2 if dx >= 0.0 else p1
+	var side: float = float(prev_x[1]) - float(prev_x[0])
+	if absf(side) < 0.01 or p1.airborne or p2.airborne:
+		side = dx
+	if dx * signf(side) < MIN_SEP - 0.5:
+		var left = p1 if side >= 0.0 else p2
+		var right = p2 if side >= 0.0 else p1
 		if left.pos.x <= WALL + 1.0:
 			right.pos.x = left.pos.x + MIN_SEP
 		elif right.pos.x >= STAGE_W - WALL - 1.0:
