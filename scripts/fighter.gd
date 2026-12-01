@@ -25,8 +25,9 @@ const MOVES := {
 	"st_hp": {"s": 8, "a": 4, "r": 18, "p1": "hp1", "p2": "hp2", "box": [14, -62, 28, 12],
 		"dmg": 9, "hs": 24, "bs": 15, "push": 5.0, "lvl": "mid", "stop": 11},
 	# --- standing kicks
+	# st.LK: +6 on hit, so 5F moves (LP) link after it with a 2-frame window
 	"st_lk": {"s": 4, "a": 2, "r": 8, "p1": "lk1", "p2": "lk2", "box": [12, -29, 23, 11],
-		"dmg": 3, "hs": 13, "bs": 10, "push": 2.5, "lvl": "mid", "stop": 6},
+		"dmg": 3, "hs": 15, "bs": 10, "push": 2.5, "lvl": "mid", "stop": 6},
 	"st_mk": {"s": 6, "a": 3, "r": 12, "p1": "hk1", "p2": "mk2", "box": [14, -45, 27, 12],
 		"dmg": 6, "hs": 18, "bs": 14, "push": 3.5, "lvl": "mid", "stop": 8},
 	"st_hk": {"s": 9, "a": 4, "r": 20, "p1": "hk1", "p2": "hk2", "box": [14, -57, 32, 15],
@@ -245,7 +246,9 @@ func step(inp: Dictionary, opp) -> void:
 			stun -= 1
 			vel.x *= 0.82
 			pos.x += vel.x
-			if stun <= 0:
+			# stuck for exactly `stun` frames after the hit, so frame advantage = hs - (a - 1 + r)
+			# and a move links when advantage >= its startup (standard convention)
+			if stun < 0:
 				set_state("crouch" if crouching else "idle")
 				combo = 0
 				throw_protect = 3   # can't be thrown the instant stun ends
@@ -575,6 +578,11 @@ func _attack_step(special: String) -> void:
 	# a light normal started a frame or two before LP+LK completed becomes a throw
 	if throw_input > 0 and move_t <= 2 and move_name in ["st_lp", "st_lk"]:
 		_start_throw(history[history.size() - 1])
+		return
+	# special chain: crouching light kick -> crouching light punch (on hit or block)
+	if move_name == "cr_lk" and move_hit and move_t > s and buf_btn == "lp" and history[history.size() - 1] <= 3:
+		_take_button()
+		_start_move("cr_lp")
 		return
 	# grounded normals that connect (hit or block) can be cancelled into a special move
 	if _is_normal() and move_hit and move_t <= s + a + 8:
