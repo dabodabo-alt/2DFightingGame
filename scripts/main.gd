@@ -24,6 +24,7 @@ const EDGE := 22.0
 ## A fighter who keeps backing off stops at the edge; the opponent is never dragged along.
 const MAX_SEP := W / Z_MIN - EDGE * 2.0
 const MIN_SEP := 24.0
+const DOWN_PUSH_RATE := 0.45   # pushing a downed fighter moves at 45% of the pusher's walk speed
 const OUTLINE := Color(0.1, 0.06, 0.13)
 
 ## Six attack buttons: U I O = light / medium / heavy punch, J K L = light / medium / heavy kick.
@@ -658,9 +659,14 @@ func _push_apart(prev_x: Array) -> void:
 	var d1: bool = p1.is_down()
 	var d2: bool = p2.is_down()
 	if d1 and not d2:
-		p2.pos.x += s * ov           # the downed fighter stays put, the standing one is stopped
+		# the standing fighter shoves the downed one along, slower than walking
+		var carry := minf(ov, float(p2.data["walk"]) * DOWN_PUSH_RATE)
+		p1.pos.x -= s * carry
+		p2.pos.x += s * (ov - carry)
 	elif d2 and not d1:
-		p1.pos.x -= s * ov
+		var carry := minf(ov, float(p1.data["walk"]) * DOWN_PUSH_RATE)
+		p2.pos.x += s * carry
+		p1.pos.x -= s * (ov - carry)
 	else:
 		p1.pos.x -= s * ov * 0.5
 		p2.pos.x += s * ov * 0.5
