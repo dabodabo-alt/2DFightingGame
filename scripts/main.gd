@@ -523,7 +523,7 @@ func _handle_events(f) -> void:
 					"owner": f, "x": f.pos.x + 30.0 * f.facing, "y": f.pos.y - 48.0,
 					"vx": spd * f.facing, "r": 11.0 if sup else 6.0, "t": 0, "id": proj_id, "super": sup,
 					"dead": false,
-					"m": {"dmg": 25.0 if sup else 7.0, "hs": 24, "bs": 16, "push": 4.0, "lvl": "mid",
+					"m": {"dmg": 25.0 if sup else 7.0, "hs": 24 if sup else 31, "bs": 38 if sup else 26, "push": 4.0, "lvl": "mid",
 						"chip": 4.0 if sup else 1.5, "kd": sup, "stop": 14 if sup else 9},
 				})
 				sfx.play("fireball")

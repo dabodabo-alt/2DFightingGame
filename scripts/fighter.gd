@@ -11,66 +11,68 @@ const OUTLINE := Color(0.1, 0.06, 0.13)
 const MAX_HP := 100.0
 const BUTTONS := ["hp", "mp", "lp", "hk", "mk", "lk"]   # strongest first (wins when pressed together)
 
-## s = startup frames, a = active frames, r = recovery frames
+## Frame data modelled on the Street Fighter shotos (Ryu in USF4 / SFV / SF6, median of the three).
+## s = frames between the button press (move frame 0) and the first active frame, so SF-style startup = s + 2
+## (the press frame counts as frame 1), a = active frames, r = recovery frames, SF-style total = s + a + r + 1
+## hs / bs are chosen so that advantage on hit = hs - (a - 1 + r) and on block = bs - (a - 1 + r)
 ## box = hitbox [x, y, w, h] relative to feet, facing right
 ## dmg (HP 100 = full bar) / hs (hitstun) / bs (blockstun) / push / lvl (mid, low, high) / stop (hitstop)
 ## Every grounded normal (st_* / cr_*) can be cancelled into a special move on hit or block.
 ## Light = fast & safe & weak, Heavy = slow & punishable & strong, Medium = in between.
 const MOVES := {
 	# --- standing punches
-	"st_lp": {"s": 3, "a": 2, "r": 6, "p1": "lp1", "p2": "lp2", "box": [10, -61, 20, 9],
-		"dmg": 3, "hs": 12, "bs": 9, "push": 2.5, "lvl": "mid", "stop": 6},
-	"st_mp": {"s": 5, "a": 3, "r": 10, "p1": "mp1", "p2": "mp2", "box": [12, -61, 24, 10],
-		"dmg": 6, "hs": 17, "bs": 13, "push": 3.5, "lvl": "mid", "stop": 8},
-	"st_hp": {"s": 8, "a": 4, "r": 18, "p1": "hp1", "p2": "hp2", "box": [14, -62, 28, 12],
-		"dmg": 9, "hs": 24, "bs": 15, "push": 5.0, "lvl": "mid", "stop": 11},
+	"st_lp": {"s": 2, "a": 3, "r": 7, "p1": "lp1", "p2": "lp2", "box": [10, -61, 20, 9],
+		"dmg": 3, "hs": 13, "bs": 11, "push": 2.5, "lvl": "mid", "stop": 6},
+	"st_mp": {"s": 3, "a": 4, "r": 11, "p1": "mp1", "p2": "mp2", "box": [12, -61, 24, 10],
+		"dmg": 6, "hs": 20, "bs": 13, "push": 3.5, "lvl": "mid", "stop": 8},
+	"st_hp": {"s": 6, "a": 3, "r": 18, "p1": "hp1", "p2": "hp2", "box": [14, -62, 28, 12],
+		"dmg": 9, "hs": 24, "bs": 19, "push": 5.0, "lvl": "mid", "stop": 11},
 	# --- standing kicks
-	# st.LK: 5F startup (links after cr.LP), +6 on hit so 5F moves link after it with a 2-frame window
-	"st_lk": {"s": 3, "a": 2, "r": 8, "p1": "lk1", "p2": "lk2", "box": [12, -29, 23, 11],
-		"dmg": 3, "hs": 15, "bs": 10, "push": 2.5, "lvl": "mid", "stop": 6},
-	"st_mk": {"s": 6, "a": 3, "r": 12, "p1": "hk1", "p2": "mk2", "box": [14, -45, 27, 12],
-		"dmg": 6, "hs": 18, "bs": 14, "push": 3.5, "lvl": "mid", "stop": 8},
-	"st_hk": {"s": 9, "a": 4, "r": 20, "p1": "hk1", "p2": "hk2", "box": [14, -57, 32, 15],
-		"dmg": 10, "hs": 25, "bs": 17, "push": 5.5, "lvl": "mid", "stop": 11},
+	"st_lk": {"s": 3, "a": 3, "r": 11, "p1": "lk1", "p2": "lk2", "box": [12, -29, 23, 11],
+		"dmg": 3, "hs": 15, "bs": 11, "push": 2.5, "lvl": "mid", "stop": 6},
+	"st_mk": {"s": 6, "a": 3, "r": 17, "p1": "hk1", "p2": "mk2", "box": [14, -45, 27, 12],
+		"dmg": 6, "hs": 21, "bs": 15, "push": 3.5, "lvl": "mid", "stop": 8},
+	"st_hk": {"s": 8, "a": 4, "r": 20, "p1": "hk1", "p2": "hk2", "box": [14, -57, 32, 15],
+		"dmg": 10, "hs": 27, "bs": 22, "push": 5.5, "lvl": "mid", "stop": 11},
 	# --- crouching punches
-	"cr_lp": {"s": 3, "a": 2, "r": 6, "p1": "crouch", "p2": "clp2", "box": [12, -42, 19, 9],
-		"dmg": 3, "hs": 13, "bs": 9, "push": 2.5, "lvl": "mid", "stop": 6, "crouch": true},
-	"cr_mp": {"s": 5, "a": 3, "r": 11, "p1": "crouch", "p2": "cmp2", "box": [14, -44, 24, 10],
-		"dmg": 6, "hs": 17, "bs": 13, "push": 3.5, "lvl": "mid", "stop": 8, "crouch": true},
-	"cr_hp": {"s": 7, "a": 4, "r": 20, "p1": "crouch", "p2": "chp2", "box": [2, -84, 24, 36],
-		"dmg": 9, "hs": 24, "bs": 16, "push": 4.0, "lvl": "mid", "stop": 11, "crouch": true},
+	"cr_lp": {"s": 2, "a": 2, "r": 7, "p1": "crouch", "p2": "clp2", "box": [12, -42, 19, 9],
+		"dmg": 3, "hs": 12, "bs": 10, "push": 2.5, "lvl": "mid", "stop": 6, "crouch": true},
+	"cr_mp": {"s": 4, "a": 4, "r": 12, "p1": "crouch", "p2": "cmp2", "box": [14, -44, 24, 10],
+		"dmg": 6, "hs": 20, "bs": 17, "push": 3.5, "lvl": "mid", "stop": 8, "crouch": true},
+	"cr_hp": {"s": 4, "a": 6, "r": 24, "p1": "crouch", "p2": "chp2", "box": [2, -84, 24, 36],
+		"dmg": 9, "hs": 22, "bs": 19, "push": 4.0, "lvl": "mid", "stop": 11, "crouch": true},
 	# --- crouching kicks (all must be blocked low)
-	"cr_lk": {"s": 4, "a": 2, "r": 7, "p1": "crouch", "p2": "clk2", "box": [12, -10, 22, 10],
+	"cr_lk": {"s": 2, "a": 2, "r": 9, "p1": "crouch", "p2": "clk2", "box": [12, -10, 22, 10],
 		"dmg": 2.5, "hs": 12, "bs": 9, "push": 2.5, "lvl": "low", "stop": 6, "crouch": true},
-	"cr_mk": {"s": 6, "a": 3, "r": 13, "p1": "chk1", "p2": "cmk2", "box": [12, -10, 29, 10],
-		"dmg": 5.5, "hs": 17, "bs": 13, "push": 3.0, "lvl": "low", "stop": 8, "crouch": true},
-	"cr_hk": {"s": 8, "a": 4, "r": 22, "p1": "chk1", "p2": "chk2", "box": [10, -12, 36, 12],
+	"cr_mk": {"s": 4, "a": 3, "r": 13, "p1": "chk1", "p2": "cmk2", "box": [12, -10, 29, 10],
+		"dmg": 5.5, "hs": 16, "bs": 13, "push": 3.0, "lvl": "low", "stop": 8, "crouch": true},
+	"cr_hk": {"s": 5, "a": 3, "r": 23, "p1": "chk1", "p2": "chk2", "box": [10, -12, 36, 12],
 		"dmg": 9, "hs": 20, "bs": 13, "push": 3.0, "lvl": "low", "stop": 10, "kd": true, "crouch": true},
 	# --- jumping attacks (must be blocked standing)
-	"j_lp": {"s": 3, "a": 40, "r": 0, "p1": "jlp", "p2": "jlp", "box": [10, -54, 18, 10],
+	"j_lp": {"s": 2, "a": 7, "r": 0, "p1": "jlp", "p2": "jlp", "box": [10, -54, 18, 10],
 		"dmg": 4, "hs": 14, "bs": 10, "push": 2.0, "lvl": "high", "stop": 6, "air": true},
-	"j_mp": {"s": 5, "a": 40, "r": 0, "p1": "jump", "p2": "jmp", "box": [10, -52, 22, 12],
+	"j_mp": {"s": 5, "a": 5, "r": 0, "p1": "jump", "p2": "jmp", "box": [10, -52, 22, 12],
 		"dmg": 6, "hs": 17, "bs": 12, "push": 2.5, "lvl": "high", "stop": 8, "air": true},
-	"j_hp": {"s": 7, "a": 40, "r": 0, "p1": "jump", "p2": "jhp", "box": [8, -46, 26, 16],
+	"j_hp": {"s": 5, "a": 5, "r": 0, "p1": "jump", "p2": "jhp", "box": [8, -46, 26, 16],
 		"dmg": 8.5, "hs": 20, "bs": 14, "push": 3.0, "lvl": "high", "stop": 10, "air": true},
-	"j_lk": {"s": 3, "a": 40, "r": 0, "p1": "jump", "p2": "jlk", "box": [6, -36, 22, 14],
+	"j_lk": {"s": 2, "a": 8, "r": 0, "p1": "jump", "p2": "jlk", "box": [6, -36, 22, 14],
 		"dmg": 4, "hs": 14, "bs": 10, "push": 2.0, "lvl": "high", "stop": 6, "air": true},
-	"j_mk": {"s": 5, "a": 40, "r": 0, "p1": "jump", "p2": "jmk", "box": [10, -36, 25, 14],
+	"j_mk": {"s": 4, "a": 6, "r": 0, "p1": "jump", "p2": "jmk", "box": [10, -36, 25, 14],
 		"dmg": 6, "hs": 17, "bs": 12, "push": 2.5, "lvl": "high", "stop": 8, "air": true},
-	"j_hk": {"s": 7, "a": 40, "r": 0, "p1": "jump", "p2": "jhk", "box": [10, -34, 30, 16],
+	"j_hk": {"s": 7, "a": 7, "r": 0, "p1": "jump", "p2": "jhk", "box": [10, -34, 30, 16],
 		"dmg": 8.5, "hs": 20, "bs": 14, "push": 3.0, "lvl": "high", "stop": 10, "air": true},
 	# --- specials (punch strength changes speed / height / damage)
-	"fireball": {"s": 12, "a": 2, "r": 24, "p1": "fb1", "p2": "fb2", "p3": "fb2"},
+	"fireball": {"s": 12, "a": 2, "r": 31, "p1": "fb1", "p2": "fb2", "p3": "fb2"},
 	# uppercut hitbox reaches well forward and low so it combos from light / medium normals
-	"upper_l": {"s": 3, "a": 10, "r": 0, "p1": "crouch", "p2": "up2", "box": [4, -82, 34, 66],
+	"upper_l": {"s": 1, "a": 10, "r": 0, "p1": "crouch", "p2": "up2", "box": [4, -82, 34, 66],
 		"dmg": 10, "hs": 30, "bs": 14, "push": 2.0, "lvl": "mid", "stop": 10, "kd": true, "inv": 5, "chip": 1.0},
-	"upper_m": {"s": 3, "a": 12, "r": 0, "p1": "crouch", "p2": "up2", "box": [4, -84, 36, 68],
+	"upper_m": {"s": 2, "a": 12, "r": 0, "p1": "crouch", "p2": "up2", "box": [4, -84, 36, 68],
 		"dmg": 12, "hs": 30, "bs": 14, "push": 2.0, "lvl": "mid", "stop": 11, "kd": true, "inv": 7, "chip": 1.0},
 	"upper_h": {"s": 3, "a": 14, "r": 0, "p1": "crouch", "p2": "up2", "box": [4, -86, 38, 70],
 		"dmg": 14, "hs": 30, "bs": 14, "push": 2.0, "lvl": "mid", "stop": 12, "kd": true, "inv": 9, "chip": 1.5},
-	"super": {"s": 8, "a": 2, "r": 36, "p1": "fb1", "p2": "fb2", "p3": "fb2"},
+	"super": {"s": 2, "a": 2, "r": 61, "p1": "fb1", "p2": "fb2", "p3": "fb2", "inv": 8},
 	# --- throw (LP+LK): no hitbox, main checks THROW_RANGE during the active frames
-	"throw": {"s": 4, "a": 2, "r": 20, "p1": "grab1", "p2": "grab2", "p3": "grab_miss"},
+	"throw": {"s": 3, "a": 3, "r": 20, "p1": "grab1", "p2": "grab2", "p3": "grab_miss"},
 }
 
 ## Throws: LP+LK close to a grounded opponent. Beats blocking, loses to attacks, can be teched.
@@ -94,9 +96,9 @@ const BACKSTEP_INVULN := 6    # strike invincible frames at the start of a backs
 
 ## Per-strength numbers for special moves.
 const FIREBALL_SPEED := {"l": 0.75, "m": 1.0, "h": 1.3}
-const FIREBALL_RECOVERY := {"l": 22, "m": 24, "h": 27}
+const FIREBALL_RECOVERY := {"l": 31, "m": 31, "h": 31}   # 14F startup, 46 frames total, like the SF shotos
 const UPPER_VEL := {"l": Vector2(1.6, -6.4), "m": Vector2(2.0, -7.2), "h": Vector2(2.4, -8.0)}
-const UPPER_LANDING := {"l": 12, "m": 14, "h": 17}
+const UPPER_LANDING := {"l": 8, "m": 13, "h": 13}   # -> about -23 / -32 / -36 on block
 
 var idx := 0
 var data: Dictionary = {}
@@ -248,7 +250,7 @@ func step(inp: Dictionary, opp) -> void:
 			pos.x += vel.x
 			# stuck for exactly `stun` frames after the hit, so frame advantage = hs - (a - 1 + r)
 			# and a move links when advantage >= its startup (standard convention)
-			if stun < 0:
+			if stun <= 0:
 				set_state("crouch" if crouching else "idle")
 				combo = 0
 				throw_protect = 3   # can't be thrown the instant stun ends
