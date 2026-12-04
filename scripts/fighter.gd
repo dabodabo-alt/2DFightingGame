@@ -248,9 +248,14 @@ func step(inp: Dictionary, opp) -> void:
 			stun -= 1
 			vel.x *= 0.82
 			pos.x += vel.x
-			# stuck for exactly `stun` frames after the hit, so frame advantage = hs - (a - 1 + r)
-			# and a move links when advantage >= its startup (standard convention)
-			if stun <= 0:
+			# Stuck for exactly `stun` frames after the hit: frames H+1 .. H+stun are stun frames and the
+			# fighter is free from H+stun+1. Releasing on `stun <= 0` would end the stun inside frame H+stun,
+			# before that frame's hit check, so an attack landing on the last stun frame would neither combo
+			# nor be unblockable. With `< 0`, advantage = hs - (a - 1 + r) and a move links when
+			# advantage >= its startup (s + 2), as in Street Fighter.
+			# (Measuring "frames until is_actionable()" reads 1 more for the victim than for the attacker,
+			#  because the attacker flips to idle at the END of its last recovery frame — that is expected.)
+			if stun < 0:
 				set_state("crouch" if crouching else "idle")
 				combo = 0
 				throw_protect = 3   # can't be thrown the instant stun ends
