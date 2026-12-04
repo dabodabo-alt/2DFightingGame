@@ -1168,8 +1168,9 @@ func _draw_bar(pos: Vector2, w: float, f, flip: bool) -> void:
 	var col := Color(0.98, 0.85, 0.22)
 	if f.hp < 25.0 and frame % 20 < 10:
 		col = Color(1.0, 0.45, 0.25)
-	var tx := pos.x + (w - tw if flip else 0.0)
-	var hx := pos.x + (w - hw if flip else 0.0)
+	# the bar stays anchored at the screen centre and drains from the screen edge inward
+	var tx := pos.x + (0.0 if flip else w - tw)
+	var hx := pos.x + (0.0 if flip else w - hw)
 	draw_rect(Rect2(tx, pos.y, tw, 9), Color(0.85, 0.22, 0.22))
 	draw_rect(Rect2(hx, pos.y, hw, 9), col)
 	draw_rect(Rect2(hx, pos.y + 1, hw, 2), col.lightened(0.45))
