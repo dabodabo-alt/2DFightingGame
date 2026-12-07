@@ -25,6 +25,8 @@ const EDGE := 22.0
 const MAX_SEP := W / Z_MIN - EDGE * 2.0
 const MIN_SEP := 24.0
 const DOWN_PUSH_RATE := 0.45   # pushing a downed fighter moves at 45% of the pusher's walk speed
+const LINK_LENIENCY := 1       # extra hitstun frames on grounded normals (makes links 1 frame easier on hit)
+const HIT_PUSH_SCALE := 0.6    # hit pushback distance multiplier (block pushback stays 1.0)
 const OUTLINE := Color(0.1, 0.06, 0.13)
 
 ## Six attack buttons: U I O = light / medium / heavy punch, J K L = light / medium / heavy kick.
@@ -779,7 +781,14 @@ func _apply_attack(a, v, m: Dictionary, center: Vector2, dir: int, from_proj: bo
 	else:
 		var scaling := maxf(0.4, 1.0 - 0.1 * v.combo)
 		var dmg: float = float(m["dmg"]) * float(a.data["power"]) * scaling
-		v.apply_hit(dir, dmg, int(m["hs"]), push, bool(m.get("kd", false)))
+		# Combo assists (on hit only; block stun / block pushback are untouched):
+		#  - grounded normals get LINK_LENIENCY extra hitstun frames -> one more frame to press a link late
+		#  - the victim slides HIT_PUSH_SCALE as far, so links after mediums / heavies stay in range
+		var hs: int = int(m["hs"])
+		var hit_push := push * HIT_PUSH_SCALE
+		if not from_proj and (a.move_name.begins_with("st_") or a.move_name.begins_with("cr_")):
+			hs += LINK_LENIENCY
+		v.apply_hit(dir, dmg, hs, hit_push, bool(m.get("kd", false)))
 		if training and v == p2:
 			tr.on_hit(v.combo, dmg, scaling)
 		var heavy := dmg >= 9.0
