@@ -98,12 +98,16 @@ const BACKSTEP_INVULN := 6    # strike invincible frames at the start of a backs
 ## next frame. 4F like USF4 / SFV / SF6. The jump direction is read again on the launch frame.
 const PREJUMP := 4
 
-## Wakeup. Press P or K within RISE_WINDOW frames of landing (buffered presses count):
-##   neutral = quick rise, back + button = back roll, forward + button = forward roll (passes the opponent).
+## Wakeup. Press ANY TWO attack buttons together (punch or kick, any mix) within RISE_WINDOW frames of
+## landing; a press up to RISE_BUF frames earlier (also while still in the air) counts:
+##   neutral / down = quick rise, back or down-back (4 / 1) = back roll,
+##   forward or down-forward (6 / 3) = forward roll (passes the opponent).
+## Direction is the one held when the rise starts (or, if neutral then, the one held at the press).
 ## Frames from landing until able to act: no input 50, quick 40, back / forward roll 46.
 ## Hard knockdowns (throws, supers, special-counter sweeps) allow no rise input.
 ## Fully invincible and unthrowable until the getup ends, then 4F of throw protection (as before).
 const RISE_WINDOW := 10
+const RISE_BUF := 12           # how long a two-button press stays buffered for the wakeup
 const RISE_DOWN := {"": 34, "quick": 24, "back": 30, "fwd": 30}   # down frames before the 15F getup
 const GETUP_FRAMES := 15
 const ROLL_DIST := {"back": 60.0, "fwd": 70.0}
@@ -167,6 +171,9 @@ var move_str := "m"    # strength of the current special move: "l" "m" "h"
 var lp_age := 99       # frames since light punch / light kick were pressed (throw detection)
 var lk_age := 99
 var throw_input := 0   # > 0 while an LP+LK throw input is buffered
+var btn_age := {"lp": 99, "mp": 99, "hp": 99, "lk": 99, "mk": 99, "hk": 99}   # frames since each press
+var rise_buf := 0      # > 0 while a two-button wakeup input is buffered
+var rise_buf_x := 0    # horizontal direction (world) held at that press
 var throw_back := false
 var throw_protect := 0 # frames during which this fighter can't be thrown
 var inp_dash := ""
@@ -210,6 +217,7 @@ func reset_round(x: float, face: int) -> void:
 	buf_btn = ""
 	buf_t = 0
 	throw_input = 0
+	rise_buf = 0
 	throw_protect = 0
 	projectile_out = false
 	airborne = false
@@ -328,11 +336,13 @@ func step(inp: Dictionary, opp) -> void:
 		"down":
 			if rise_kind == "" and not no_tech and state_t <= RISE_WINDOW:
 				var want: String = inp.get("rise", "")
-				if want == "" and buf_btn != "":
+				if want == "" and rise_buf > 0:
 					var toward := 1 if opp.pos.x >= pos.x else -1
-					var hx: int = int(inp["x"]) * toward
+					var wx: int = int(inp["x"]) if int(inp["x"]) != 0 else rise_buf_x
+					var hx: int = wx * toward
 					want = "fwd" if hx > 0 else ("back" if hx < 0 else "quick")
 				if want != "":
+					rise_buf = 0
 					_take_button()
 					_start_rise(want, opp)
 			if rise_kind == "back" or rise_kind == "fwd":
@@ -388,6 +398,24 @@ func feed_input(inp: Dictionary, decay: bool) -> void:
 		buf_t -= 1
 		if buf_t == 0:
 			buf_btn = ""
+	# wakeup = any two attack buttons pressed within 2 frames of each other
+	var newly := false
+	for b in BUTTONS:
+		if inp.get(b, false):
+			btn_age[b] = 0
+			newly = true
+		else:
+			btn_age[b] = mini(int(btn_age[b]) + 1, 99)
+	if newly:
+		var n := 0
+		for b in BUTTONS:
+			if int(btn_age[b]) <= 2:
+				n += 1
+		if n >= 2:
+			rise_buf = RISE_BUF
+			rise_buf_x = int(inp["x"])
+	elif decay and rise_buf > 0:
+		rise_buf -= 1
 	# throw = light punch + light kick within 2 frames of each other
 	lp_age = 0 if inp.get("lp", false) else mini(lp_age + 1, 99)
 	lk_age = 0 if inp.get("lk", false) else mini(lk_age + 1, 99)
@@ -864,6 +892,7 @@ func apply_block(dir: int, bs: int, push: float, chip: float) -> void:
 func apply_hit(dir: int, dmg: float, hs: int, push: float, kd: bool, air_reset: bool = false) -> void:
 	if state != "juggle":
 		no_tech = false
+		rise_buf = 0   # a two-button press made before being knocked into the air does not count
 	rise_kind = ""
 	roll_caught = false
 	hp = maxf(0.0, hp - dmg)
