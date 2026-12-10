@@ -100,6 +100,12 @@
 - 録画（トレーニング）: F1 で `tr.rec_state` 0→1（準備：1P の入力でダミーを操作、1P は無入力）→2（録画）→0。最大 `REC_MAX` 600F。
   1フレームごとの入力を x だけダミーの向き基準で保存（再生時に今の向きで戻す）。ヒットストップ中のボタンは `rec_pending` に貯めて次のフレームに入れる。
   F2 で再生（`play_mode` ONCE / LOOP）。R のリセットで再生位置を先頭に戻す
+- 全体設定（2026-12-10）: scripts/config.gd（static）。CPU LEVEL 1〜5 → `CPU_SKILL`（ai.skill。3 = 0.65 が以前の固定値）、ROUNDS（1/2/3本先取、最大 2N+1 ラウンド）、
+  TIME LIMIT（30/60/99/なし=-1）、BGM/SE 音量 0〜10（`sfx.set_volumes`、10 = 元の音量）、キー割り当て `keys`（物理キーコード）と `pad`（攻撃ボタン、LT/RT は 100/101）、
+  `pad_dev`（-1 自動・-2 なし・0〜 パッド番号）。言語と一緒に user://settings.cfg に保存（`Config.load_all / save_all`）。入力は main `_raw()` がここを見る
+- キー設定画面: scripts/keyconfig.gd。main の `_input()` から生のイベントを渡す（キー割り当てに関係なく矢印・Enter・Esc で操作できる）
+- トレーニング（2026-12-10）: DUMMY WAKEUP の SPECIFIC MOVE（wake=5）+ REVERSAL MOVE（`REVERSAL` 表）。起き上がりの最後の3Fと最初に動けるフレームにボタン／special を入れ、
+  着地から51F目（最速）に技が出る。START POSITION は `tr.start_position()` を `_start_round` で使う（R のリセットも同じ）
 - 言語（2026-12-10）: scripts/loc.gd。`Loc.t("英語の文字")` で翻訳（キー＝英語の文字そのもの、表 `T` に [日, 韓, 中]）。
   描画は `Loc.draw_text / draw_centered / text_width`（ASCII だけならドットフォント、それ以外は SystemFont を 0.5 倍の変形で 2 倍解像度描画）。
   キャラ名は訳さない。新しい表示文字を足すときは `T` に3言語ぶん追加する。言語は user://settings.cfg に保存
@@ -110,6 +116,7 @@
 - メニューの決定は6ボタンのどれでも可（入力の "p" は「どれかの攻撃ボタン」の意味）
 - Esc: ポーズ（トレーニングでは設定メニュー）、R: トレーニングで位置リセット、M: BGM、F11: フルスクリーン
 - トレーニング: F1 ダミー録画（準備→録画→停止）、F2 再生／停止
+- F3（パッドは BACK）: キー設定をどこでも開く。開いている間は `_physics_process` がゲームを止め、閉じた後2F（`kc_hold`）も止めて Esc/Enter が漏れないようにする
 - タイトルの OPTIONS で言語（ENGLISH / 日本語 / 한국어 / 中文）
 
 ## 確認方法（Godot のコンソール版を使う）

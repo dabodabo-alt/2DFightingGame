@@ -4,6 +4,8 @@ extends Node2D
 const Fighter = preload("res://scripts/fighter.gd")
 const PF = preload("res://scripts/pixel_font.gd")
 const Loc = preload("res://scripts/loc.gd")
+const Config = preload("res://scripts/config.gd")
+const KeyConfig = preload("res://scripts/keyconfig.gd")
 const Sfx = preload("res://scripts/sfx.gd")
 const AI = preload("res://scripts/ai.gd")
 const Stage = preload("res://scripts/stage.gd")
@@ -38,13 +40,7 @@ const COUNTER_METER := {"nc": 0.0, "sc": 5.0}  # extra power gauge for the attac
 const COUNTER_TEXT := {"nc": "COUNTER", "sc": "SPECIAL COUNTER", "catch": "ROLL CATCH"}
 const OUTLINE := Color(0.1, 0.06, 0.13)
 
-## Six attack buttons: U I O = light / medium / heavy punch, J K L = light / medium / heavy kick.
-const P1_KEYS := {"l": [KEY_A], "r": [KEY_D], "u": [KEY_W], "d": [KEY_S],
-	"lp": [KEY_U], "mp": [KEY_I], "hp": [KEY_O], "lk": [KEY_J], "mk": [KEY_K], "hk": [KEY_L]}
-## Player 2: numpad 4 5 6 / 1 2 3, or 8 9 0 / , . / on keyboards without a numpad.
-const P2_KEYS := {"l": [KEY_LEFT], "r": [KEY_RIGHT], "u": [KEY_UP], "d": [KEY_DOWN],
-	"lp": [KEY_KP_4, KEY_8], "mp": [KEY_KP_5, KEY_9], "hp": [KEY_KP_6, KEY_0],
-	"lk": [KEY_KP_1, KEY_COMMA], "mk": [KEY_KP_2, KEY_PERIOD], "hk": [KEY_KP_3, KEY_SLASH]}
+## Key bindings live in config.gd (editable in the key config, F3).
 
 var gold_rows: Array = [Color(1, 1, 0.9), Color(1, 0.95, 0.6), Color(1, 0.85, 0.3), Color(1, 0.7, 0.2),
 	Color(1, 0.55, 0.2), Color(0.92, 0.3, 0.2), Color(0.7, 0.15, 0.25)]
@@ -55,6 +51,8 @@ var sfx: Node
 var stage
 var mode := "title"   # title, options, select, intro, fight, ko, roundend, matchend
 var opt_idx := 0
+var kc = KeyConfig.new()
+var kc_hold := 0   # frames to keep the game frozen after the key config closes (so its Esc / Enter don't leak)
 var vs_cpu := true
 var demo := false
 var training := false
@@ -105,11 +103,12 @@ var shot_end := 0
 
 func _ready() -> void:
 	randomize()
-	Loc.load_settings()
+	Config.load_all()
 	scale = Vector2(RS, RS)
 	_init_chars()
 	sfx = Sfx.new()
 	add_child(sfx)
+	sfx.set_volumes(Config.bgm_vol, Config.se_vol)
 	stage = Stage.new()
 	for i in 36:
 		petals.append(_new_petal(true))
@@ -124,7 +123,7 @@ func _ready() -> void:
 		vs_cpu = true
 		_start_match(0, 1)
 		if "--bot" in args:
-			ai[0] = AI.new()
+			ai[0] = _new_ai()
 		if "--boxes" in args:
 			tr.settings["boxes"] = 1
 		if "--menu" in args:
@@ -171,35 +170,30 @@ func _neutral() -> Dictionary:
 # ------------------------------------------------------------------ input
 
 func _raw(pi: int) -> Dictionary:
-	var sets: Array = [P1_KEYS] if pi == 0 else [P2_KEYS]
+	# in VS CPU player 1 can also use player 2's keys
+	var sets: Array = [Config.keys[pi]]
 	if pi == 0 and vs_cpu:
-		sets.append(P2_KEYS)
+		sets.append(Config.keys[1])
 	var r := {"l": false, "r": false, "u": false, "d": false, "start": false,
 		"lp": false, "mp": false, "hp": false, "lk": false, "mk": false, "hk": false}
 	for s in sets:
-		for key in ["l", "r", "u", "d", "lp", "mp", "hp", "lk", "mk", "hk"]:
+		for key in Config.ACTIONS:
 			if r[key]:
 				continue
 			for code in s[key]:
-				if Input.is_physical_key_pressed(code):
+				if Input.is_physical_key_pressed(int(code)):
 					r[key] = true
 					break
-	var pads := Input.get_connected_joypads()
-	if pi < pads.size():
-		var dev: int = pads[pi]
+	var dev := Config.pad_device(pi)
+	if dev >= 0:
 		var ax := Input.get_joy_axis(dev, JOY_AXIS_LEFT_X)
 		var ay := Input.get_joy_axis(dev, JOY_AXIS_LEFT_Y)
 		r["l"] = r["l"] or ax < -0.5 or Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_LEFT)
 		r["r"] = r["r"] or ax > 0.5 or Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_RIGHT)
 		r["u"] = r["u"] or ay < -0.5 or Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_UP)
 		r["d"] = r["d"] or ay > 0.5 or Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_DOWN)
-		# arcade layout: X Y RB = light/medium/heavy punch, A B RT = light/medium/heavy kick
-		r["lp"] = r["lp"] or Input.is_joy_button_pressed(dev, JOY_BUTTON_X)
-		r["mp"] = r["mp"] or Input.is_joy_button_pressed(dev, JOY_BUTTON_Y)
-		r["hp"] = r["hp"] or Input.is_joy_button_pressed(dev, JOY_BUTTON_RIGHT_SHOULDER)
-		r["lk"] = r["lk"] or Input.is_joy_button_pressed(dev, JOY_BUTTON_A)
-		r["mk"] = r["mk"] or Input.is_joy_button_pressed(dev, JOY_BUTTON_B)
-		r["hk"] = r["hk"] or Input.get_joy_axis(dev, JOY_AXIS_TRIGGER_RIGHT) > 0.5
+		for b in Config.ATTACKS:
+			r[b] = r[b] or Config.pad_pressed(dev, int(Config.pad[pi][b]))
 		r["start"] = Input.is_joy_button_pressed(dev, JOY_BUTTON_START)
 	# menus: "p" = any of the six attack buttons confirms
 	r["k"] = r["lk"] or r["mk"] or r["hk"]
@@ -248,9 +242,38 @@ func _poll() -> void:
 
 # ------------------------------------------------------------------ main loop
 
+func _input(e: InputEvent) -> void:
+	if kc.active:
+		kc.on_event(e)
+		if kc.moved:
+			kc.moved = false
+			sfx.play("select")
+		get_viewport().set_input_as_handled()
+		return
+	var open: bool = (e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_F3) \
+		or (e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_BACK)
+	if open:
+		open_key_config()
+		get_viewport().set_input_as_handled()
+
+
+func open_key_config() -> void:
+	kc.open()
+	sfx.play("confirm")
+
+
 func _physics_process(_delta: float) -> void:
 	frame += 1
 	_poll()
+	if kc.active or kc_hold > 0:
+		# the whole game waits while the key config is open (and for a moment after it closes)
+		if kc.active:
+			kc.update()
+			kc_hold = 2
+		else:
+			kc_hold -= 1
+		queue_redraw()
+		return
 	if frame == 3 and music_on:
 		sfx.play_music()
 	if gk["music"]:
@@ -320,25 +343,68 @@ func _update_title() -> void:
 			select_wait = 0
 
 
-## Options: LANGUAGE (left / right) and BACK. Saved to user://settings.cfg when leaving.
+## OPTIONS rows (left / right changes the value). Saved to user://settings.cfg when leaving.
+const OPT_ROWS := ["LANGUAGE", "CPU LEVEL", "ROUNDS", "TIME LIMIT", "BGM VOLUME", "SE VOLUME", "KEY CONFIG", "BACK"]
+
+
 func _update_options() -> void:
 	stage.update()
 	cam_y = 0.0
-	var inp: Dictionary = inputs[0]
-	var up: bool = inputs[0]["up"] or inputs[1]["up"]
-	var dn: bool = inputs[0]["down"] or inputs[1]["down"]
-	if up or dn:
-		opt_idx = 1 - opt_idx
+	var n := OPT_ROWS.size()
+	if inputs[0]["up"] or inputs[1]["up"]:
+		opt_idx = (opt_idx + n - 1) % n
 		sfx.play("select")
-	var lr := int(inp["right"] or inputs[1]["right"]) - int(inp["left"] or inputs[1]["left"])
+	if inputs[0]["down"] or inputs[1]["down"]:
+		opt_idx = (opt_idx + 1) % n
+		sfx.play("select")
+	var lr := int(inputs[0]["right"] or inputs[1]["right"]) - int(inputs[0]["left"] or inputs[1]["left"])
 	var ok: bool = gk["enter"] or inputs[0]["p"] or inputs[1]["p"]
-	if opt_idx == 0 and (lr != 0 or ok):
-		Loc.set_lang((Loc.lang + (lr if lr != 0 else 1) + Loc.LANG_NAMES.size()) % Loc.LANG_NAMES.size())
-		sfx.play("select")
-	elif (opt_idx == 1 and ok) or gk["esc"] or gk["back"]:
-		Loc.save_settings()
+	var row: String = OPT_ROWS[opt_idx]
+	if gk["esc"] or gk["back"] or (row == "BACK" and ok):
+		Config.save_all()
 		sfx.play("confirm")
 		mode = "title"
+		return
+	if row == "KEY CONFIG":
+		if ok:
+			open_key_config()
+		return
+	var step := lr if lr != 0 else (1 if ok else 0)
+	if step == 0:
+		return
+	match row:
+		"LANGUAGE":
+			Loc.set_lang((Loc.lang + step + Loc.LANG_NAMES.size()) % Loc.LANG_NAMES.size())
+		"CPU LEVEL":
+			Config.cpu_level = (Config.cpu_level - 1 + step + 5) % 5 + 1
+		"ROUNDS":
+			Config.rounds_idx = (Config.rounds_idx + step + Config.ROUND_CHOICES.size()) % Config.ROUND_CHOICES.size()
+		"TIME LIMIT":
+			Config.time_idx = (Config.time_idx + step + Config.TIME_CHOICES.size()) % Config.TIME_CHOICES.size()
+		"BGM VOLUME":
+			Config.bgm_vol = clampi(Config.bgm_vol + step, 0, 10)
+		"SE VOLUME":
+			Config.se_vol = clampi(Config.se_vol + step, 0, 10)
+	sfx.set_volumes(Config.bgm_vol, Config.se_vol)
+	sfx.play("select")
+
+
+func _opt_value(row: String) -> String:
+	match row:
+		"LANGUAGE":
+			return Loc.LANG_NAMES[Loc.lang]
+		"CPU LEVEL":
+			return str(Config.cpu_level)
+		"ROUNDS":
+			return Loc.t("%d TO WIN") % Config.rounds_to_win()
+		"TIME LIMIT":
+			var t := Config.round_time()
+			return Loc.t("NONE") if t < 0 else str(t)
+		"BGM VOLUME":
+			return str(Config.bgm_vol)
+		"SE VOLUME":
+			return str(Config.se_vol)
+	return ""
 
 
 func _update_select() -> void:
@@ -392,7 +458,7 @@ func _start_match(c1: int, c2: int) -> void:
 	p1.setup(0, chars[c1], chars[c1]["pal"])
 	p2.setup(1, chars[c2], chars[c2]["pal2"] if c1 == c2 else chars[c2]["pal"])
 	fighters = [p1, p2]
-	ai = [AI.new() if demo else null, AI.new() if (vs_cpu and not training) else null]
+	ai = [_new_ai() if demo else null, _new_ai() if (vs_cpu and not training) else null]
 	p1.no_ko = training
 	p2.no_ko = training
 	round_num = 1
@@ -403,12 +469,18 @@ func _start_match(c1: int, c2: int) -> void:
 	_start_round()
 
 
+func _new_ai():
+	var a = AI.new()
+	a.skill = Config.cpu_skill()
+	return a
+
+
 func _start_round() -> void:
 	p1.reset_round(STAGE_W * 0.5 - 55.0, 1)
 	p2.reset_round(STAGE_W * 0.5 + 55.0, -1)
 	projectiles.clear()
 	effects.clear()
-	timer = 99
+	timer = Config.round_time()   # -1 = no time limit
 	timer_frames = 0
 	mode = "intro"
 	mode_t = 0
@@ -423,6 +495,12 @@ func _start_round() -> void:
 	if training:
 		mode = "fight"
 		_announce("TRAINING", 60, 3)
+		# START POSITION setting: [p1 x, p1 facing, p2 x, p2 facing]
+		var sp: Array = tr.start_position(STAGE_W, WALL)
+		p1.reset_round(float(sp[0]), int(sp[1]))
+		p2.reset_round(float(sp[2]), int(sp[3]))
+		var mid: float = (p1.pos.x + p2.pos.x) * 0.5
+		cam.x = clampf(mid - VIS_W * 0.5, 0.0, STAGE_W - VIS_W)
 
 
 func _training_reset() -> void:
@@ -465,6 +543,8 @@ func _update_game() -> void:
 					_training_reset()
 				"exit":
 					_to_title()
+				"keys":
+					open_key_config()
 				"record":
 					paused = false
 					_announce(tr.toggle_record(), 50, 2, 70.0)
@@ -529,7 +609,7 @@ func _update_game() -> void:
 				mode = "fight"
 				mode_t = 0
 		"fight":
-			if not training:
+			if not training and timer >= 0:
 				timer_frames += 1
 				if timer_frames >= 60:
 					timer_frames = 0
@@ -1005,7 +1085,7 @@ func _check_round_end() -> void:
 				_announce("K.O.", 120, 5)
 				sfx.play("ko")
 				stage.cheer(3.0)
-			elif timer <= 0:
+			elif timer == 0:
 				mode = "ko"
 				mode_t = 0
 				if absf(p1.hp - p2.hp) < 0.5:
@@ -1030,7 +1110,8 @@ func _check_round_end() -> void:
 						_announce("DRAW", 110)
 		"roundend":
 			if mode_t > 130:
-				if p1.wins >= 2 or p2.wins >= 2 or round_num >= 5:
+				var need := Config.rounds_to_win()
+				if p1.wins >= need or p2.wins >= need or round_num >= need * 2 + 1:
 					mode = "matchend"
 					mode_t = 0
 					sfx.play("confirm")
@@ -1090,6 +1171,13 @@ func _update_petals() -> void:
 # ------------------------------------------------------------------ drawing
 
 func _draw() -> void:
+	_draw_scene()
+	if kc.active:
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		kc.draw(self, W, H, frame)
+
+
+func _draw_scene() -> void:
 	var sh := Vector2.ZERO
 	if shake > 0.0:
 		sh = Vector2(randf_range(-shake, shake), randf_range(-shake, shake)).round()
@@ -1261,8 +1349,8 @@ func _draw_hud() -> void:
 	# timer
 	draw_rect(Rect2(W / 2.0 - 17, 5, 34, 27), OUTLINE)
 	draw_rect(Rect2(W / 2.0 - 16, 6, 32, 25), Color(0.2, 0.12, 0.28))
-	var tcol := Color(1, 0.9, 0.4) if timer > 10 or frame % 30 < 15 else Color(1, 0.3, 0.3)
-	Loc.draw_centered(self, W / 2.0, 8, "--" if training else "%02d" % timer, 3, tcol, OUTLINE)
+	var tcol := Color(1, 0.9, 0.4) if timer > 10 or timer < 0 or frame % 30 < 15 else Color(1, 0.3, 0.3)
+	Loc.draw_centered(self, W / 2.0, 8, "--" if (training or timer < 0) else "%02d" % timer, 3, tcol, OUTLINE)
 	# power meters
 	_draw_meter(Vector2(16, 256), p1, false)
 	_draw_meter(Vector2(W - 116, 256), p2, true)
@@ -1395,7 +1483,7 @@ func _draw_matchend() -> void:
 func _draw_pause() -> void:
 	draw_rect(Rect2(0, 0, W, H), Color(0, 0, 0, 0.6))
 	Loc.draw_centered(self, W / 2.0, 100, Loc.t("PAUSE"), 4, Color.WHITE, OUTLINE, gold_rows)
-	Loc.draw_centered(self, W / 2.0, 140, Loc.t("ESC: RESUME    BACKSPACE: TITLE"), 1, Color.WHITE, OUTLINE)
+	Loc.draw_centered(self, W / 2.0, 140, Loc.t("ESC: RESUME    BACKSPACE: TITLE    F3: KEY CONFIG"), 1, Color.WHITE, OUTLINE)
 
 
 func _draw_title() -> void:
@@ -1417,26 +1505,35 @@ func _draw_title() -> void:
 	Loc.draw_centered(self, W / 2.0, 202, Loc.t("P1  MOVE: WASD   PUNCH L/M/H: U I O   KICK L/M/H: J K L"), 1, Color(1, 0.75, 0.75), OUTLINE)
 	Loc.draw_centered(self, W / 2.0, 213, Loc.t("P2  MOVE: ARROWS   PUNCH: NUM 4 5 6 (8 9 0)"), 1, Color(0.7, 0.85, 1), OUTLINE)
 	Loc.draw_centered(self, W / 2.0, 222, Loc.t("KICK: NUM 1 2 3 (, . /)     THROW: LP + LK"), 1, Color(0.7, 0.85, 1), OUTLINE)
-	Loc.draw_centered(self, W / 2.0, 234, Loc.t("ESC: PAUSE    M: MUSIC    F11: FULLSCREEN"), 1, Color(0.85, 0.85, 0.85), OUTLINE)
+	Loc.draw_centered(self, W / 2.0, 234, Loc.t("ESC: PAUSE    M: MUSIC    F3: KEY CONFIG    F11: FULLSCREEN"), 1, Color(0.85, 0.85, 0.85), OUTLINE)
 
 
 func _draw_options() -> void:
 	draw_rect(Rect2(0, 0, W, H), Color(0.05, 0.02, 0.1, 0.55))
-	Loc.draw_centered(self, W / 2.0, 40, Loc.t("OPTIONS"), 3, Color.WHITE, OUTLINE, gold_rows)
-	var rows := [[Loc.t("LANGUAGE"), Loc.LANG_NAMES[Loc.lang]], [Loc.t("BACK"), ""]]
-	for i in rows.size():
-		var y := 104.0 + i * 26.0
+	Loc.draw_centered(self, W / 2.0, 24, Loc.t("OPTIONS"), 3, Color.WHITE, OUTLINE, gold_rows)
+	for i in OPT_ROWS.size():
+		var row: String = OPT_ROWS[i]
+		var y := 62.0 + i * 20.0
 		var on := i == opt_idx
 		var col := Color(1, 0.9, 0.3) if on else Color(0.75, 0.7, 0.85)
 		if on:
-			draw_rect(Rect2(W / 2.0 - 175, y - 5, 350, 24), Color(0.35, 0.25, 0.55, 0.7))
-		if rows[i][1] == "":
-			Loc.draw_centered(self, W / 2.0, y, rows[i][0], 2, col, OUTLINE)
-		else:
-			Loc.draw_text(self, Vector2(W / 2.0 - 163, y), rows[i][0], 2, col, OUTLINE)
-			var v: String = ("< " + str(rows[i][1]) + " >") if on else str(rows[i][1])
-			Loc.draw_text(self, Vector2(W / 2.0 + 163 - Loc.text_width(v, 2), y), v, 2, col, OUTLINE)
-	Loc.draw_centered(self, W / 2.0, 200, Loc.t("W/S: SELECT   A/D: CHANGE   ESC: BACK"), 1, Color.WHITE, OUTLINE)
+			draw_rect(Rect2(W / 2.0 - 175, y - 4, 350, 20), Color(0.35, 0.25, 0.55, 0.7))
+		var v := _opt_value(row)
+		if v == "":
+			Loc.draw_centered(self, W / 2.0, y, Loc.t(row), 2, col, OUTLINE)
+			continue
+		Loc.draw_text(self, Vector2(W / 2.0 - 163, y), Loc.t(row), 2, col, OUTLINE)
+		if row.ends_with("VOLUME"):
+			# volume bar
+			var n: int = Config.bgm_vol if row == "BGM VOLUME" else Config.se_vol
+			for k in 10:
+				var bx := W / 2.0 + 40 + k * 12.0
+				draw_rect(Rect2(bx, y + 1, 9, 12), OUTLINE)
+				draw_rect(Rect2(bx + 1, y + 2, 7, 10), col if k < n else Color(0.2, 0.16, 0.3))
+			continue
+		var txt := ("< " + v + " >") if on else v
+		Loc.draw_text(self, Vector2(W / 2.0 + 163 - Loc.text_width(txt, 2), y), txt, 2, col, OUTLINE)
+	Loc.draw_centered(self, W / 2.0, 232, Loc.t("W/S: SELECT   A/D: CHANGE   ESC: BACK"), 1, Color.WHITE, OUTLINE)
 
 
 func _draw_select() -> void:
@@ -1480,5 +1577,5 @@ func _draw_select() -> void:
 				tag = Loc.t("DUMMY")
 			Loc.draw_text(self, Vector2(panel.end.x - 3 - Loc.text_width(tag), 36), tag, 1, Color(0.5, 0.7, 1), OUTLINE)
 	Loc.draw_centered(self, W / 2.0, 248, Loc.t("236 = DOWN, DOWN-FWD, FWD     623 = FWD, DOWN, DOWN-FWD"), 1, Color(0.8, 0.8, 0.8), OUTLINE)
-	var hint := "A/D: CHOOSE   J: OK   ESC: BACK" if vs_cpu else "P1: A/D + J     P2: ARROWS + NUM1     ESC: BACK"
+	var hint := "A/D: CHOOSE   J: OK   ESC: BACK   F3: KEYS" if vs_cpu else "P1: A/D + J     P2: ARROWS + NUM1     ESC: BACK   F3: KEYS"
 	Loc.draw_centered(self, W / 2.0, 259, Loc.t(hint), 1, Color.WHITE, OUTLINE)

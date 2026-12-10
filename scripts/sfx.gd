@@ -21,6 +21,17 @@ func _ready() -> void:
 	_build_sounds()
 
 
+## Volume 0..10 (10 = the original mix, 0 = silent).
+func set_volumes(bgm_v: int, se_v: int) -> void:
+	for p in players:
+		p.volume_db = -4.0 + _vol_db(se_v)
+	bgm.volume_db = -13.0 + _vol_db(bgm_v)
+
+
+func _vol_db(v: int) -> float:
+	return -80.0 if v <= 0 else linear_to_db(v / 10.0)
+
+
 func play(sound_name: String, pitch: float = 1.0) -> void:
 	if not sounds.has(sound_name):
 		return

@@ -7,12 +7,28 @@ const Loc = preload("res://scripts/loc.gd")
 const Fighter = preload("res://scripts/fighter.gd")
 const OUTLINE := Color(0.1, 0.06, 0.13)
 
+## DUMMY WAKEUP = SPECIFIC MOVE: the dummy gets up normally and does this move on its first free frame.
+## [label, button or special, y (1 = crouching), special strength]
+const REVERSAL := [
+	["ST.LP", "lp", 0, ""], ["ST.MP", "mp", 0, ""], ["ST.HP", "hp", 0, ""],
+	["ST.LK", "lk", 0, ""], ["ST.MK", "mk", 0, ""], ["ST.HK", "hk", 0, ""],
+	["CR.LP", "lp", 1, ""], ["CR.MP", "mp", 1, ""], ["CR.HP", "hp", 1, ""],
+	["CR.LK", "lk", 1, ""], ["CR.MK", "mk", 1, ""], ["CR.HK", "hk", 1, ""],
+	["FIREBALL L", "fireball", 0, "l"], ["FIREBALL M", "fireball", 0, "m"], ["FIREBALL H", "fireball", 0, "h"],
+	["UPPER L", "upper", 0, "l"], ["UPPER M", "upper", 0, "m"], ["UPPER H", "upper", 0, "h"],
+	["SUPER", "super", 0, "m"],
+]
+const REVERSAL_LABELS := ["ST.LP", "ST.MP", "ST.HP", "ST.LK", "ST.MK", "ST.HK",
+	"CR.LP", "CR.MP", "CR.HP", "CR.LK", "CR.MK", "CR.HK",
+	"FIREBALL L", "FIREBALL M", "FIREBALL H", "UPPER L", "UPPER M", "UPPER H", "SUPER"]
+
 ## [label, setting key, choices]  (empty key = action item)
 const ITEMS := [
 	["DUMMY ACTION", "dummy", ["STAND", "CROUCH", "JUMP"]],
 	["DUMMY GUARD", "guard", ["OFF", "ALL", "AFTER HIT"]],
 	["DUMMY THROW TECH", "tech", ["OFF", "ON"]],
-	["DUMMY WAKEUP", "wake", ["NORMAL", "QUICK RISE", "BACK RISE", "FORWARD RISE", "RANDOM"]],
+	["DUMMY WAKEUP", "wake", ["NORMAL", "QUICK RISE", "BACK RISE", "FORWARD RISE", "RANDOM", "SPECIFIC MOVE"]],
+	["REVERSAL MOVE", "rev_move", REVERSAL_LABELS],
 	["COUNTER HIT", "counter", ["OFF", "COUNTER", "SPECIAL COUNTER", "RANDOM"]],
 	["HP RECOVERY", "recover", ["OFF", "ON"]],
 	["POWER GAUGE", "meter", ["AUTO REFILL", "ALWAYS MAX", "NORMAL"]],
@@ -20,9 +36,11 @@ const ITEMS := [
 	["INPUT HISTORY", "history", ["OFF", "ON"]],
 	["FRAME METER", "frames", ["OFF", "ON"]],
 	["HITBOXES", "boxes", ["OFF", "ON"]],
+	["START POSITION", "start_pos", ["CENTER", "DUMMY CORNER R", "DUMMY CORNER L", "PLAYER CORNER L", "PLAYER CORNER R"]],
 	["PLAYBACK", "play_mode", ["ONCE", "LOOP"]],
 	["RECORD DUMMY (F1)", "", []],
 	["PLAY RECORDING (F2)", "", []],
+	["KEY CONFIG (F3)", "", []],
 	["RESET POSITION", "", []],
 	["RESUME", "", []],
 	["EXIT TO TITLE", "", []],
@@ -39,7 +57,7 @@ const FM_COLORS := [
 	Color(0.6, 0.42, 0.75),    # 6 knockdown
 ]
 
-var settings := {"dummy": 0, "guard": 0, "tech": 0, "wake": 0, "counter": 0, "play_mode": 0, "recover": 1, "meter": 0, "dmg_pos": 0, "history": 1, "frames": 1, "boxes": 0}
+var settings := {"dummy": 0, "guard": 0, "tech": 0, "wake": 0, "rev_move": 15, "counter": 0, "start_pos": 0, "play_mode": 0, "recover": 1, "meter": 0, "dmg_pos": 0, "history": 1, "frames": 1, "boxes": 0}
 var menu_idx := 0
 
 # damage info
@@ -64,6 +82,7 @@ var play_on := false
 var play_i := 0
 var wake_pick := ""
 var wake_picked := false
+var rev_done := true   # reversal already done for this knockdown
 
 # HP recovery timers
 var recover_t := [0, 0]
@@ -141,9 +160,28 @@ func _wake_choice(me) -> String:
 				wake_pick = "fwd"
 			4:
 				wake_pick = ["", "quick", "back", "fwd"][randi() % 4]
+			5:
+				wake_pick = ""   # specific move: normal getup, then the reversal
 			_:
 				wake_pick = ""
 	return wake_pick
+
+
+## START POSITION setting -> [p1 x, p1 facing, p2 x, p2 facing]
+func start_position(stage_w: float, wall: float) -> Array:
+	var l := wall + 4.0
+	var r := stage_w - wall - 4.0
+	var gap := 60.0
+	match int(settings["start_pos"]):
+		1:
+			return [r - gap, 1, r, -1]     # dummy cornered on the right
+		2:
+			return [l + gap, -1, l, 1]     # dummy cornered on the left
+		3:
+			return [l, 1, l + gap, -1]     # player cornered on the left
+		4:
+			return [r, -1, r - gap, 1]     # player cornered on the right
+	return [stage_w * 0.5 - 55.0, 1, stage_w * 0.5 + 55.0, -1]
 
 
 # ------------------------------------------------------------------ recording
@@ -213,11 +251,42 @@ func play_input(me) -> Dictionary:
 	return out
 
 
+## Reversal: press the chosen move during the last getup frames (buffered) and on the first free frame.
+func _reversal(me, inp: Dictionary) -> bool:
+	if int(settings["wake"]) != 5:
+		return false
+	if me.state == "down":
+		rev_done = false
+		return false
+	if rev_done:
+		return false
+	if me.state == "attack":
+		rev_done = true
+		return false
+	var near_end: bool = me.state == "getup" and int(me.state_t) >= Fighter.GETUP_FRAMES - 3
+	if not near_end and not me.is_actionable():
+		return false
+	if me.is_actionable():
+		rev_done = true   # one try on the first free frame (e.g. no meter for the super)
+	var r: Array = REVERSAL[int(settings["rev_move"])]
+	inp["y"] = int(r[2])
+	var what: String = r[1]
+	if what in ["fireball", "upper", "super"]:
+		inp["special"] = what
+		inp["str"] = r[3]
+		inp["lp"] = true
+	else:
+		inp[what] = true
+	return true
+
+
 func dummy_input(me, opp) -> Dictionary:
 	var inp := {"x": 0, "y": 0, "p": false, "k": false, "special": ""}
 	var wk := _wake_choice(me)
 	if wk != "":
 		inp["rise"] = wk
+	if _reversal(me, inp):
+		return inp
 	var fwd := 1 if opp.pos.x >= me.pos.x else -1
 	match int(settings["dummy"]):
 		1:
@@ -376,6 +445,8 @@ func update_menu(inp: Dictionary, confirm: bool) -> String:
 				return "reset"
 			"RECORD DUMMY (F1)":
 				return "record"
+			"KEY CONFIG (F3)":
+				return "keys"
 			"PLAY RECORDING (F2)":
 				return "play"
 			"RESUME":
@@ -391,18 +462,21 @@ func menu_moved(inp: Dictionary) -> bool:
 
 func draw_menu(ci: CanvasItem, W: float, H: float, frame: int) -> void:
 	ci.draw_rect(Rect2(0, 0, W, H), Color(0, 0, 0, 0.55))
-	var box := Rect2(W / 2.0 - 160, 22, 320, 232)
+	var box := Rect2(W / 2.0 - 165, 6, 330, 258)
 	ci.draw_rect(box.grow(2), OUTLINE)
 	ci.draw_rect(box.grow(1), Color(0.45, 0.38, 0.6))
 	ci.draw_rect(box, Color(0.08, 0.05, 0.14, 0.95))
-	Loc.draw_centered(ci, W / 2.0, 28, Loc.t("TRAINING SETTINGS"), 2, Color.WHITE, OUTLINE, [])
+	Loc.draw_centered(ci, W / 2.0, 11, Loc.t("TRAINING SETTINGS"), 2, Color.WHITE, OUTLINE, [])
+	var wake_specific := int(settings["wake"]) == 5
 	for i in ITEMS.size():
 		var item: Array = ITEMS[i]
-		var y := 48.0 + i * 11.0
+		var y := 30.0 + i * 10.6
 		var on := i == menu_idx
 		if on:
-			ci.draw_rect(Rect2(box.position.x + 6, y - 2, box.size.x - 12, 11), Color(0.35, 0.25, 0.55, 0.8))
+			ci.draw_rect(Rect2(box.position.x + 6, y - 2, box.size.x - 12, 10.6), Color(0.35, 0.25, 0.55, 0.8))
 		var col := Color(1, 0.9, 0.35) if on else Color(0.85, 0.82, 0.95)
+		if str(item[1]) == "rev_move" and not wake_specific:
+			col = Color(0.5, 0.48, 0.58) if not on else Color(0.75, 0.68, 0.4)   # only used with SPECIFIC MOVE
 		Loc.draw_text(ci, Vector2(box.position.x + 14, y), Loc.t(str(item[0])), 1, col, OUTLINE)
 		var key: String = item[1]
 		if key != "":
@@ -410,7 +484,7 @@ func draw_menu(ci: CanvasItem, W: float, H: float, frame: int) -> void:
 			var val: String = Loc.t(choices[int(settings[key])])
 			var txt := ("< " + val + " >") if on else val
 			Loc.draw_text(ci, Vector2(box.end.x - 14 - Loc.text_width(txt), y), txt, 1, col, OUTLINE)
-	Loc.draw_centered(ci, W / 2.0, 243, Loc.t("W/S: SELECT   A/D: CHANGE   J: OK   ESC: CLOSE"), 1, Color(0.8, 0.8, 0.8), OUTLINE)
+	Loc.draw_centered(ci, W / 2.0, 253, Loc.t("W/S: SELECT   A/D: CHANGE   J: OK   ESC: CLOSE"), 1, Color(0.8, 0.8, 0.8), OUTLINE)
 
 
 # ------------------------------------------------------------------ HUD overlays
@@ -434,7 +508,7 @@ func draw_hud(ci: CanvasItem, W: float, frame: int) -> void:
 			hist_top = top + 62.0
 	if int(settings["history"]) == 1:
 		_draw_history(ci, Vector2(12, hist_top))
-	var hint := Loc.t("ESC: SETTINGS   R: RESET   F1: REC   F2: PLAY")
+	var hint := Loc.t("ESC: SETTINGS   R: RESET   F1: REC   F2: PLAY   F3: KEYS")
 	Loc.draw_text(ci, Vector2(W - 12 - Loc.text_width(hint), 262), hint, 1, Color(0.85, 0.85, 0.85), OUTLINE)
 	_draw_rec_status(ci, W, frame)
 
