@@ -10,6 +10,7 @@ const Sfx = preload("res://scripts/sfx.gd")
 const AI = preload("res://scripts/ai.gd")
 const Stage = preload("res://scripts/stage.gd")
 const Training = preload("res://scripts/training.gd")
+const CmdList = preload("res://scripts/cmdlist.gd")
 
 const W := 480          # logical screen size (game units)
 const H := 270
@@ -57,6 +58,7 @@ var vs_cpu := true
 var demo := false
 var training := false
 var tr = Training.new()
+var cmdlist = CmdList.new()   # COMMAND LIST screen, opened from the training settings menu
 var menu_idx := 0
 var sel: Array = [0, 1]
 var sel_done: Array = [false, false]
@@ -129,6 +131,14 @@ func _ready() -> void:
 			tr.settings["boxes"] = 1
 		if "--menu" in args:
 			paused = true
+		for a in args:
+			# debug: --cmdlist=PAGE opens the command list; --lang=N shows it in language N (not saved)
+			if a.begins_with("--cmdlist="):
+				paused = true
+				cmdlist.open = true
+				cmdlist.page = int(a.substr(10))
+			if a.begins_with("--lang="):
+				Loc.lang = int(a.substr(7))
 	elif "--demo" in args:
 		demo = true
 		vs_cpu = true
@@ -562,6 +572,14 @@ func _update_game() -> void:
 	if demo and gk["enter"]:
 		_to_title()
 		return
+	if paused and training and cmdlist.open:
+		# the command list sits on top of the settings menu: ESC / J closes it back to the menu
+		var ci: Dictionary = inputs[0]
+		if ci["left"] or ci["right"]:
+			sfx.play("select")
+		if not cmdlist.update(ci, gk["pause"] or gk["esc"]):
+			sfx.play("select")
+		return
 	if gk["pause"] and (mode == "fight" or mode == "intro"):
 		paused = not paused
 		sfx.play("select")
@@ -582,6 +600,9 @@ func _update_game() -> void:
 					_to_title()
 				"keys":
 					open_key_config()
+				"cmdlist":
+					cmdlist.open = true
+					cmdlist.page = 0
 				"record":
 					paused = false
 					_announce(tr.toggle_record(), 50, 2, 70.0)
@@ -1262,7 +1283,9 @@ func _draw_scene() -> void:
 	if training and not paused:
 		tr.draw_hud(self, W, frame)
 	if paused:
-		if training:
+		if training and cmdlist.open:
+			cmdlist.draw(self, W, H, p1.data, p2.data)
+		elif training:
 			tr.draw_menu(self, W, H, frame)
 		else:
 			_draw_pause()

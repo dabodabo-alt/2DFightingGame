@@ -40,6 +40,7 @@ const ITEMS := [
 	["PLAYBACK", "play_mode", ["ONCE", "LOOP"]],
 	["RECORD DUMMY (F1)", "", []],
 	["PLAY RECORDING (F2)", "", []],
+	["COMMAND LIST", "", []],
 	["KEY CONFIG (F3)", "", []],
 	["RESET POSITION", "", []],
 	["RESUME", "", []],
@@ -446,6 +447,8 @@ func update_menu(inp: Dictionary, confirm: bool) -> String:
 				return "reset"
 			"RECORD DUMMY (F1)":
 				return "record"
+			"COMMAND LIST":
+				return "cmdlist"
 			"KEY CONFIG (F3)":
 				return "keys"
 			"PLAY RECORDING (F2)":

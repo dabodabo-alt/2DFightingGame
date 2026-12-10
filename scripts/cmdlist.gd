@@ -1,0 +1,281 @@
+extends RefCounted
+## COMMAND LIST: a paged table of special moves, supers, techniques and common systems,
+## opened from the training settings menu. Commands are written in numpad notation (ASCII, so they
+## read the same in every language); names and descriptions follow the language setting (Loc.lang:
+## 0 English, 1 Japanese, 2 Korean, 3 Chinese). Move names come from the character data via Loc.t().
+
+const Loc = preload("res://scripts/loc.gd")
+const OUTLINE := Color(0.1, 0.06, 0.13)
+
+var open := false
+var page := 0
+
+# ---------------------------------------------------------------- text
+
+## Per language: [English, Japanese, Korean, Chinese]
+const UI := {
+	"title": ["COMMAND LIST", "コマンド表", "커맨드 리스트", "出招表"],
+	"moves_of": ["%s - MOVES", "%s の技", "%s 기술", "%s 的招式"],
+	"basic": ["COMMON SYSTEMS 1 - BASICS", "共通システム 1 - 基本", "공통 시스템 1 - 기본", "通用系统 1 - 基础"],
+	"adv": ["COMMON SYSTEMS 2 - ADVANCED", "共通システム 2 - 応用", "공통 시스템 2 - 응용", "通用系统 2 - 进阶"],
+	"col_cmd": ["COMMAND", "コマンド", "커맨드", "指令"],
+	"col_name": ["NAME", "名前", "이름", "名称"],
+	"col_desc": ["DESCRIPTION", "説明", "설명", "说明"],
+	"legend": ["NUMBERS = NUMPAD DIRECTIONS: 4 BACK 6 FWD 2 DOWN 8 UP 3 DOWN-FWD",
+		"数字はテンキーの方向（右向きのとき）：4=後ろ 6=前 2=下 8=上 1=後ろ下 3=前下",
+		"숫자는 텐키 방향(오른쪽을 볼 때): 4=뒤 6=앞 2=아래 8=위 1=뒤아래 3=앞아래",
+		"数字为小键盘方向（面向右时）：4=后 6=前 2=下 8=上 1=后下 3=前下"],
+	"help": ["A/D: PAGE    ESC / J: CLOSE", "A/D: ページ    ESC / J: 閉じる", "A/D: 페이지    ESC / J: 닫기", "A/D: 翻页    ESC / J: 关闭"],
+}
+
+## Character page rows: [command, name (or a key starting with "@" for the character's move name), description]
+## Descriptions per language.
+const CHAR_ROWS := [
+	["236+P", "@fb_name", [
+		"Fireball. L = slow shot, small recovery / H = fast shot",
+		"飛び道具。弱=弾が遅く隙が小さい／強=弾が速い",
+		"장풍. 약=느린 탄·짧은 경직 / 강=빠른 탄",
+		"飞行道具。轻=弹速慢·硬直小 / 重=弹速快"]],
+	["623+P", "@up_name", [
+		"Invincible anti-air uppercut. H jumps highest, longest invincibility",
+		"無敵つき対空技。強ほど高く跳び、無敵が長い",
+		"무적 대공기. 강일수록 높이 뛰고 무적이 길다",
+		"带无敌的对空技。越重跳得越高、无敌越长"]],
+	["636+P / 63236+P", "", [
+		"Also accepted for the uppercut (easier input)",
+		"対空技はこの入力でも出る（入れやすい簡易入力）",
+		"대공기는 이 입력으로도 나간다(쉬운 입력)",
+		"对空技也可用此指令发出（简易输入）"]],
+	["236236+P", "@super_name", [
+		"Super (POWER gauge MAX). Invincible frames 1-8, 25 damage",
+		"超必殺技（パワーゲージMAX）。出始め8F無敵、ダメージ25",
+		"초필살기(파워 게이지 MAX). 시작 8F 무적, 데미지 25",
+		"超必杀技（能量槽满）。前8帧无敌，伤害25"]],
+	[["P STRENGTH", "Pの強さ", "P의 강도", "拳的强度"], "", [
+		"Specials change with the punch used (L / M / H)",
+		"必殺技は押したパンチの強さ（弱・中・強）で性能が変わる",
+		"필살기는 누른 펀치의 강도(약·중·강)로 성능이 바뀐다",
+		"必杀技性能随所按拳的强度（轻·中·重）变化"]],
+	["2LK > 2LP", "", [
+		"Special chain: cr.LK cancels into cr.LP on hit or block",
+		"特別チェーン：しゃがみ弱Kはしゃがみ弱Pでキャンセルできる",
+		"특수 체인: 앉아 약K를 앉아 약P로 캔슬 가능",
+		"特殊连段：蹲轻脚可用蹲轻拳取消"]],
+	[["NORMAL > SPECIAL", "通常技 > 必殺技", "통상기 > 필살기", "普通技 > 必杀技"], "", [
+		"Any grounded normal cancels into a special on hit or block",
+		"地上の通常技は、ヒット・ガード時に必殺技でキャンセルできる",
+		"지상 통상기는 히트·가드 시 필살기로 캔슬 가능",
+		"地面普通技命中·被防时可用必杀技取消"]],
+	["2LK>2LP>5LP>623P", "", [
+		"Basic 4-hit combo (5LP is a link: press a little early)",
+		"基本の4ヒットコンボ（5LPは目押し。少し早めに押す）",
+		"기본 4히트 콤보(5LP는 눈대중. 조금 빨리 누른다)",
+		"基础4段连击（5LP为目押，稍早按下）"]],
+]
+
+const BASIC_ROWS := [
+	["4 / 1", ["GUARD", "ガード", "가드", "防御"], [
+		"Hold back. Lows: crouch (1). Jump attacks: stand (4)",
+		"後ろを押す。下段はしゃがみ(1)、ジャンプ攻撃は立ち(4)で防ぐ",
+		"뒤를 누른다. 하단은 앉아(1), 점프 공격은 서서(4) 막는다",
+		"按后。下段用蹲防(1)，跳跃攻击用站防(4)"]],
+	["LP+LK", ["THROW", "投げ", "잡기", "投技"], [
+		"Up close. Beats guard, 12 dmg, no tech-roll knockdown",
+		"近くで。ガード不能、ダメージ12、受け身不可ダウン",
+		"가까이서. 가드 불가, 데미지 12, 낙법 불가 다운",
+		"近身使用。无法防御，伤害12，不可受身倒地"]],
+	["4+LP+LK", ["BACK THROW", "後ろ投げ", "뒤 잡기", "后投"], [
+		"Throws the opponent behind you (escape the corner)",
+		"相手を自分の後ろへ投げる（画面端の入れ替えに）",
+		"상대를 뒤로 던진다(화면 끝 위치 교체에)",
+		"把对手投向身后（用于版边换位）"]],
+	["LP+LK", ["THROW TECH", "投げ抜け", "잡기 풀기", "拆投"], [
+		"Press within 7 frames of being grabbed: no damage",
+		"つかまれてから7F以内に押すと抜けられる（ダメージなし）",
+		"잡힌 뒤 7F 이내에 누르면 풀린다(데미지 없음)",
+		"被抓后7帧内按下即可拆投（无伤害）"]],
+	["66", ["FORWARD DASH", "前ステップ", "앞 대시", "前冲"], [
+		"Quick step forward (about 44)",
+		"すばやく前へ踏み込む（約44）",
+		"빠르게 앞으로 이동(약 44)",
+		"快速向前移动（约44）"]],
+	["44", ["BACKSTEP", "バックステップ", "백스텝", "后撤步"], [
+		"Steps back (about 46). Frames 1-6 strike/throw invincible",
+		"後ろへ下がる（約46）。出始め6Fは打撃・投げ無敵",
+		"뒤로 물러난다(약 46). 시작 6F 타격·잡기 무적",
+		"向后退（约46）。前6帧对打击·投技无敌"]],
+	["7 / 8 / 9", ["JUMP", "ジャンプ", "점프", "跳跃"], [
+		"Leaves the ground on frame 5 (frames 1-4 can't guard)",
+		"5F目に跳ぶ。1〜4Fの予備動作中はガードできない",
+		"5F째에 뛴다. 1~4F 준비 동작 중에는 가드 불가",
+		"第5帧离地。1~4帧准备动作中无法防御"]],
+	["2", ["CROUCH", "しゃがみ", "앉기", "下蹲"], [
+		"Ducks under high attacks like st.LP",
+		"立ち弱Pなど高い位置の攻撃をくぐれる",
+		"서서 약P 등 높은 공격을 피할 수 있다",
+		"可躲过站轻拳等高位攻击"]],
+]
+
+const ADV_ROWS := [
+	[["P/K ON LANDING", "着地時に P/K", "착지 시 P/K", "落地时 P/K"], ["QUICK RISE", "その場受け身", "제자리 낙법", "原地受身"], [
+		"Within 10F of hitting the ground (or just before)",
+		"ダウンして着地してから10F以内に押す（直前押しも可）",
+		"다운 착지 후 10F 이내에 누른다(직전 입력도 가능)",
+		"倒地着地后10帧内按下（提前一点也可）"]],
+	["4+P/K", ["BACK RISE", "後ろ受け身", "뒤 낙법", "后滚受身"], [
+		"Rolls back about 60",
+		"後転で約60下がって起きる",
+		"뒤구르기로 약 60 물러나며 일어난다",
+		"向后滚约60后起身"]],
+	["6+P/K", ["FORWARD RISE", "前受け身", "앞 낙법", "前滚受身"], [
+		"Rolls forward about 70, past a nearby opponent",
+		"前転で約70進み、近くの相手の向こう側へ抜ける",
+		"앞구르기로 약 70 이동, 가까운 상대 너머로 빠진다",
+		"向前滚约70，可穿过附近对手"]],
+	["-", ["NO TECH", "受け身不可", "낙법 불가", "不可受身"], [
+		"After throws, supers, special-counter cr.HK",
+		"投げ・超必殺技・スペシャルカウンターのしゃがみ強Kのあと",
+		"잡기·초필살기·스페셜 카운터 앉아 강K 후",
+		"被投、超必杀、特殊反击蹲重脚后"]],
+	[["44 VS FWD ROLL", "前転に 44", "앞구르기에 44", "对前滚 44"], ["ROLL CATCH", "ロールキャッチ", "롤 캐치", "滚身捕捉"], [
+		"Backstep as they start a forward rise: about +29",
+		"相手の前受け身の出始めにバックステップ。約+29の大幅有利",
+		"상대 앞 낙법 시작에 백스텝. 약 +29 큰 유리",
+		"对手前滚开始时后撤步，约+29大幅有利"]],
+	[["HIT ITS STARTUP", "出始めに当てる", "발생 중 맞히기", "发生时命中"], ["COUNTER", "カウンター", "카운터", "反击"], [
+		"Hit a move before/while it is active: +2 stun, x1.2 dmg",
+		"相手の技の出始め〜持続に当てる：のけぞり+2F・1.2倍",
+		"상대 기술 발생~지속에 맞힘: 경직 +2F·1.2배",
+		"在对手招式发生~持续时命中：硬直+2F·1.2倍"]],
+	[["HIT ITS RECOVERY", "硬直に当てる", "경직 중 맞히기", "硬直时命中"], ["SP COUNTER", "スペシャルカウンター", "스페셜 카운터", "特殊反击"], [
+		"Hit during recovery: +4 stun, x1.2 dmg, +5 gauge",
+		"技の硬直中に当てる：のけぞり+4F・1.2倍・ゲージ+5",
+		"기술 경직 중에 맞힘: 경직 +4F·1.2배·게이지 +5",
+		"在招式硬直中命中：硬直+4帧·1.2倍·能量+5"]],
+	[["NORMAL VS AIR", "空中に通常技", "공중에 통상기", "空中普通技"], ["AIR RESET", "エアリセット", "에어 리셋", "空中重置"], [
+		"Normals vs airborne: they recover and land (no knockdown)",
+		"空中の相手に通常技：ダウンせず空中で立て直して着地",
+		"공중 상대에 통상기: 다운 없이 자세를 고쳐 착지",
+		"普通技打空中对手：不倒地，空中调整后落地"]],
+	[["SPECIAL VS AIR", "空中に必殺技", "공중에 필살기", "空中必杀技"], ["AIR KNOCKDOWN", "空中ダウン", "공중 다운", "空中击倒"], [
+		"Specials / supers vs airborne knock down",
+		"空中の相手に必殺技・超必殺技：ダウンを奪う",
+		"공중 상대에 필살기·초필살기: 다운시킨다",
+		"必杀技·超必杀打空中对手：可击倒"]],
+	["-", ["COMBO ASSIST", "コンボ補助", "콤보 보조", "连段辅助"], [
+		"On hit: +1 stun for normals, shorter pushback",
+		"ヒット時のみ：通常技ののけぞり+1F、押し戻し短め",
+		"히트 시만: 통상기 경직 +1F, 밀림 짧게",
+		"仅命中时：普通技硬直+1帧，击退距离较短"]],
+]
+
+
+func _ui(key: String) -> String:
+	return str(UI[key][clampi(Loc.lang, 0, 3)])
+
+
+func _cell(v) -> String:
+	return _pick(v) if v is Array else str(v)
+
+
+func _pick(arr: Array) -> String:
+	return str(arr[clampi(Loc.lang, 0, arr.size() - 1)])
+
+
+func page_count() -> int:
+	return 4
+
+
+# ---------------------------------------------------------------- input
+
+## Returns true while the list stays open.
+func update(inp: Dictionary, close_pressed: bool) -> bool:
+	if inp["left"]:
+		page = (page + page_count() - 1) % page_count()
+	if inp["right"]:
+		page = (page + 1) % page_count()
+	if close_pressed or inp["p"]:
+		open = false
+	return open
+
+
+# ---------------------------------------------------------------- drawing
+
+func draw(ci: CanvasItem, W: float, H: float, p1_data: Dictionary, dummy_data: Dictionary) -> void:
+	ci.draw_rect(Rect2(0, 0, W, H), Color(0, 0, 0, 0.6))
+	var box := Rect2(8, 6, W - 16, H - 12)
+	ci.draw_rect(box.grow(2), OUTLINE)
+	ci.draw_rect(box.grow(1), Color(0.45, 0.38, 0.6))
+	ci.draw_rect(box, Color(0.08, 0.05, 0.14, 0.96))
+	Loc.draw_centered(ci, W / 2.0, 11, _ui("title"), 2, Color.WHITE, OUTLINE, [])
+	# page tabs
+	var sub := ""
+	var rows: Array = []
+	match page:
+		0:
+			sub = _ui("moves_of") % str(p1_data.get("name", "P1"))
+			rows = _char_rows(p1_data)
+		1:
+			sub = _ui("moves_of") % str(dummy_data.get("name", "DUMMY"))
+			rows = _char_rows(dummy_data)
+		2:
+			sub = _ui("basic")
+			rows = _sys_rows(BASIC_ROWS)
+		3:
+			sub = _ui("adv")
+			rows = _sys_rows(ADV_ROWS)
+	Loc.draw_centered(ci, W / 2.0, 30, "< %s  (%d/%d) >" % [sub, page + 1, page_count()], 1, Color(1, 0.85, 0.4), OUTLINE)
+	# columns
+	var x_cmd := box.position.x + 8
+	var x_name := box.position.x + 112
+	var x_desc := box.position.x + 202
+	var y := 44.0
+	var head := Color(0.6, 0.75, 1.0)
+	Loc.draw_text(ci, Vector2(x_cmd, y), _ui("col_cmd"), 1, head, OUTLINE)
+	Loc.draw_text(ci, Vector2(x_name, y), _ui("col_name"), 1, head, OUTLINE)
+	Loc.draw_text(ci, Vector2(x_desc, y), _ui("col_desc"), 1, head, OUTLINE)
+	ci.draw_rect(Rect2(box.position.x + 6, y + 10, box.size.x - 12, 0.5), Color(0.45, 0.38, 0.6))
+	y += 15.0
+	var row_h := 17.5
+	for i in rows.size():
+		var r: Array = rows[i]
+		if i % 2 == 0:
+			ci.draw_rect(Rect2(box.position.x + 6, y - 3, box.size.x - 12, row_h), Color(1, 1, 1, 0.04))
+		Loc.draw_text(ci, Vector2(x_cmd, y), str(r[0]), 1, Color(1, 0.92, 0.45), OUTLINE)
+		Loc.draw_text(ci, Vector2(x_name, y), str(r[1]), 1, Color(1, 1, 1), OUTLINE)
+		_draw_wrapped(ci, Vector2(x_desc, y), str(r[2]), box.end.x - 8 - x_desc, Color(0.85, 0.85, 0.92))
+		y += row_h
+	Loc.draw_centered(ci, W / 2.0, H - 30, _ui("legend"), 1, Color(0.7, 0.7, 0.78), OUTLINE)
+	Loc.draw_centered(ci, W / 2.0, H - 19, _ui("help"), 1, Color(0.85, 0.85, 0.85), OUTLINE)
+
+
+func _char_rows(d: Dictionary) -> Array:
+	var out: Array = []
+	for r in CHAR_ROWS:
+		var nm := str(r[1])
+		if nm.begins_with("@"):
+			nm = Loc.t(str(d.get(nm.substr(1), "")))
+		out.append([_cell(r[0]), nm, _pick(r[2])])
+	return out
+
+
+func _sys_rows(src: Array) -> Array:
+	var out: Array = []
+	for r in src:
+		out.append([_cell(r[0]), _pick(r[1]), _pick(r[2])])
+	return out
+
+
+## Draws text in up to two lines, breaking at a space (or anywhere for CJK) to fit max_w.
+func _draw_wrapped(ci: CanvasItem, pos: Vector2, text: String, max_w: float, col: Color) -> void:
+	if Loc.text_width(text) <= max_w:
+		Loc.draw_text(ci, pos, text, 1, col, OUTLINE)
+		return
+	var cut := text.length()
+	while cut > 1 and Loc.text_width(text.substr(0, cut)) > max_w:
+		cut -= 1
+	var sp := text.rfind(" ", cut)
+	if sp > cut / 2:
+		cut = sp
+	Loc.draw_text(ci, pos, text.substr(0, cut).strip_edges(), 1, col, OUTLINE)
+	Loc.draw_text(ci, pos + Vector2(0, 8), text.substr(cut).strip_edges(), 1, col, OUTLINE)
