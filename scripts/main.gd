@@ -199,8 +199,15 @@ func _raw(pi: int) -> Dictionary:
 				if Input.is_physical_key_pressed(int(code)):
 					r[key] = true
 					break
+	# menus: any keyboard attack key confirms; on a controller only × (bottom face button) confirms
+	# and ○ (right face button) goes back / cancels (PS5 layout), whatever the fight button mapping
+	var kb_any: bool = r["lp"] or r["mp"] or r["hp"] or r["lk"] or r["mk"] or r["hk"]
+	var pad_ok := false
+	var pad_back := false
 	var dev := Config.pad_device(pi)
 	if dev >= 0:
+		pad_ok = Input.is_joy_button_pressed(dev, JOY_BUTTON_A)
+		pad_back = Input.is_joy_button_pressed(dev, JOY_BUTTON_B)
 		var ax := Input.get_joy_axis(dev, JOY_AXIS_LEFT_X)
 		var ay := Input.get_joy_axis(dev, JOY_AXIS_LEFT_Y)
 		r["l"] = r["l"] or ax < -0.5 or Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_LEFT)
@@ -210,9 +217,9 @@ func _raw(pi: int) -> Dictionary:
 		for b in Config.ATTACKS:
 			r[b] = r[b] or Config.pad_pressed(dev, int(Config.pad[pi][b]))
 		r["start"] = Input.is_joy_button_pressed(dev, JOY_BUTTON_START)
-	# menus: "p" = any of the six attack buttons confirms
 	r["k"] = r["lk"] or r["mk"] or r["hk"]
-	r["p"] = r["lp"] or r["mp"] or r["hp"] or r["k"]
+	r["p"] = kb_any or pad_ok     # menu confirm
+	r["b"] = pad_back             # menu back / cancel (keyboard uses Esc / Backspace)
 	return r
 
 
@@ -230,6 +237,7 @@ func _poll() -> void:
 			"y": int(raw["d"]) - int(raw["u"]),
 			"p": raw["p"] and not pr.get("p", false),
 			"k": raw["k"] and not pr.get("k", false),
+			"b": raw["b"] and not pr.get("b", false),
 			"start": raw["start"] and not pr.get("start", false),
 			"up": (raw["u"] and not pr.get("u", false)) or rep["u"],
 			"down": (raw["d"] and not pr.get("d", false)) or rep["d"],
@@ -255,6 +263,7 @@ func _poll() -> void:
 		"esc": e[KEY_ESCAPE],
 		"pause": e[KEY_ESCAPE] or start,
 		"back": e[KEY_BACKSPACE],
+		"padback": inputs[0].get("b", false) or inputs[1].get("b", false),   # controller ○
 		"music": e[KEY_M],
 		"fullscreen": e[KEY_F11],
 		"rec": e[KEY_F1],
@@ -383,7 +392,7 @@ func _update_options() -> void:
 	var lr := int(inputs[0]["right"] or inputs[1]["right"]) - int(inputs[0]["left"] or inputs[1]["left"])
 	var ok: bool = gk["enter"] or inputs[0]["p"] or inputs[1]["p"]
 	var row: String = OPT_ROWS[opt_idx]
-	if gk["esc"] or gk["back"] or (row == "BACK" and ok):
+	if gk["esc"] or gk["back"] or gk["padback"] or (row == "BACK" and ok):
 		Config.save_all()
 		sfx.play("confirm")
 		mode = "title"
@@ -437,6 +446,28 @@ func _update_select() -> void:
 		f.anim_t += 1
 	if gk["esc"]:
 		mode = "title"
+		return
+	if gk["padback"]:
+		# controller ○: undo the last pick; with nothing picked, back to the title
+		var undone := false
+		if training or vs_cpu:
+			if training and sel_done[1]:
+				sel_done[1] = false
+				undone = true
+			elif sel_done[0]:
+				sel_done[0] = false
+				sel_done[1] = false
+				undone = true
+		else:
+			for i in 2:
+				if inputs[i]["b"] and sel_done[i]:
+					sel_done[i] = false
+					undone = true
+		if not undone:
+			mode = "title"
+			return
+		select_wait = 0
+		sfx.play("select")
 		return
 	if _select_settings():
 		return
@@ -588,11 +619,16 @@ func _update_game() -> void:
 		var ci: Dictionary = inputs[0]
 		if ci["left"] or ci["right"]:
 			sfx.play("select")
-		if not cmdlist.update(ci, gk["pause"] or gk["esc"]):
+		if not cmdlist.update(ci, gk["pause"] or gk["esc"] or gk["padback"]):
 			sfx.play("select")
 		return
 	if gk["pause"] and (mode == "fight" or mode == "intro"):
 		paused = not paused
+		sfx.play("select")
+		return
+	if paused and gk["padback"]:
+		# controller ○ closes the pause / training settings menu
+		paused = false
 		sfx.play("select")
 		return
 	if paused:
