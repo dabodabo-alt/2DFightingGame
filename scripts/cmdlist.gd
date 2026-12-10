@@ -21,10 +21,10 @@ const UI := {
 	"col_cmd": ["COMMAND", "コマンド", "커맨드", "指令"],
 	"col_name": ["NAME", "名前", "이름", "名称"],
 	"col_desc": ["DESCRIPTION", "説明", "설명", "说明"],
-	"legend": ["NUMBERS = NUMPAD DIRECTIONS: 4 BACK 6 FWD 2 DOWN 8 UP 3 DOWN-FWD",
-		"数字はテンキーの方向（右向きのとき）：4=後ろ 6=前 2=下 8=上 1=後ろ下 3=前下",
-		"숫자는 텐키 방향(오른쪽을 볼 때): 4=뒤 6=앞 2=아래 8=위 1=뒤아래 3=앞아래",
-		"数字为小键盘方向（面向右时）：4=后 6=前 2=下 8=上 1=后下 3=前下"],
+	"legend": ["ARROWS: FACING RIGHT (MIRRORED WHEN FACING LEFT)   N = NEUTRAL",
+		"矢印は右向きのときの方向（左向きのときは左右が逆）　N＝ニュートラル（方向を入れない）",
+		"화살표는 오른쪽을 볼 때의 방향(왼쪽을 볼 때는 좌우 반대)  N=뉴트럴(방향 입력 없음)",
+		"箭头为面向右时的方向（面向左时左右相反）  N＝中立（不按方向）"],
 	"help": ["A/D: PAGE    ESC / J: CLOSE", "A/D: ページ    ESC / J: 閉じる", "A/D: 페이지    ESC / J: 닫기", "A/D: 翻页    ESC / J: 关闭"],
 }
 
@@ -66,19 +66,19 @@ const CHAR_ROWS := [
 		"地上の通常技は、ヒット・ガード時に必殺技でキャンセルできる",
 		"지상 통상기는 히트·가드 시 필살기로 캔슬 가능",
 		"地面普通技命中·被防时可用必杀技取消"]],
-	["2LK>2LP>5LP>623P", "", [
-		"Basic 4-hit combo (5LP is a link: press a little early)",
-		"基本の4ヒットコンボ（5LPは目押し。少し早めに押す）",
-		"기본 4히트 콤보(5LP는 눈대중. 조금 빨리 누른다)",
-		"基础4段连击（5LP为目押，稍早按下）"]],
+	["2LK>2LP>LP>623P", "", [
+		"Basic 4-hit combo (st.LP is a link: press a little early)",
+		"基本の4ヒットコンボ（立ち弱Pは目押し。少し早めに押す）",
+		"기본 4히트 콤보(서서 약P는 눈대중. 조금 빨리 누른다)",
+		"基础4段连击（站轻拳为目押，稍早按下）"]],
 ]
 
 const BASIC_ROWS := [
 	["4 / 1", ["GUARD", "ガード", "가드", "防御"], [
-		"Hold back. Lows: crouch (1). Jump attacks: stand (4)",
-		"後ろを押す。下段はしゃがみ(1)、ジャンプ攻撃は立ち(4)で防ぐ",
-		"뒤를 누른다. 하단은 앉아(1), 점프 공격은 서서(4) 막는다",
-		"按后。下段用蹲防(1)，跳跃攻击用站防(4)"]],
+		"Hold back. Lows: down-back. Jump attacks: back (standing)",
+		"後ろを押す。下段は後ろ斜め下、ジャンプ攻撃は後ろ（立ち）で防ぐ",
+		"뒤를 누른다. 하단은 뒤아래, 점프 공격은 뒤(서서)로 막는다",
+		"按后。下段用后下，跳跃攻击用后（站立）防御"]],
 	["LP+LK", ["THROW", "投げ", "잡기", "投技"], [
 		"Up close. Beats guard, 12 dmg, no tech-roll knockdown",
 		"近くで。ガード不能、ダメージ12、受け身不可ダウン",
@@ -117,17 +117,17 @@ const BASIC_ROWS := [
 ]
 
 const ADV_ROWS := [
-	[["2 BUTTONS (5/2)", "ボタン2つ (5/2)", "버튼 2개 (5/2)", "两个键 (5/2)"], ["QUICK RISE", "その場受け身", "제자리 낙법", "原地受身"], [
+	[["5/2 + TWO BTNS", "5 / 2 + ボタン２つ", "5 / 2 + 버튼 두 개", "5 / 2 + 两个键"], ["QUICK RISE", "その場受け身", "제자리 낙법", "原地受身"], [
 		"Any 2 of P/K together, up to 10F after landing",
 		"P・Kのどれか2つ同時押し。着地の少し前〜着地後10F",
 		"P·K 중 아무 2개 동시. 착지 직전~착지 후 10F",
 		"任意两个P/K同按。落地前一点~落地后10帧"]],
-	[["4/1 + 2 BUTTONS", "4/1 + ボタン2つ", "4/1 + 버튼 2개", "4/1 + 两个键"], ["BACK RISE", "後ろ受け身", "뒤 낙법", "后滚受身"], [
+	[["4/1 + TWO BTNS", "4 / 1 + ボタン２つ", "4 / 1 + 버튼 두 개", "4 / 1 + 两个键"], ["BACK RISE", "後ろ受け身", "뒤 낙법", "后滚受身"], [
 		"Rolls back about 60",
 		"後転で約60下がって起きる",
 		"뒤구르기로 약 60 물러나며 일어난다",
 		"向后滚约60后起身"]],
-	[["6/3 + 2 BUTTONS", "6/3 + ボタン2つ", "6/3 + 버튼 2개", "6/3 + 两个键"], ["FORWARD RISE", "前受け身", "앞 낙법", "前滚受身"], [
+	[["6/3 + TWO BTNS", "6 / 3 + ボタン２つ", "6 / 3 + 버튼 두 개", "6 / 3 + 两个键"], ["FORWARD RISE", "前受け身", "앞 낙법", "前滚受身"], [
 		"Rolls forward about 70, past a nearby opponent",
 		"前転で約70進み、近くの相手の向こう側へ抜ける",
 		"앞구르기로 약 70 이동, 가까운 상대 너머로 빠진다",
@@ -241,7 +241,7 @@ func draw(ci: CanvasItem, W: float, H: float, p1_data: Dictionary, dummy_data: D
 		var r: Array = rows[i]
 		if i % 2 == 0:
 			ci.draw_rect(Rect2(box.position.x + 6, y - 3, box.size.x - 12, row_h), Color(1, 1, 1, 0.04))
-		Loc.draw_text(ci, Vector2(x_cmd, y), str(r[0]), 1, Color(1, 0.92, 0.45), OUTLINE)
+		_draw_cmd(ci, Vector2(x_cmd, y), str(r[0]), Color(1, 0.92, 0.45))
 		Loc.draw_text(ci, Vector2(x_name, y), str(r[1]), 1, Color(1, 1, 1), OUTLINE)
 		_draw_wrapped(ci, Vector2(x_desc, y), str(r[2]), box.end.x - 8 - x_desc, Color(0.85, 0.85, 0.92))
 		y += row_h
@@ -264,6 +264,48 @@ func _sys_rows(src: Array) -> Array:
 	for r in src:
 		out.append([_cell(r[0]), _pick(r[1]), _pick(r[2])])
 	return out
+
+
+## Command cell: the data is written in numpad digits; each digit 1-9 is drawn as an arrow
+## (facing right: 4 = ←, 6 = →, 2 = ↓, 3 = ↘ ...), 5 as "N" (neutral). Other text is drawn as is.
+## (Command cells must not contain other numbers; use full-width digits such as "２" for counts.)
+func _draw_cmd(ci: CanvasItem, pos: Vector2, text: String, col: Color) -> void:
+	var x := pos.x
+	var chunk := ""
+	for ch in text:
+		if ch >= "1" and ch <= "9":
+			if chunk != "":
+				Loc.draw_text(ci, Vector2(x, pos.y), chunk, 1, col, OUTLINE)
+				x += Loc.text_width(chunk) + 1.0
+				chunk = ""
+			if ch == "5":
+				Loc.draw_text(ci, Vector2(x, pos.y), "N", 1, col, OUTLINE)
+				x += Loc.text_width("N") + 1.0
+			else:
+				_draw_arrow(ci, Vector2(x, pos.y), int(ch), col)
+				x += 9.0
+		else:
+			chunk += ch
+	if chunk != "":
+		Loc.draw_text(ci, Vector2(x, pos.y), chunk, 1, col, OUTLINE)
+
+
+## One direction arrow in an 8 x 8 box (top-left at pos), numpad direction d (facing right).
+func _draw_arrow(ci: CanvasItem, pos: Vector2, d: int, col: Color) -> void:
+	var dx := -1.0 if d in [1, 4, 7] else (1.0 if d in [3, 6, 9] else 0.0)
+	var dy := 1.0 if d in [1, 2, 3] else (-1.0 if d in [7, 8, 9] else 0.0)
+	var v := Vector2(dx, dy).normalized()
+	var n := Vector2(-v.y, v.x)
+	var c := pos + Vector2(4, 3.5)
+	var tail := c - v * 3.6
+	var neck := c + v * 0.4
+	var tip := c + v * 4.0
+	var head := PackedVector2Array([tip, neck + n * 2.9, neck - n * 2.9])
+	# outline, then fill
+	ci.draw_line(tail, neck, OUTLINE, 3.4)
+	ci.draw_colored_polygon(PackedVector2Array([tip + v * 1.0, neck + n * 3.9 - v * 0.7, neck - n * 3.9 - v * 0.7]), OUTLINE)
+	ci.draw_line(tail, neck + v * 0.3, col, 1.6)
+	ci.draw_colored_polygon(head, col)
 
 
 ## Draws text in up to two lines, breaking at a space (or anywhere for CJK) to fit max_w.
