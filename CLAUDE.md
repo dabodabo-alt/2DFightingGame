@@ -80,12 +80,34 @@
 - やられ判定: 立ち Rect2(-12,-68,26,68)、しゃがみ Rect2(-13,-48,30,48)、空中 Rect2(-12,-66,25,52)。押し合いの最小間隔は24（MIN_SEP）
 - コンボ表示: `combo_disp[攻撃側]` に 2ヒット目から「N HIT COMBO」を画面端（y=92）に小さく表示。トレーニングで入力履歴が出ているときは x=90 にずらす
 - 技の数値を変えたら README.md の「弱・中・強の違い」の表も更新する
+- カウンターヒット（2026-12-10 承認）: main.gd `_counter_kind(v)` で被弾側の状態から判定。`"nc"` = 攻撃の発生〜持続中（move_t <= s + a）、
+  `"sc"` = 攻撃の硬直・攻撃後の着地硬直（`recovery_land`）・`roll_caught`。効果は `COUNTER_HS`（+2 / +4）、`COUNTER_DMG` 1.2、
+  `COUNTER_STOP`、`COUNTER_METER`（sc +5）。kd の通常技（cr_hk）が sc なら受け身不可（`no_tech`）。打撃の相打ちでも両方判定できるよう、
+  `_check_hits` で当てる前に判定する。表示は `counter_disp`（y=80）。トレーニングの COUNTER HIT は `tr.forced_counter()`（最初の1発のみ）
+- ジャンプ予備動作（2026-12-10 承認）: `PREJUMP` = 4。`"prejump"` 状態で4F地上（ガード不可・投げられる・`throwable()` に含む）、
+  押したフレームを1F目として5F目に `_launch_jump()`。方向は離陸の瞬間の入力（上が入っていなければ押したときの方向）
+- 起き上がり（2026-12-10 承認）: ダウン（`"down"`）の 1〜`RISE_WINDOW`(10)F にボタン（バッファ可）で受け身。方向は相手に対する前後で判定。
+  `RISE_DOWN`（なし34 / quick 24 / back・fwd 30）+ `GETUP_FRAMES`(15) → 着地から 50 / 40 / 46 / 46F で行動可。
+  転がりは `_roll_step()` で ROLL_END(30F) までイーズアウト（back 60・fwd 70、移動は差分で walls/押し合いが効く）。
+  前受け身中（`rolling_fwd()`）は `_push_apart` と壁際の押し出しを止めて通り抜けさせる。受け身不可ダウン: 投げ・超必殺（projectile の "hard"）・sc の kd 通常技。
+  CPU は `inp["rise"]`（"quick"/"back"/"fwd"）で直接指定（ai.gd、ダミーは `tr._wake_choice()`）
+- ロールキャッチ: main.gd `_check_roll_catch()`。前受け身の開始フレームを0として、バックステップ開始が −`ROLL_CATCH_PRE`(4)〜+`ROLL_CATCH_POST`(8)、
+  まだ通り抜けていない（`roll_crossed` false）、距離 `ROLL_CATCH_RANGE` 以内なら成立。受け身側は `roll_caught`（`ROLL_CATCH_STUN` 28F、投げ可・被弾は sc）、
+  バックステップ側は即 idle。密着だと通り抜けが早いので実際の猶予は −4〜+4F（実測）
+- 録画（トレーニング）: F1 で `tr.rec_state` 0→1（準備：1P の入力でダミーを操作、1P は無入力）→2（録画）→0。最大 `REC_MAX` 600F。
+  1フレームごとの入力を x だけダミーの向き基準で保存（再生時に今の向きで戻す）。ヒットストップ中のボタンは `rec_pending` に貯めて次のフレームに入れる。
+  F2 で再生（`play_mode` ONCE / LOOP）。R のリセットで再生位置を先頭に戻す
+- 言語（2026-12-10）: scripts/loc.gd。`Loc.t("英語の文字")` で翻訳（キー＝英語の文字そのもの、表 `T` に [日, 韓, 中]）。
+  描画は `Loc.draw_text / draw_centered / text_width`（ASCII だけならドットフォント、それ以外は SystemFont を 0.5 倍の変形で 2 倍解像度描画）。
+  キャラ名は訳さない。新しい表示文字を足すときは `T` に3言語ぶん追加する。言語は user://settings.cfg に保存
 
 ## 操作
 - 1P: WASD 移動、U I O = 弱中強パンチ、J K L = 弱中強キック、U+J = 投げ
 - 2P: 矢印キー、テンキー 4 5 6 = 弱中強パンチ、1 2 3 = 弱中強キック（テンキーなしは 8 9 0 / , . /）
 - メニューの決定は6ボタンのどれでも可（入力の "p" は「どれかの攻撃ボタン」の意味）
 - Esc: ポーズ（トレーニングでは設定メニュー）、R: トレーニングで位置リセット、M: BGM、F11: フルスクリーン
+- トレーニング: F1 ダミー録画（準備→録画→停止）、F2 再生／停止
+- タイトルの OPTIONS で言語（ENGLISH / 日本語 / 한국어 / 中文）
 
 ## 確認方法（Godot のコンソール版を使う）
 - Godot の場所（winget で入れた場合）:

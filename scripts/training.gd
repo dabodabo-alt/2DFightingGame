@@ -3,6 +3,7 @@ extends RefCounted
 ## hitbox display and the training settings menu.
 
 const PF = preload("res://scripts/pixel_font.gd")
+const Loc = preload("res://scripts/loc.gd")
 const Fighter = preload("res://scripts/fighter.gd")
 const OUTLINE := Color(0.1, 0.06, 0.13)
 
@@ -170,7 +171,7 @@ func toggle_play() -> String:
 		return "NO RECORDING"
 	play_on = not play_on
 	play_i = 0
-	return "PLAYBACK" if play_on else "PLAYBACK STOP"
+	return "PLAY START" if play_on else "PLAYBACK STOP"
 
 
 ## Player 1's input drives the dummy while recording (and while getting ready).
@@ -394,7 +395,7 @@ func draw_menu(ci: CanvasItem, W: float, H: float, frame: int) -> void:
 	ci.draw_rect(box.grow(2), OUTLINE)
 	ci.draw_rect(box.grow(1), Color(0.45, 0.38, 0.6))
 	ci.draw_rect(box, Color(0.08, 0.05, 0.14, 0.95))
-	PF.draw_centered(ci, W / 2.0, 28, "TRAINING SETTINGS", 2, Color.WHITE, OUTLINE, [])
+	Loc.draw_centered(ci, W / 2.0, 28, Loc.t("TRAINING SETTINGS"), 2, Color.WHITE, OUTLINE, [])
 	for i in ITEMS.size():
 		var item: Array = ITEMS[i]
 		var y := 48.0 + i * 11.0
@@ -402,14 +403,14 @@ func draw_menu(ci: CanvasItem, W: float, H: float, frame: int) -> void:
 		if on:
 			ci.draw_rect(Rect2(box.position.x + 6, y - 2, box.size.x - 12, 11), Color(0.35, 0.25, 0.55, 0.8))
 		var col := Color(1, 0.9, 0.35) if on else Color(0.85, 0.82, 0.95)
-		PF.draw_text(ci, Vector2(box.position.x + 14, y), str(item[0]), 1, col, OUTLINE)
+		Loc.draw_text(ci, Vector2(box.position.x + 14, y), Loc.t(str(item[0])), 1, col, OUTLINE)
 		var key: String = item[1]
 		if key != "":
 			var choices: Array = item[2]
-			var val: String = choices[int(settings[key])]
+			var val: String = Loc.t(choices[int(settings[key])])
 			var txt := ("< " + val + " >") if on else val
-			PF.draw_text(ci, Vector2(box.end.x - 14 - PF.text_width(txt), y), txt, 1, col, OUTLINE)
-	PF.draw_centered(ci, W / 2.0, 243, "W/S: SELECT   A/D: CHANGE   J: OK   ESC: CLOSE", 1, Color(0.8, 0.8, 0.8), OUTLINE)
+			Loc.draw_text(ci, Vector2(box.end.x - 14 - Loc.text_width(txt), y), txt, 1, col, OUTLINE)
+	Loc.draw_centered(ci, W / 2.0, 243, Loc.t("W/S: SELECT   A/D: CHANGE   J: OK   ESC: CLOSE"), 1, Color(0.8, 0.8, 0.8), OUTLINE)
 
 
 # ------------------------------------------------------------------ HUD overlays
@@ -433,8 +434,8 @@ func draw_hud(ci: CanvasItem, W: float, frame: int) -> void:
 			hist_top = top + 62.0
 	if int(settings["history"]) == 1:
 		_draw_history(ci, Vector2(12, hist_top))
-	var hint := "ESC: SETTINGS   R: RESET   F1: REC   F2: PLAY"
-	PF.draw_text(ci, Vector2(W - 12 - PF.text_width(hint), 262), hint, 1, Color(0.85, 0.85, 0.85), OUTLINE)
+	var hint := Loc.t("ESC: SETTINGS   R: RESET   F1: REC   F2: PLAY")
+	Loc.draw_text(ci, Vector2(W - 12 - Loc.text_width(hint), 262), hint, 1, Color(0.85, 0.85, 0.85), OUTLINE)
 	_draw_rec_status(ci, W, frame)
 
 
@@ -442,17 +443,17 @@ func _draw_rec_status(ci: CanvasItem, W: float, frame: int) -> void:
 	var txt := ""
 	var col := Color.WHITE
 	if rec_state == 1:
-		txt = "RECORD READY - YOU CONTROL THE DUMMY - F1: START"
+		txt = Loc.t("RECORD READY - YOU CONTROL THE DUMMY - F1: START")
 		col = Color(1, 0.85, 0.4) if frame % 40 < 28 else Color(1, 1, 1)
 	elif rec_state == 2:
-		txt = "REC  %.1f / %.1f   F1: STOP" % [rec.size() / 60.0, REC_MAX / 60.0]
+		txt = Loc.t("REC  %.1f / %.1f   F1: STOP") % [rec.size() / 60.0, REC_MAX / 60.0]
 		col = Color(1, 0.3, 0.3) if frame % 30 < 20 else Color(1, 0.6, 0.6)
 	elif play_on:
-		txt = "PLAY  %.1f / %.1f%s   F2: STOP" % [play_i / 60.0, rec.size() / 60.0, "  LOOP" if int(settings["play_mode"]) == 1 else ""]
+		txt = Loc.t("PLAY  %.1f / %.1f%s   F2: STOP") % [play_i / 60.0, rec.size() / 60.0, "  " + Loc.t("LOOP") if int(settings["play_mode"]) == 1 else ""]
 		col = Color(0.4, 1, 0.55)
 	if txt == "":
 		return
-	PF.draw_centered(ci, W / 2.0, 232, txt, 1, col, OUTLINE)
+	Loc.draw_centered(ci, W / 2.0, 232, txt, 1, col, OUTLINE)
 
 
 func _panel(ci: CanvasItem, r: Rect2) -> void:
@@ -471,9 +472,9 @@ func _draw_damage(ci: CanvasItem, p: Vector2, w: float) -> void:
 	]
 	for i in rows.size():
 		var y := p.y + 4.0 + i * 10.0
-		PF.draw_text(ci, Vector2(p.x + 5, y), rows[i][0], 1, Color(0.8, 0.85, 1.0), OUTLINE)
+		Loc.draw_text(ci, Vector2(p.x + 5, y), Loc.t(rows[i][0]), 1, Color(0.8, 0.85, 1.0), OUTLINE)
 		var v: String = rows[i][1]
-		PF.draw_text(ci, Vector2(p.x + w - 5 - PF.text_width(v), y), v, 1, Color(1, 0.92, 0.45), OUTLINE)
+		Loc.draw_text(ci, Vector2(p.x + w - 5 - Loc.text_width(v), y), v, 1, Color(1, 0.92, 0.45), OUTLINE)
 
 
 func _draw_history(ci: CanvasItem, p: Vector2) -> void:
@@ -486,14 +487,14 @@ func _draw_history(ci: CanvasItem, p: Vector2) -> void:
 		var y := p.y + 3.0 + i * 10.0
 		var a := 1.0 if i == 0 else 0.85
 		var cnt := str(e["n"])
-		PF.draw_text(ci, Vector2(p.x + 16 - PF.text_width(cnt), y), cnt, 1, Color(0.75, 0.75, 0.8, a), OUTLINE)
+		Loc.draw_text(ci, Vector2(p.x + 16 - Loc.text_width(cnt), y), cnt, 1, Color(0.75, 0.75, 0.8, a), OUTLINE)
 		_draw_arrow(ci, Vector2(p.x + 26, y + 3.5), int(e["dir"]))
 		var bx := p.x + 34.0
 		var btns: Array = e["btns"]
 		for b in btns.slice(0, 2):
 			var label := str(b).to_upper()
 			var col := Color(1, 0.55, 0.45) if str(b).ends_with("p") else Color(0.5, 0.75, 1.0)
-			PF.draw_text(ci, Vector2(bx, y), label, 1, col, OUTLINE)
+			Loc.draw_text(ci, Vector2(bx, y), label, 1, col, OUTLINE)
 			bx += 17.0
 
 
@@ -520,7 +521,7 @@ func _draw_frame_meter(ci: CanvasItem, W: float, y: float) -> void:
 	for r in 2:
 		var row: Array = fm_rows[r]
 		var ry := y + r * 8.0
-		PF.draw_text(ci, Vector2(x0 - 16, ry), "P1" if r == 0 else "P2", 1, Color(1, 0.6, 0.6) if r == 0 else Color(0.6, 0.75, 1), OUTLINE)
+		Loc.draw_text(ci, Vector2(x0 - 16, ry), "P1" if r == 0 else "P2", 1, Color(1, 0.6, 0.6) if r == 0 else Color(0.6, 0.75, 1), OUTLINE)
 		for i in FM_CELLS:
 			var cx := x0 + i * pitch
 			var col := Color(0.12, 0.1, 0.16, 0.8)
@@ -531,16 +532,16 @@ func _draw_frame_meter(ci: CanvasItem, W: float, y: float) -> void:
 	if fm_has_adv:
 		adv = ("+" if fm_adv > 0 else "") + str(fm_adv)
 	var st := str(fm_startup) + "F" if fm_startup > 0 else "--"
-	var info := "STARTUP " + st + "  TOTAL " + str(fm_total) + "F  ADV " + adv
-	PF.draw_text(ci, Vector2(x0, y + 17), info, 1, Color(0.95, 0.95, 0.95), OUTLINE)
+	var info := Loc.t("STARTUP %s  TOTAL %dF  ADV %s") % [st, fm_total, adv]
+	Loc.draw_text(ci, Vector2(x0, y + 17), info, 1, Color(0.95, 0.95, 0.95), OUTLINE)
 	# legend
 	var legend := [["START", 1], ["ACTIVE", 2], ["RECOV", 3], ["STUN", 4]]
 	var lx := x0 + FM_CELLS * pitch - 4.0
 	for i in range(legend.size() - 1, -1, -1):
-		var label: String = legend[i][0]
-		lx -= PF.text_width(label) + 8.0
+		var label: String = Loc.t(legend[i][0])
+		lx -= Loc.text_width(label) + 8.0
 		ci.draw_rect(Rect2(lx, y + 18, 4, 5), FM_COLORS[int(legend[i][1])])
-		PF.draw_text(ci, Vector2(lx + 6, y + 17), label, 1, Color(0.8, 0.8, 0.85), OUTLINE)
+		Loc.draw_text(ci, Vector2(lx + 6, y + 17), label, 1, Color(0.8, 0.8, 0.85), OUTLINE)
 
 
 ## Hitbox overlay, drawn inside main's zoomed world transform.

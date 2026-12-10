@@ -3,6 +3,7 @@ extends Node2D
 
 const Fighter = preload("res://scripts/fighter.gd")
 const PF = preload("res://scripts/pixel_font.gd")
+const Loc = preload("res://scripts/loc.gd")
 const Sfx = preload("res://scripts/sfx.gd")
 const AI = preload("res://scripts/ai.gd")
 const Stage = preload("res://scripts/stage.gd")
@@ -52,7 +53,8 @@ var chars: Array = []
 var previews: Array = []
 var sfx: Node
 var stage
-var mode := "title"   # title, select, intro, fight, ko, roundend, matchend
+var mode := "title"   # title, options, select, intro, fight, ko, roundend, matchend
+var opt_idx := 0
 var vs_cpu := true
 var demo := false
 var training := false
@@ -103,6 +105,7 @@ var shot_end := 0
 
 func _ready() -> void:
 	randomize()
+	Loc.load_settings()
 	scale = Vector2(RS, RS)
 	_init_chars()
 	sfx = Sfx.new()
@@ -264,6 +267,8 @@ func _physics_process(_delta: float) -> void:
 	match mode:
 		"title":
 			_update_title()
+		"options":
+			_update_options()
 		"select":
 			_update_select()
 		_:
@@ -291,13 +296,17 @@ func _update_title() -> void:
 	var up: bool = inputs[0]["up"] or inputs[1]["up"]
 	var dn: bool = inputs[0]["down"] or inputs[1]["down"]
 	if up:
-		menu_idx = (menu_idx + 3) % 4
+		menu_idx = (menu_idx + 4) % 5
 		sfx.play("select")
 	if dn:
-		menu_idx = (menu_idx + 1) % 4
+		menu_idx = (menu_idx + 1) % 5
 		sfx.play("select")
 	if gk["enter"] or inputs[0]["p"] or inputs[1]["p"]:
 		sfx.play("confirm")
+		if menu_idx == 4:
+			mode = "options"
+			opt_idx = 0
+			return
 		vs_cpu = menu_idx != 1
 		training = menu_idx == 2
 		demo = menu_idx == 3
@@ -309,6 +318,27 @@ func _update_title() -> void:
 			sel = [0, 1]
 			sel_done = [false, false]
 			select_wait = 0
+
+
+## Options: LANGUAGE (left / right) and BACK. Saved to user://settings.cfg when leaving.
+func _update_options() -> void:
+	stage.update()
+	cam_y = 0.0
+	var inp: Dictionary = inputs[0]
+	var up: bool = inputs[0]["up"] or inputs[1]["up"]
+	var dn: bool = inputs[0]["down"] or inputs[1]["down"]
+	if up or dn:
+		opt_idx = 1 - opt_idx
+		sfx.play("select")
+	var lr := int(inp["right"] or inputs[1]["right"]) - int(inp["left"] or inputs[1]["left"])
+	var ok: bool = gk["enter"] or inputs[0]["p"] or inputs[1]["p"]
+	if opt_idx == 0 and (lr != 0 or ok):
+		Loc.set_lang((Loc.lang + (lr if lr != 0 else 1) + Loc.LANG_NAMES.size()) % Loc.LANG_NAMES.size())
+		sfx.play("select")
+	elif (opt_idx == 1 and ok) or gk["esc"] or gk["back"]:
+		Loc.save_settings()
+		sfx.play("confirm")
+		mode = "title"
 
 
 func _update_select() -> void:
@@ -406,7 +436,7 @@ func _training_reset() -> void:
 
 
 func _announce(text: String, dur: int, scale: int = 4, y: float = 96.0) -> void:
-	announce_text = text
+	announce_text = Loc.t(text)
 	announce_t = dur
 	announce_total = dur
 	announce_scale = scale
@@ -490,7 +520,7 @@ func _update_game() -> void:
 	match mode:
 		"intro":
 			if mode_t == 10:
-				_announce("ROUND " + str(round_num), 60)
+				_announce(Loc.t("ROUND %d") % round_num, 60)
 				sfx.play("round")
 			elif mode_t == 80:
 				_announce("FIGHT!", 40)
@@ -994,7 +1024,7 @@ func _check_round_end() -> void:
 					if round_winner != null:
 						round_winner.wins += 1
 						round_winner.set_state("win")
-						_announce(str(round_winner.data["name"]) + " WINS", 110, 3)
+						_announce(Loc.t("%s WINS") % str(round_winner.data["name"]), 110, 3)
 					else:
 						_announce("DRAW", 110)
 		"roundend":
@@ -1069,6 +1099,10 @@ func _draw() -> void:
 		_draw_petals()
 		_draw_title()
 		return
+	if mode == "options":
+		_draw_petals()
+		_draw_options()
+		return
 	if mode == "select":
 		_draw_petals()
 		_draw_select()
@@ -1102,7 +1136,7 @@ func _draw() -> void:
 		else:
 			_draw_pause()
 	if demo and frame % 60 < 40:
-		PF.draw_centered(self, W * 0.5, 228, "DEMO - PRESS ENTER", 1, Color(1, 1, 1), OUTLINE)
+		Loc.draw_centered(self, W * 0.5, 228, Loc.t("DEMO - PRESS ENTER"), 1, Color(1, 1, 1), OUTLINE)
 
 
 ## Round to the nearest screen pixel in the zoomed world (a quarter of a world unit).
@@ -1211,14 +1245,14 @@ func _draw_hud() -> void:
 	_draw_bar(Vector2(W - 16 - bw, 10), bw, p2, true)
 	var n1: String = p1.data["name"]
 	var n2: String = p2.data["name"]
-	PF.draw_text(self, Vector2(16, 24), n1, 1, Color.WHITE, OUTLINE)
-	PF.draw_text(self, Vector2(W - 16 - PF.text_width(n2), 24), n2, 1, Color.WHITE, OUTLINE)
+	Loc.draw_text(self, Vector2(16, 24), n1, 1, Color.WHITE, OUTLINE)
+	Loc.draw_text(self, Vector2(W - 16 - Loc.text_width(n2), 24), n2, 1, Color.WHITE, OUTLINE)
 	var t1 := "CPU" if ai[0] != null else "P1"
 	var t2 := "CPU" if ai[1] != null else "P2"
 	if training:
-		t2 = "DUMMY"
-	PF.draw_text(self, Vector2(16 + PF.text_width(n1) + 6, 24), t1, 1, Color(1, 0.5, 0.5), OUTLINE)
-	PF.draw_text(self, Vector2(W - 22 - PF.text_width(n2) - PF.text_width(t2), 24), t2, 1, Color(0.5, 0.7, 1), OUTLINE)
+		t2 = Loc.t("DUMMY")
+	Loc.draw_text(self, Vector2(16 + Loc.text_width(n1) + 6, 24), t1, 1, Color(1, 0.5, 0.5), OUTLINE)
+	Loc.draw_text(self, Vector2(W - 22 - Loc.text_width(n2) - Loc.text_width(t2), 24), t2, 1, Color(0.5, 0.7, 1), OUTLINE)
 	for i in p1.wins:
 		_draw_win_mark(Vector2(16 + bw - 8 - i * 10, 24))
 	for i in p2.wins:
@@ -1227,7 +1261,7 @@ func _draw_hud() -> void:
 	draw_rect(Rect2(W / 2.0 - 17, 5, 34, 27), OUTLINE)
 	draw_rect(Rect2(W / 2.0 - 16, 6, 32, 25), Color(0.2, 0.12, 0.28))
 	var tcol := Color(1, 0.9, 0.4) if timer > 10 or frame % 30 < 15 else Color(1, 0.3, 0.3)
-	PF.draw_centered(self, W / 2.0, 8, "--" if training else "%02d" % timer, 3, tcol, OUTLINE)
+	Loc.draw_centered(self, W / 2.0, 8, "--" if training else "%02d" % timer, 3, tcol, OUTLINE)
 	# power meters
 	_draw_meter(Vector2(16, 256), p1, false)
 	_draw_meter(Vector2(W - 116, 256), p2, true)
@@ -1244,8 +1278,8 @@ func _draw_combo_counters() -> void:
 			continue
 		var a := clampf(t / 20.0, 0.0, 1.0)
 		var num := str(c["n"])
-		var label := "HIT COMBO"
-		var w := PF.text_width(num, 2) + 4 + PF.text_width(label, 1)
+		var label := Loc.t("HIT COMBO")
+		var w := Loc.text_width(num, 2) + 4 + Loc.text_width(label, 1)
 		var x := 12.0
 		if i == 0 and training and int(tr.settings["history"]) == 1:
 			x = 90.0   # keep clear of the input history panel
@@ -1261,8 +1295,8 @@ func _draw_combo_counters() -> void:
 		ol.a = a
 		# a small bounce when the count goes up
 		var bump := 1.0 if int(c.get("pop", 0)) > 0 else 0.0
-		PF.draw_text(self, Vector2(x, y - bump), num, 2, Color.WHITE, ol, rows)
-		PF.draw_text(self, Vector2(x + PF.text_width(num, 2) + 4, y + 7), label, 1, Color(1, 1, 1, a), ol)
+		Loc.draw_text(self, Vector2(x, y - bump), num, 2, Color.WHITE, ol, rows)
+		Loc.draw_text(self, Vector2(x + Loc.text_width(num, 2) + 4, y + 7), label, 1, Color(1, 1, 1, a), ol)
 		c["pop"] = maxi(int(c.get("pop", 0)) - 1, 0)
 	for i in 2:
 		var cd: Dictionary = counter_disp[i]
@@ -1270,13 +1304,13 @@ func _draw_combo_counters() -> void:
 			continue
 		var a := clampf(int(cd["t"]) / 15.0, 0.0, 1.0)
 		var k: String = cd["k"]
-		var txt: String = COUNTER_TEXT[k]
+		var txt: String = Loc.t(COUNTER_TEXT[k])
 		var col := Color(1, 0.85, 0.3, a)
 		if k == "sc":
 			col = Color(1, 0.35, 0.3, a) if frame % 8 < 5 else Color(1, 0.75, 0.3, a)
 		elif k == "catch":
 			col = Color(0.45, 0.85, 1.0, a)
-		var w := PF.text_width(txt, 1)
+		var w := Loc.text_width(txt, 1)
 		var x := 12.0
 		if i == 0 and training and int(tr.settings["history"]) == 1:
 			x = 90.0
@@ -1284,7 +1318,7 @@ func _draw_combo_counters() -> void:
 			x = W - 12.0 - w
 		var ol := OUTLINE
 		ol.a = a
-		PF.draw_text(self, Vector2(x, 80.0), txt, 1, col, ol)
+		Loc.draw_text(self, Vector2(x, 80.0), txt, 1, col, ol)
 
 
 func _draw_bar(pos: Vector2, w: float, f, flip: bool) -> void:
@@ -1323,21 +1357,21 @@ func _draw_meter(pos: Vector2, f, flip: bool) -> void:
 	var fw := roundf(w * m / 100.0)
 	var x := pos.x + (w - fw if flip else 0.0)
 	draw_rect(Rect2(x, pos.y, fw, 5), col)
-	var label := "MAX" if full else "POWER"
-	var lx := pos.x if not flip else pos.x + w - PF.text_width(label)
-	PF.draw_text(self, Vector2(lx, pos.y - 10), label, 1, Color(1, 1, 0.6) if full else Color(0.7, 0.8, 1.0), OUTLINE)
+	var label := "MAX" if full else Loc.t("POWER")
+	var lx := pos.x if not flip else pos.x + w - Loc.text_width(label)
+	Loc.draw_text(self, Vector2(lx, pos.y - 10), label, 1, Color(1, 1, 0.6) if full else Color(0.7, 0.8, 1.0), OUTLINE)
 
 
 func _draw_announce() -> void:
 	if announce_t <= 0:
 		return
 	var s := announce_scale
-	var tw := PF.text_width(announce_text, s)
+	var tw := Loc.text_width(announce_text, s)
 	var age := announce_total - announce_t
 	var x := W / 2.0 - tw / 2.0
 	if age < 8:
 		x += (8 - age) * 40.0
-	PF.draw_text(self, Vector2(x, announce_y), announce_text, s, Color.WHITE, OUTLINE, gold_rows)
+	Loc.draw_text(self, Vector2(x, announce_y), announce_text, s, Color.WHITE, OUTLINE, gold_rows)
 
 
 func _draw_matchend() -> void:
@@ -1348,40 +1382,60 @@ func _draw_matchend() -> void:
 	elif p2.wins > p1.wins:
 		winner = p2
 	if winner == null:
-		PF.draw_centered(self, W / 2.0, 132, "DRAW GAME", 3, Color.WHITE, OUTLINE, gold_rows)
+		Loc.draw_centered(self, W / 2.0, 132, Loc.t("DRAW GAME"), 3, Color.WHITE, OUTLINE, gold_rows)
 	else:
 		var who := "CPU" if ai[winner.idx] != null else ("P1" if winner.idx == 0 else "P2")
-		PF.draw_centered(self, W / 2.0, 130, str(winner.data["name"]) + " WINS!", 3, Color.WHITE, OUTLINE, gold_rows)
-		PF.draw_centered(self, W / 2.0, 158, who + " IS THE CHAMPION", 1, Color(1, 0.8, 0.9), OUTLINE)
+		Loc.draw_centered(self, W / 2.0, 130, Loc.t("%s WINS!") % str(winner.data["name"]), 3, Color.WHITE, OUTLINE, gold_rows)
+		Loc.draw_centered(self, W / 2.0, 158, Loc.t("%s IS THE CHAMPION") % who, 1, Color(1, 0.8, 0.9), OUTLINE)
 	if mode_t > 90 and frame % 60 < 40 and not demo:
-		PF.draw_centered(self, W / 2.0, 174, "PRESS ENTER", 1, Color.WHITE, OUTLINE)
+		Loc.draw_centered(self, W / 2.0, 174, Loc.t("PRESS ENTER"), 1, Color.WHITE, OUTLINE)
 
 
 func _draw_pause() -> void:
 	draw_rect(Rect2(0, 0, W, H), Color(0, 0, 0, 0.6))
-	PF.draw_centered(self, W / 2.0, 100, "PAUSE", 4, Color.WHITE, OUTLINE, gold_rows)
-	PF.draw_centered(self, W / 2.0, 140, "ESC: RESUME    BACKSPACE: TITLE", 1, Color.WHITE, OUTLINE)
+	Loc.draw_centered(self, W / 2.0, 100, Loc.t("PAUSE"), 4, Color.WHITE, OUTLINE, gold_rows)
+	Loc.draw_centered(self, W / 2.0, 140, Loc.t("ESC: RESUME    BACKSPACE: TITLE"), 1, Color.WHITE, OUTLINE)
 
 
 func _draw_title() -> void:
 	draw_rect(Rect2(0, 0, W, H), Color(0.05, 0.02, 0.1, 0.45))
 	var bob := roundf(sin(frame * 0.05) * 2.0)
-	PF.draw_centered(self, W / 2.0, 30 + bob, "DOT FIST", 7, Color.WHITE, OUTLINE, gold_rows)
-	PF.draw_centered(self, W / 2.0, 88, "- PIXEL FIGHTING ACTION -", 1, Color(1, 0.7, 0.85), OUTLINE)
-	var items := ["VS CPU", "VS 2P", "TRAINING", "CPU VS CPU"]
+	Loc.draw_centered(self, W / 2.0, 30 + bob, "DOT FIST", 7, Color.WHITE, OUTLINE, gold_rows)
+	Loc.draw_centered(self, W / 2.0, 88, Loc.t("- PIXEL FIGHTING ACTION -"), 1, Color(1, 0.7, 0.85), OUTLINE)
+	var items := ["VS CPU", "VS 2P", "TRAINING", "CPU VS CPU", "OPTIONS"]
 	for i in items.size():
-		var y := 108.0 + i * 17.0
+		var y := 102.0 + i * 16.0
 		var on := i == menu_idx
 		var col := Color(1, 0.9, 0.3) if on else Color(0.75, 0.7, 0.85)
-		PF.draw_centered(self, W / 2.0, y, items[i], 2, col, OUTLINE)
+		var label: String = Loc.t(items[i])
+		Loc.draw_centered(self, W / 2.0, y, label, 2, col, OUTLINE)
 		if on and frame % 30 < 20:
-			var tw := PF.text_width(items[i], 2)
-			PF.draw_text(self, Vector2(W / 2.0 - tw / 2.0 - 18, y), ">", 2, col, OUTLINE)
-	PF.draw_centered(self, W / 2.0, 186, "W/S: SELECT    J OR ENTER: START", 1, Color.WHITE, OUTLINE)
-	PF.draw_centered(self, W / 2.0, 202, "P1  MOVE: WASD   PUNCH L/M/H: U I O   KICK L/M/H: J K L", 1, Color(1, 0.75, 0.75), OUTLINE)
-	PF.draw_centered(self, W / 2.0, 213, "P2  MOVE: ARROWS   PUNCH: NUM 4 5 6 (8 9 0)", 1, Color(0.7, 0.85, 1), OUTLINE)
-	PF.draw_centered(self, W / 2.0, 222, "KICK: NUM 1 2 3 (, . /)     THROW: LP + LK", 1, Color(0.7, 0.85, 1), OUTLINE)
-	PF.draw_centered(self, W / 2.0, 234, "ESC: PAUSE    M: MUSIC    F11: FULLSCREEN", 1, Color(0.85, 0.85, 0.85), OUTLINE)
+			var tw := Loc.text_width(label, 2)
+			Loc.draw_text(self, Vector2(W / 2.0 - tw / 2.0 - 18, y), ">", 2, col, OUTLINE)
+	Loc.draw_centered(self, W / 2.0, 186, Loc.t("W/S: SELECT    J OR ENTER: START"), 1, Color.WHITE, OUTLINE)
+	Loc.draw_centered(self, W / 2.0, 202, Loc.t("P1  MOVE: WASD   PUNCH L/M/H: U I O   KICK L/M/H: J K L"), 1, Color(1, 0.75, 0.75), OUTLINE)
+	Loc.draw_centered(self, W / 2.0, 213, Loc.t("P2  MOVE: ARROWS   PUNCH: NUM 4 5 6 (8 9 0)"), 1, Color(0.7, 0.85, 1), OUTLINE)
+	Loc.draw_centered(self, W / 2.0, 222, Loc.t("KICK: NUM 1 2 3 (, . /)     THROW: LP + LK"), 1, Color(0.7, 0.85, 1), OUTLINE)
+	Loc.draw_centered(self, W / 2.0, 234, Loc.t("ESC: PAUSE    M: MUSIC    F11: FULLSCREEN"), 1, Color(0.85, 0.85, 0.85), OUTLINE)
+
+
+func _draw_options() -> void:
+	draw_rect(Rect2(0, 0, W, H), Color(0.05, 0.02, 0.1, 0.55))
+	Loc.draw_centered(self, W / 2.0, 40, Loc.t("OPTIONS"), 3, Color.WHITE, OUTLINE, gold_rows)
+	var rows := [[Loc.t("LANGUAGE"), Loc.LANG_NAMES[Loc.lang]], [Loc.t("BACK"), ""]]
+	for i in rows.size():
+		var y := 104.0 + i * 26.0
+		var on := i == opt_idx
+		var col := Color(1, 0.9, 0.3) if on else Color(0.75, 0.7, 0.85)
+		if on:
+			draw_rect(Rect2(W / 2.0 - 175, y - 5, 350, 24), Color(0.35, 0.25, 0.55, 0.7))
+		if rows[i][1] == "":
+			Loc.draw_centered(self, W / 2.0, y, rows[i][0], 2, col, OUTLINE)
+		else:
+			Loc.draw_text(self, Vector2(W / 2.0 - 163, y), rows[i][0], 2, col, OUTLINE)
+			var v: String = ("< " + str(rows[i][1]) + " >") if on else str(rows[i][1])
+			Loc.draw_text(self, Vector2(W / 2.0 + 163 - Loc.text_width(v, 2), y), v, 2, col, OUTLINE)
+	Loc.draw_centered(self, W / 2.0, 200, Loc.t("W/S: SELECT   A/D: CHANGE   ESC: BACK"), 1, Color.WHITE, OUTLINE)
 
 
 func _draw_select() -> void:
@@ -1389,7 +1443,7 @@ func _draw_select() -> void:
 	var title := "SELECT YOUR FIGHTER"
 	if training:
 		title = "SELECT THE DUMMY" if sel_done[0] else "TRAINING: SELECT YOUR FIGHTER"
-	PF.draw_centered(self, W / 2.0, 10, title, 2, Color.WHITE, OUTLINE, gold_rows)
+	Loc.draw_centered(self, W / 2.0, 10, Loc.t(title), 2, Color.WHITE, OUTLINE, gold_rows)
 	for i in 2:
 		var cxp := 140.0 + i * 200.0
 		var panel := Rect2(cxp - 65, 32, 130, 146)
@@ -1412,18 +1466,18 @@ func _draw_select() -> void:
 		f.draw(self, Vector2.ZERO, frame)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		var c: Dictionary = chars[i]
-		PF.draw_centered(self, cxp, 184, c["name"], 2, Color.WHITE, OUTLINE)
-		PF.draw_centered(self, cxp, 201, "STYLE: " + str(c["style"]), 1, Color(1, 0.85, 0.5), OUTLINE)
-		PF.draw_text(self, Vector2(cxp - 62, 213), "236P  " + str(c["fb_name"]), 1, Color(0.85, 0.9, 1), OUTLINE)
-		PF.draw_text(self, Vector2(cxp - 62, 223), "623P  " + str(c["up_name"]), 1, Color(0.85, 0.9, 1), OUTLINE)
-		PF.draw_text(self, Vector2(cxp - 62, 233), "MAX 236236P", 1, Color(1, 1, 0.6), OUTLINE)
+		Loc.draw_centered(self, cxp, 184, c["name"], 2, Color.WHITE, OUTLINE)
+		Loc.draw_centered(self, cxp, 201, Loc.t("STYLE: %s") % Loc.t(str(c["style"])), 1, Color(1, 0.85, 0.5), OUTLINE)
+		Loc.draw_text(self, Vector2(cxp - 62, 213), "236P  " + Loc.t(str(c["fb_name"])), 1, Color(0.85, 0.9, 1), OUTLINE)
+		Loc.draw_text(self, Vector2(cxp - 62, 223), "623P  " + Loc.t(str(c["up_name"])), 1, Color(0.85, 0.9, 1), OUTLINE)
+		Loc.draw_text(self, Vector2(cxp - 62, 233), Loc.t("MAX 236236P"), 1, Color(1, 1, 0.6), OUTLINE)
 		if on1 and (frame % 30 < 22 or sel_done[0]):
-			PF.draw_text(self, Vector2(panel.position.x + 3, 36), "P1", 1, Color(1, 0.5, 0.5), OUTLINE)
+			Loc.draw_text(self, Vector2(panel.position.x + 3, 36), "P1", 1, Color(1, 0.5, 0.5), OUTLINE)
 		if on2:
 			var tag := "CPU" if vs_cpu else "P2"
 			if training:
-				tag = "DUMMY"
-			PF.draw_text(self, Vector2(panel.end.x - 3 - PF.text_width(tag), 36), tag, 1, Color(0.5, 0.7, 1), OUTLINE)
-	PF.draw_centered(self, W / 2.0, 248, "236 = DOWN, DOWN-FWD, FWD     623 = FWD, DOWN, DOWN-FWD", 1, Color(0.8, 0.8, 0.8), OUTLINE)
+				tag = Loc.t("DUMMY")
+			Loc.draw_text(self, Vector2(panel.end.x - 3 - Loc.text_width(tag), 36), tag, 1, Color(0.5, 0.7, 1), OUTLINE)
+	Loc.draw_centered(self, W / 2.0, 248, Loc.t("236 = DOWN, DOWN-FWD, FWD     623 = FWD, DOWN, DOWN-FWD"), 1, Color(0.8, 0.8, 0.8), OUTLINE)
 	var hint := "A/D: CHOOSE   J: OK   ESC: BACK" if vs_cpu else "P1: A/D + J     P2: ARROWS + NUM1     ESC: BACK"
-	PF.draw_centered(self, W / 2.0, 259, hint, 1, Color.WHITE, OUTLINE)
+	Loc.draw_centered(self, W / 2.0, 259, Loc.t(hint), 1, Color.WHITE, OUTLINE)

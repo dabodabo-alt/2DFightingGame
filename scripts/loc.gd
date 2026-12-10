@@ -1,0 +1,231 @@
+extends RefCounted
+## Language setting (English / Japanese / Korean / Chinese) and text drawing.
+## Strings are keyed by their English text; English (and any ASCII-only text) is drawn with the pixel font,
+## other languages with a system font (Yu Gothic / Malgun Gothic / Microsoft YaHei on Windows) at 2x
+## resolution so it stays sharp. Character names (REN, TORA) are never translated.
+
+const PF = preload("res://scripts/pixel_font.gd")
+const SAVE_PATH := "user://settings.cfg"
+
+const LANG_NAMES := ["ENGLISH", "日本語", "한국어", "中文"]
+const FONT_NAMES := [
+	[],
+	["Yu Gothic UI", "Yu Gothic", "Meiryo", "MS Gothic", "Noto Sans CJK JP", "sans-serif"],
+	["Malgun Gothic", "Gulim", "Noto Sans CJK KR", "sans-serif"],
+	["Microsoft YaHei UI", "Microsoft YaHei", "SimHei", "Noto Sans CJK SC", "sans-serif"],
+]
+
+## English key -> [Japanese, Korean, Chinese]
+const T := {
+	# title
+	"VS CPU": ["CPU対戦", "CPU 대전", "人机对战"],
+	"VS 2P": ["2P対戦", "2P 대전", "双人对战"],
+	"TRAINING": ["トレーニング", "트레이닝", "训练模式"],
+	"CPU VS CPU": ["CPU観戦", "CPU 관전", "电脑对战"],
+	"OPTIONS": ["オプション", "옵션", "设置"],
+	"- PIXEL FIGHTING ACTION -": ["- ピクセル格闘アクション -", "- 픽셀 격투 액션 -", "- 像素格斗动作 -"],
+	"W/S: SELECT    J OR ENTER: START": ["W/S: 選択    J / ENTER: 決定", "W/S: 선택    J / ENTER: 결정", "W/S: 选择    J / ENTER: 确定"],
+	"P1  MOVE: WASD   PUNCH L/M/H: U I O   KICK L/M/H: J K L": [
+		"P1  移動: WASD   パンチ 弱/中/強: U I O   キック 弱/中/強: J K L",
+		"P1  이동: WASD   펀치 약/중/강: U I O   킥 약/중/강: J K L",
+		"P1  移动: WASD   拳 轻/中/重: U I O   脚 轻/中/重: J K L"],
+	"P2  MOVE: ARROWS   PUNCH: NUM 4 5 6 (8 9 0)": [
+		"P2  移動: 矢印キー   パンチ: テンキー 4 5 6 (8 9 0)",
+		"P2  이동: 방향키   펀치: 숫자패드 4 5 6 (8 9 0)",
+		"P2  移动: 方向键   拳: 小键盘 4 5 6 (8 9 0)"],
+	"KICK: NUM 1 2 3 (, . /)     THROW: LP + LK": [
+		"キック: テンキー 1 2 3 (, . /)     投げ: 弱P + 弱K",
+		"킥: 숫자패드 1 2 3 (, . /)     잡기: 약P + 약K",
+		"脚: 小键盘 1 2 3 (, . /)     投技: 轻拳 + 轻脚"],
+	"ESC: PAUSE    M: MUSIC    F11: FULLSCREEN": ["ESC: ポーズ    M: 音楽    F11: フルスクリーン",
+		"ESC: 일시정지    M: 음악    F11: 전체화면", "ESC: 暂停    M: 音乐    F11: 全屏"],
+	"DEMO - PRESS ENTER": ["デモ - ENTERで戻る", "데모 - ENTER로 돌아가기", "演示 - 按ENTER返回"],
+	# options
+	"LANGUAGE": ["言語", "언어", "语言"],
+	"BACK": ["戻る", "뒤로", "返回"],
+	"W/S: SELECT   A/D: CHANGE   ESC: BACK": ["W/S: 選択   A/D: 変更   ESC: 戻る", "W/S: 선택   A/D: 변경   ESC: 뒤로",
+		"W/S: 选择   A/D: 更改   ESC: 返回"],
+	# select
+	"SELECT YOUR FIGHTER": ["キャラクターを選択", "캐릭터 선택", "选择角色"],
+	"SELECT THE DUMMY": ["ダミーを選択", "더미 선택", "选择陪练"],
+	"TRAINING: SELECT YOUR FIGHTER": ["トレーニング: キャラクターを選択", "트레이닝: 캐릭터 선택", "训练: 选择角色"],
+	"STYLE: %s": ["タイプ: %s", "타입: %s", "类型: %s"],
+	"SPEED": ["スピード", "스피드", "速度"],
+	"POWER": ["パワー", "파워", "力量"],
+	"WIND WAVE": ["風波拳", "풍파권", "风波拳"],
+	"SKY FIST": ["天空拳", "천공권", "天空拳"],
+	"STORM BLAST": ["嵐撃波", "폭풍격파", "岚击波"],
+	"TIGER FLARE": ["虎炎弾", "호염탄", "虎炎弹"],
+	"TIGER RISE": ["虎昇拳", "호승권", "虎升拳"],
+	"TIGER CANNON": ["虎砲撃", "호포격", "虎炮击"],
+	"MAX 236236P": ["超必殺技 236236P", "초필살기 236236P", "超必杀技 236236P"],
+	"DUMMY": ["ダミー", "더미", "陪练"],
+	"236 = DOWN, DOWN-FWD, FWD     623 = FWD, DOWN, DOWN-FWD": [
+		"236 = 下, 斜め前下, 前     623 = 前, 下, 斜め前下",
+		"236 = 아래, 앞아래, 앞     623 = 앞, 아래, 앞아래",
+		"236 = 下, 前下, 前     623 = 前, 下, 前下"],
+	"A/D: CHOOSE   J: OK   ESC: BACK": ["A/D: 選択   J: 決定   ESC: 戻る", "A/D: 선택   J: 결정   ESC: 뒤로",
+		"A/D: 选择   J: 确定   ESC: 返回"],
+	"P1: A/D + J     P2: ARROWS + NUM1     ESC: BACK": ["P1: A/D + J     P2: 矢印キー + テンキー1     ESC: 戻る",
+		"P1: A/D + J     P2: 방향키 + 숫자패드1     ESC: 뒤로", "P1: A/D + J     P2: 方向键 + 小键盘1     ESC: 返回"],
+	# fight
+	"ROUND %d": ["ラウンド %d", "라운드 %d", "第 %d 回合"],
+	"FIGHT!": ["ファイト！", "파이트!", "开始！"],
+	"TIME UP": ["タイムアップ", "타임 업", "时间到"],
+	"%s WINS": ["%s の勝ち", "%s 승리", "%s 获胜"],
+	"DRAW": ["引き分け", "무승부", "平局"],
+	"THROW TECH": ["投げ抜け", "잡기 풀기", "拆投"],
+	"HIT COMBO": ["ヒット", "히트", "连击"],
+	"COUNTER": ["カウンター", "카운터", "反击"],
+	"SPECIAL COUNTER": ["スペシャルカウンター", "스페셜 카운터", "特殊反击"],
+	"ROLL CATCH": ["ロールキャッチ", "롤 캐치", "翻滚捕捉"],
+	"DRAW GAME": ["引き分け", "무승부", "平局"],
+	"%s WINS!": ["%s の勝利！", "%s 승리!", "%s 获胜！"],
+	"%s IS THE CHAMPION": ["%s がチャンピオン", "%s 챔피언", "%s 是冠军"],
+	"PRESS ENTER": ["ENTERを押してください", "ENTER를 누르세요", "请按 ENTER"],
+	"PAUSE": ["ポーズ", "일시정지", "暂停"],
+	"ESC: RESUME    BACKSPACE: TITLE": ["ESC: 再開    BACKSPACE: タイトルへ", "ESC: 계속    BACKSPACE: 타이틀로",
+		"ESC: 继续    BACKSPACE: 返回标题"],
+	# training menu
+	"TRAINING SETTINGS": ["トレーニング設定", "트레이닝 설정", "训练设置"],
+	"DUMMY ACTION": ["ダミーの状態", "더미 동작", "陪练动作"],
+	"STAND": ["立ち", "서기", "站立"],
+	"CROUCH": ["しゃがみ", "앉기", "下蹲"],
+	"JUMP": ["ジャンプ", "점프", "跳跃"],
+	"DUMMY GUARD": ["ダミーのガード", "더미 가드", "陪练防御"],
+	"OFF": ["オフ", "끄기", "关"],
+	"ON": ["オン", "켜기", "开"],
+	"ALL": ["すべて", "전부", "全部"],
+	"AFTER HIT": ["1ヒット後", "1히트 후", "被击中后"],
+	"DUMMY THROW TECH": ["ダミーの投げ抜け", "더미 잡기 풀기", "陪练拆投"],
+	"DUMMY WAKEUP": ["ダミーの起き上がり", "더미 기상", "陪练起身"],
+	"NORMAL": ["通常", "일반", "普通"],
+	"QUICK RISE": ["その場受け身", "제자리 낙법", "原地受身"],
+	"BACK RISE": ["後ろ受け身", "후방 낙법", "后方受身"],
+	"FORWARD RISE": ["前受け身", "전방 낙법", "前方受身"],
+	"RANDOM": ["ランダム", "랜덤", "随机"],
+	"COUNTER HIT": ["カウンターヒット", "카운터 히트", "反击判定"],
+	"HP RECOVERY": ["体力回復", "체력 회복", "体力恢复"],
+	"POWER GAUGE": ["パワーゲージ", "파워 게이지", "能量槽"],
+	"AUTO REFILL": ["自動回復", "자동 회복", "自动恢复"],
+	"ALWAYS MAX": ["常にMAX", "항상 MAX", "始终全满"],
+	"DAMAGE INFO": ["ダメージ表示", "대미지 표시", "伤害信息"],
+	"TOP CENTER": ["上中央", "상단 중앙", "上方中间"],
+	"TOP LEFT": ["左上", "좌측 상단", "左上"],
+	"TOP RIGHT": ["右上", "우측 상단", "右上"],
+	"INPUT HISTORY": ["入力履歴", "입력 기록", "输入记录"],
+	"FRAME METER": ["フレームメーター", "프레임 미터", "帧数表"],
+	"HITBOXES": ["当たり判定表示", "판정 표시", "判定框显示"],
+	"PLAYBACK": ["再生方法", "재생 방식", "播放方式"],
+	"ONCE": ["1回", "1회", "一次"],
+	"LOOP": ["ループ", "반복", "循环"],
+	"RECORD DUMMY (F1)": ["ダミー録画 (F1)", "더미 녹화 (F1)", "录制陪练 (F1)"],
+	"PLAY RECORDING (F2)": ["録画を再生 (F2)", "녹화 재생 (F2)", "播放录像 (F2)"],
+	"RESET POSITION": ["位置リセット", "위치 리셋", "重置位置"],
+	"RESUME": ["再開", "계속", "继续"],
+	"EXIT TO TITLE": ["タイトルへ戻る", "타이틀로", "返回标题"],
+	"W/S: SELECT   A/D: CHANGE   J: OK   ESC: CLOSE": ["W/S: 選択   A/D: 変更   J: 決定   ESC: 閉じる",
+		"W/S: 선택   A/D: 변경   J: 결정   ESC: 닫기", "W/S: 选择   A/D: 更改   J: 确定   ESC: 关闭"],
+	# training HUD
+	"ESC: SETTINGS   R: RESET   F1: REC   F2: PLAY": ["ESC: 設定   R: リセット   F1: 録画   F2: 再生",
+		"ESC: 설정   R: 리셋   F1: 녹화   F2: 재생", "ESC: 设置   R: 重置   F1: 录制   F2: 播放"],
+	"RECORD READY - YOU CONTROL THE DUMMY - F1: START": ["録画準備 - ダミーを操作中 - F1: 録画開始",
+		"녹화 준비 - 더미 조작 중 - F1: 녹화 시작", "录制准备 - 正在操作陪练 - F1: 开始录制"],
+	"REC  %.1f / %.1f   F1: STOP": ["録画中  %.1f / %.1f   F1: 停止", "녹화 중  %.1f / %.1f   F1: 정지",
+		"录制中  %.1f / %.1f   F1: 停止"],
+	"PLAY  %.1f / %.1f%s   F2: STOP": ["再生中  %.1f / %.1f%s   F2: 停止", "재생 중  %.1f / %.1f%s   F2: 정지",
+		"播放中  %.1f / %.1f%s   F2: 停止"],
+	"RECORD READY": ["録画準備", "녹화 준비", "录制准备"],
+	"RECORDING": ["録画開始", "녹화 시작", "开始录制"],
+	"RECORDED": ["録画完了", "녹화 완료", "录制完成"],
+	"NO RECORDING": ["録画がありません", "녹화 없음", "没有录像"],
+	"PLAY START": ["再生開始", "재생 시작", "开始播放"],
+	"PLAYBACK STOP": ["再生停止", "재생 정지", "停止播放"],
+	"DAMAGE": ["ダメージ", "대미지", "伤害"],
+	"COMBO DAMAGE": ["コンボダメージ", "콤보 대미지", "连击伤害"],
+	"MAX COMBO": ["最大コンボ", "최대 콤보", "最高连击"],
+	"HITS": ["ヒット数", "히트 수", "击中数"],
+	"SCALING": ["補正", "보정", "补正"],
+	"STARTUP %s  TOTAL %dF  ADV %s": ["発生 %s  全体 %dF  有利 %s", "발생 %s  전체 %dF  이득 %s", "发生 %s  全体 %dF  有利 %s"],
+	"START": ["発生", "발생", "发生"],
+	"ACTIVE": ["持続", "지속", "持续"],
+	"RECOV": ["硬直", "경직", "硬直"],
+	"STUN": ["のけぞり", "피격", "受击"],
+}
+
+static var lang := 0
+static var _fonts := {}
+
+
+static func t(s: String) -> String:
+	if lang == 0 or not T.has(s):
+		return s
+	return T[s][lang - 1]
+
+
+static func set_lang(i: int) -> void:
+	lang = clampi(i, 0, LANG_NAMES.size() - 1)
+
+
+static func load_settings() -> void:
+	var cf := ConfigFile.new()
+	if cf.load(SAVE_PATH) == OK:
+		set_lang(int(cf.get_value("general", "language", 0)))
+
+
+static func save_settings() -> void:
+	var cf := ConfigFile.new()
+	cf.load(SAVE_PATH)
+	cf.set_value("general", "language", lang)
+	cf.save(SAVE_PATH)
+
+
+static func _ascii(text: String) -> bool:
+	for i in text.length():
+		if text.unicode_at(i) > 127:
+			return false
+	return true
+
+
+## Font for the current language (language names on the options screen use every language's font).
+static func _font() -> Font:
+	var key := maxi(lang, 1)
+	if not _fonts.has(key):
+		var f := SystemFont.new()
+		var names := PackedStringArray(FONT_NAMES[key])
+		for i in range(1, FONT_NAMES.size()):
+			if i != key:
+				names.append_array(PackedStringArray(FONT_NAMES[i]))
+		f.font_names = names
+		f.font_weight = 700
+		f.allow_system_fallback = true
+		_fonts[key] = f
+	return _fonts[key]
+
+
+static func text_width(text: String, scale: int = 1) -> float:
+	if _ascii(text):
+		return float(PF.text_width(text, scale))
+	var fs := 14 * scale
+	return _font().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x / 2.0
+
+
+static func draw_text(ci: CanvasItem, pos: Vector2, text: String, scale: int = 1, color: Color = Color.WHITE,
+		outline: Color = Color(0, 0, 0, 0), rows: Array = []) -> void:
+	if _ascii(text):
+		PF.draw_text(ci, pos, text, scale, color, outline, rows)
+		return
+	var f := _font()
+	var fs := 14 * scale   # the pixel font is 7 units tall per scale step; drawn at half scale = 2x resolution
+	var base := roundf((fs + f.get_ascent(fs) - f.get_descent(fs)) / 2.0)
+	var col: Color = rows[3] if rows.size() == 7 else color
+	ci.draw_set_transform(pos.round(), 0.0, Vector2(0.5, 0.5))
+	if outline.a > 0.0:
+		ci.draw_string_outline(f, Vector2(0, base), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, maxi(4, 3 * scale), outline)
+	ci.draw_string(f, Vector2(0, base), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+static func draw_centered(ci: CanvasItem, cx: float, y: float, text: String, scale: int = 1,
+		color: Color = Color.WHITE, outline: Color = Color(0, 0, 0, 0), rows: Array = []) -> void:
+	draw_text(ci, Vector2(roundf(cx - text_width(text, scale) / 2.0), y), text, scale, color, outline, rows)
