@@ -68,7 +68,7 @@ Godot エディターから開く場合：
 | DUMMY GUARD | OFF / ALL / AFTER HIT | ALL にすると、ダミーがすべての攻撃をガードする（投げはガードできない）。AFTER HIT にすると、最初の1発は当たり、それ以降はコンボがつながっていない攻撃をすべてガードする（連携やコンボがつながっているかの確認用）。何もせずに約1秒たつと、また最初の1発が当たる状態に戻る |
 | DUMMY THROW TECH | OFF / ON | ON にすると、ダミーが投げをすべて投げ抜けする（投げ抜けされたときの状況の練習用） |
 | DUMMY WAKEUP | NORMAL / QUICK RISE / BACK RISE / FORWARD RISE / RANDOM / SPECIFIC MOVE | ダウンしたときのダミーの起き上がり方（何もしない／その場受け身／後ろ受け身／前受け身／ランダム／特定の技）。SPECIFIC MOVE はふつうに起き上がって、動ける最初のフレームに REVERSAL MOVE の技を出す（リバーサル） |
-| REVERSAL MOVE | 通常技12種 / 飛び道具（弱・中・強）/ 対空技（弱・中・強）/ 超必殺技 | リバーサルで出す技（DUMMY WAKEUP が SPECIFIC MOVE のときだけ有効。初期値は対空技（弱））。超必殺技はゲージが MAX のときだけ出る |
+| REVERSAL MOVE | 通常技12種 / 必殺技（ダミーの技名＋弱・中・強。例：風波拳（弱）、天空拳（強））/ 超必殺技（技名で表示） | リバーサルで出す技（DUMMY WAKEUP が SPECIFIC MOVE のときだけ有効。初期値は対空技の弱）。必殺技・超必殺技の名前はダミーに選んだキャラのものになる。超必殺技はゲージが MAX のときだけ出る |
 | COUNTER HIT | OFF / COUNTER / SPECIAL COUNTER / RANDOM | ダミーへの最初の1発を、必ずノーマルカウンター／スペシャルカウンター／ランダム（ノーマルヒット・2種のカウンター）にする。OFF でも、技の途中に当てれば普通にカウンターになる |
 | HP RECOVERY | ON / OFF | 体力の自動回復 |
 | POWER GAUGE | AUTO REFILL / ALWAYS MAX / NORMAL | 初期設定は AUTO REFILL：最初から満タンで、超必殺技を使っても約1秒で満タンに戻る。ALWAYS MAX は常に満タン、NORMAL は通常の対戦と同じ |

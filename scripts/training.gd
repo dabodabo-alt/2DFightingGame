@@ -59,6 +59,7 @@ const FM_COLORS := [
 
 var settings := {"dummy": 0, "guard": 0, "tech": 0, "wake": 0, "rev_move": 15, "counter": 0, "start_pos": 0, "play_mode": 0, "recover": 1, "meter": 0, "dmg_pos": 0, "history": 1, "frames": 1, "boxes": 0}
 var menu_idx := 0
+var dummy_data: Dictionary = {}   # the dummy's character (move names for the REVERSAL MOVE list)
 
 # damage info
 var dmg_last := 0.0
@@ -460,6 +461,25 @@ func menu_moved(inp: Dictionary) -> bool:
 	return inp["up"] or inp["down"] or inp["left"] or inp["right"]
 
 
+## Menu text for a choice. Special moves / super in REVERSAL MOVE use the dummy's move names + strength.
+func choice_label(key: String, i: int) -> String:
+	var item: Array = []
+	for it in ITEMS:
+		if str(it[1]) == key:
+			item = it
+	var label: String = item[2][i]
+	if key == "rev_move" and not dummy_data.is_empty():
+		var r: Array = REVERSAL[i]
+		var what: String = r[1]
+		var name_key := {"fireball": "fb_name", "upper": "up_name", "super": "super_name"}
+		if name_key.has(what):
+			var nm := Loc.t(str(dummy_data[name_key[what]]))
+			if what == "super":
+				return nm
+			return nm + Loc.t({"l": " (L)", "m": " (M)", "h": " (H)"}[r[3]])
+	return Loc.t(label)
+
+
 func draw_menu(ci: CanvasItem, W: float, H: float, frame: int) -> void:
 	ci.draw_rect(Rect2(0, 0, W, H), Color(0, 0, 0, 0.55))
 	var box := Rect2(W / 2.0 - 165, 6, 330, 258)
@@ -481,7 +501,7 @@ func draw_menu(ci: CanvasItem, W: float, H: float, frame: int) -> void:
 		var key: String = item[1]
 		if key != "":
 			var choices: Array = item[2]
-			var val: String = Loc.t(choices[int(settings[key])])
+			var val: String = choice_label(key, int(settings[key]))
 			var txt := ("< " + val + " >") if on else val
 			Loc.draw_text(ci, Vector2(box.end.x - 14 - Loc.text_width(txt), y), txt, 1, col, OUTLINE)
 	Loc.draw_centered(ci, W / 2.0, 253, Loc.t("W/S: SELECT   A/D: CHANGE   J: OK   ESC: CLOSE"), 1, Color(0.8, 0.8, 0.8), OUTLINE)
