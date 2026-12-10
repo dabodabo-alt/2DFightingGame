@@ -98,6 +98,10 @@ var combo_disp: Array = [{"n": 0, "t": 0}, {"n": 0, "t": 0}]
 var counter_disp: Array = [{"k": "", "t": 0}, {"k": "", "t": 0}]
 var inputs: Array = [{}, {}]
 var prev_raw: Array = [{}, {}]
+# menu auto-repeat: holding up/down for 1 second keeps moving the cursor (every REPEAT_RATE frames)
+const REPEAT_DELAY := 60
+const REPEAT_RATE := 6
+var hold_t: Array = [{"u": 0, "d": 0}, {"u": 0, "d": 0}]
 var prev_keys := {}
 var gk := {}
 var shot_dir := ""
@@ -216,14 +220,21 @@ func _poll() -> void:
 	for i in 2:
 		var raw := _raw(i)
 		var pr: Dictionary = prev_raw[i]
+		var rep := {}
+		for dk in ["u", "d"]:
+			hold_t[i][dk] = int(hold_t[i][dk]) + 1 if raw[dk] else 0
+			var t: int = hold_t[i][dk]
+			rep[dk] = t >= REPEAT_DELAY and (t - REPEAT_DELAY) % REPEAT_RATE == 0
 		inputs[i] = {
 			"x": int(raw["r"]) - int(raw["l"]),
 			"y": int(raw["d"]) - int(raw["u"]),
 			"p": raw["p"] and not pr.get("p", false),
 			"k": raw["k"] and not pr.get("k", false),
 			"start": raw["start"] and not pr.get("start", false),
-			"up": raw["u"] and not pr.get("u", false),
-			"down": raw["d"] and not pr.get("d", false),
+			"up": (raw["u"] and not pr.get("u", false)) or rep["u"],
+			"down": (raw["d"] and not pr.get("d", false)) or rep["d"],
+			"up_rep": rep["u"],
+			"down_rep": rep["d"],
 			"left": raw["l"] and not pr.get("l", false),
 			"right": raw["r"] and not pr.get("r", false),
 			"special": "",
@@ -279,7 +290,7 @@ func _physics_process(_delta: float) -> void:
 	if kc.active or kc_hold > 0:
 		# the whole game waits while the key config is open (and for a moment after it closes)
 		if kc.active:
-			kc.update()
+			kc.update(inputs)
 			kc_hold = 2
 		else:
 			kc_hold -= 1

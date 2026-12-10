@@ -38,9 +38,20 @@ func close() -> void:
 	Config.save_all()
 
 
-func update() -> void:
+func update(inputs: Array = []) -> void:
 	if waiting:
 		wait_t += 1
+		return
+	# holding up/down for 1 second auto-repeats (the first press comes from on_event)
+	for inp in inputs:
+		if inp.get("up_rep", false):
+			idx = (idx + row_count() - 1) % row_count()
+			moved = true
+			break
+		if inp.get("down_rep", false):
+			idx = (idx + 1) % row_count()
+			moved = true
+			break
 
 
 func _dev_choices() -> Array:
