@@ -41,6 +41,18 @@ func think(me, opp, projectiles: Array) -> Dictionary:
 	var dist := absf(dx)
 	var fwd := 1 if dx >= 0.0 else -1
 
+	# wakeup: pick a rise once per knockdown (the frame after landing)
+	if me.state == "down":
+		if int(me.state_t) == 0:
+			var w := randf()
+			if w < 0.3:
+				inp["rise"] = "quick"
+			elif w < 0.55:
+				inp["rise"] = "back"
+			elif w < 0.55 + 0.2 * skill:
+				inp["rise"] = "fwd"
+		return inp
+
 	# jump-in: attack on the way down
 	if me.state == "air":
 		if not me.air_attacked and dist < 58.0 and me.vel.y > -1.5:

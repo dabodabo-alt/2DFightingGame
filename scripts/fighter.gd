@@ -94,6 +94,30 @@ const BACKSTEP_FRAMES := 20
 const BACKSTEP_SPEED := 4.6   # ~46 units back
 const BACKSTEP_INVULN := 6    # strike invincible frames at the start of a backstep
 
+## Jump: PREJUMP grounded frames after pressing up (can't block, can be thrown / hit low), airborne on the
+## next frame. 4F like USF4 / SFV / SF6. The jump direction is read again on the launch frame.
+const PREJUMP := 4
+
+## Wakeup. Press P or K within RISE_WINDOW frames of landing (buffered presses count):
+##   neutral = quick rise, back + button = back roll, forward + button = forward roll (passes the opponent).
+## Frames from landing until able to act: no input 50, quick 40, back / forward roll 46.
+## Hard knockdowns (throws, supers, special-counter sweeps) allow no rise input.
+## Fully invincible and unthrowable until the getup ends, then 4F of throw protection (as before).
+const RISE_WINDOW := 10
+const RISE_DOWN := {"": 34, "quick": 24, "back": 30, "fwd": 30}   # down frames before the 15F getup
+const GETUP_FRAMES := 15
+const ROLL_DIST := {"back": 60.0, "fwd": 70.0}
+const ROLL_END := 30           # rolls move until this frame after landing
+
+## Roll catch: a backstep that starts between ROLL_CATCH_PRE frames before and ROLL_CATCH_POST frames after
+## the opponent starts a forward roll (while within ROLL_CATCH_RANGE) stops the roll: the roller stays on
+## the same side and is stuck for ROLL_CATCH_STUN frames (hittable, throwable, hits are special counters),
+## and the backstep's remaining frames are cancelled.
+const ROLL_CATCH_PRE := 4
+const ROLL_CATCH_POST := 8
+const ROLL_CATCH_RANGE := 110.0
+const ROLL_CATCH_STUN := 28
+
 ## Per-strength numbers for special moves.
 const FIREBALL_SPEED := {"l": 0.75, "m": 1.0, "h": 1.3}
 const FIREBALL_RECOVERY := {"l": 31, "m": 31, "h": 31}   # 14F startup, 46 frames total, like the SF shotos
@@ -142,6 +166,14 @@ var wins := 0
 var events: Array = []
 var draw_pose := PackedVector2Array()
 var no_ko := false   # training mode: HP can reach 0 but the fighter is never knocked out
+var jump_dir := 0             # -1 back, 0 neutral, 1 forward (set when the prejump starts)
+var recovery_land := false    # landing lag after an attack (hits during it are special counters)
+var no_tech := false          # hard knockdown: no rise input allowed
+var rise_kind := ""           # "", "quick", "back", "fwd"
+var roll_start_t := 0         # down frame on which the rise was chosen
+var roll_dir := 0             # world direction of the roll
+var roll_side := 0            # side of the opponent when the roll started
+var roll_crossed := false     # forward roll has passed the opponent
 var px := 0.25   # size of one screen pixel in world units (set by the camera zoom)
 
 
@@ -174,6 +206,9 @@ func reset_round(x: float, face: int) -> void:
 	crouching = false
 	guarding = false
 	hit_flash = 0
+	no_tech = false
+	rise_kind = ""
+	recovery_land = false
 	events.clear()
 	draw_pose = PackedVector2Array()
 
@@ -236,6 +271,9 @@ func step(inp: Dictionary, opp) -> void:
 			_throw_step(opp)
 		"thrown":
 			pass   # positioned by the thrower; main checks for a throw tech
+		"prejump":
+			if state_t >= PREJUMP:
+				_launch_jump(dir - 8 if dir >= 7 else jump_dir)
 		"air":
 			if not air_attacked and buf_btn != "":
 				air_attacked = true
@@ -269,13 +307,32 @@ func step(inp: Dictionary, opp) -> void:
 				events.append({"type": "sound", "name": "knock"})
 				set_state("ko_down" if state == "ko" else "down")
 		"down":
-			if state_t > 34:
+			if rise_kind == "" and not no_tech and state_t <= RISE_WINDOW:
+				var want: String = inp.get("rise", "")
+				if want == "" and buf_btn != "":
+					var toward := 1 if opp.pos.x >= pos.x else -1
+					var hx: int = int(inp["x"]) * toward
+					want = "fwd" if hx > 0 else ("back" if hx < 0 else "quick")
+				if want != "":
+					_take_button()
+					_start_rise(want, opp)
+			if rise_kind == "back" or rise_kind == "fwd":
+				_roll_step(opp)
+			if state_t > int(RISE_DOWN[rise_kind]):
+				_face(opp)
 				set_state("getup")
 		"getup":
-			if state_t > 14:
+			if state_t >= GETUP_FRAMES:
+				_face(opp)
 				set_state("idle")
 				combo = 0
 				throw_protect = 4
+				rise_kind = ""
+				no_tech = false
+		"roll_caught":
+			if state_t >= ROLL_CATCH_STUN:
+				set_state("idle")
+				combo = 0
 		_:
 			pass
 	_animate()
@@ -351,6 +408,69 @@ func _dash_step(forward: bool) -> void:
 		set_state("idle")
 
 
+func _launch_jump(d: int) -> void:
+	set_state("air")
+	airborne = true
+	air_attacked = false
+	crouching = false
+	vel = Vector2(d * facing * JUMP_VX, JUMP_VY)
+	events.append({"type": "sound", "name": "jump"})
+
+
+func _face(opp) -> void:
+	if absf(opp.pos.x - pos.x) > 2.0:
+		facing = 1 if opp.pos.x > pos.x else -1
+
+
+func _start_rise(kind: String, opp) -> void:
+	rise_kind = kind
+	roll_start_t = state_t
+	var toward := 1 if opp.pos.x > pos.x else (-1 if opp.pos.x < pos.x else facing)
+	roll_side = toward
+	roll_dir = toward if kind == "fwd" else -toward
+	roll_crossed = false
+	if kind == "quick":
+		events.append({"type": "sound", "name": "land", "pitch": 1.3})
+	else:
+		events.append({"type": "sound", "name": "swing", "pitch": 0.6})
+
+
+## Rolls ease out from the rise frame to ROLL_END (moved by deltas so pushes and walls still apply).
+func _roll_step(opp) -> void:
+	if state_t <= roll_start_t or state_t > ROLL_END:
+		return
+	var span := float(ROLL_END - roll_start_t)
+	var k0 := float(state_t - 1 - roll_start_t) / span
+	var k1 := float(state_t - roll_start_t) / span
+	var e0 := 1.0 - (1.0 - k0) * (1.0 - k0)
+	var e1 := 1.0 - (1.0 - k1) * (1.0 - k1)
+	pos.x += roll_dir * float(ROLL_DIST[rise_kind]) * (e1 - e0)
+	if rise_kind == "fwd" and not roll_crossed and signf(opp.pos.x - pos.x) != float(roll_side):
+		roll_crossed = true
+
+
+## A forward roll that is still moving (bodies pass through each other meanwhile).
+func rolling_fwd() -> bool:
+	return state == "down" and rise_kind == "fwd" and state_t >= roll_start_t and state_t <= ROLL_END
+
+
+## Frames since the forward roll started (0 on the frame the rise was chosen).
+func roll_age() -> int:
+	return state_t - roll_start_t
+
+
+## Called by main when a backstep catches this fighter's forward roll.
+func roll_catch(by) -> void:
+	set_state("roll_caught")
+	rise_kind = ""
+	no_tech = false
+	move = {}
+	vel = Vector2.ZERO
+	crouching = false
+	airborne = false
+	facing = 1 if by.pos.x > pos.x else -1
+
+
 func _is_normal() -> bool:
 	return move_name.begins_with("st_") or move_name.begins_with("cr_")
 
@@ -399,7 +519,7 @@ func _throw_step(victim) -> void:
 func throwable() -> bool:
 	if airborne or invuln > 0 or throw_protect > 0:
 		return false
-	return state == "idle" or state == "walk" or state == "crouch" or state == "attack" or state == "land"
+	return state in ["idle", "walk", "crouch", "attack", "land", "prejump", "roll_caught"]
 
 
 ## Blend the drawn skeleton toward the target pose for smooth, in-between frames.
@@ -440,12 +560,9 @@ func _ground_control(dir: int, special: String, opp) -> void:
 		_start_dash(false)
 		return
 	if dir >= 7:
-		set_state("air")
-		airborne = true
-		air_attacked = false
+		set_state("prejump")
+		jump_dir = dir - 8
 		crouching = false
-		vel = Vector2((dir - 8) * facing * JUMP_VX, JUMP_VY)
-		events.append({"type": "sound", "name": "jump"})
 		return
 	var back := dir == 4 or dir == 1
 	guarding = back and opp.is_threatening(self)
@@ -629,6 +746,7 @@ func _air_physics() -> bool:
 
 
 func _land(lag: int) -> void:
+	recovery_land = state == "attack"
 	move = {}
 	set_state("land")
 	stun = lag
@@ -707,6 +825,9 @@ func apply_block(dir: int, bs: int, push: float, chip: float) -> void:
 
 
 func apply_hit(dir: int, dmg: float, hs: int, push: float, kd: bool) -> void:
+	if state != "juggle":
+		no_tech = false
+	rise_kind = ""
 	hp = maxf(0.0, hp - dmg)
 	trail_delay = 30
 	hit_flash = 3
@@ -742,11 +863,11 @@ func frame_code() -> int:
 			if move_t <= s + a:
 				return 2
 			return 3
-		"land":
+		"land", "roll_caught":
 			return 3
 		"hitstun", "blockstun":
 			return 4
-		"air":
+		"air", "prejump":
 			return 5
 		"juggle", "down", "getup", "ko", "ko_down":
 			return 6
@@ -789,8 +910,18 @@ func pose_name() -> String:
 			return "cblock" if crouching else "block"
 		"juggle", "ko":
 			return "air_hurt"
-		"down", "ko_down":
+		"down":
+			if rise_kind == "back" or rise_kind == "fwd":
+				if state_t > roll_start_t and state_t <= ROLL_END:
+					return "jump"
+				return "crouch" if state_t > ROLL_END else "down"
 			return "down"
+		"ko_down":
+			return "down"
+		"prejump":
+			return "crouch"
+		"roll_caught":
+			return "hurt"
 		"getup", "land":
 			return "crouch"
 		"win":

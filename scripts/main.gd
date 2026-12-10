@@ -27,6 +27,14 @@ const MIN_SEP := 24.0
 const DOWN_PUSH_RATE := 0.45   # pushing a downed fighter moves at 45% of the pusher's walk speed
 const LINK_LENIENCY := 1       # extra hitstun frames on grounded normals (makes links 1 frame easier on hit)
 const HIT_PUSH_SCALE := 0.6    # hit pushback distance multiplier (block pushback stays 1.0)
+## Counter hits (on hit only). "nc" = normal counter: the victim was in the startup or active frames of an attack.
+## "sc" = special counter: the victim was in recovery (attack recovery, landing lag after an attack, a caught roll).
+## Advantage grows normal hit < normal counter (+2F) < special counter (+4F).
+const COUNTER_HS := {"nc": 2, "sc": 4}
+const COUNTER_STOP := {"nc": 2, "sc": 4}       # extra hitstop (feel only; both sides freeze)
+const COUNTER_DMG := 1.2
+const COUNTER_METER := {"nc": 0.0, "sc": 5.0}  # extra power gauge for the attacker
+const COUNTER_TEXT := {"nc": "COUNTER", "sc": "SPECIAL COUNTER", "catch": "ROLL CATCH"}
 const OUTLINE := Color(0.1, 0.06, 0.13)
 
 ## Six attack buttons: U I O = light / medium / heavy punch, J K L = light / medium / heavy kick.
@@ -84,6 +92,7 @@ var announce_total := 1
 var announce_scale := 4
 var announce_y := 96.0
 var combo_disp: Array = [{"n": 0, "t": 0}, {"n": 0, "t": 0}]
+var counter_disp: Array = [{"k": "", "t": 0}, {"k": "", "t": 0}]
 var inputs: Array = [{}, {}]
 var prev_raw: Array = [{}, {}]
 var prev_keys := {}
@@ -215,7 +224,7 @@ func _poll() -> void:
 			inputs[i][b] = raw[b] and not pr.get(b, false)
 		prev_raw[i] = raw
 	var e := {}
-	for k in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_ESCAPE, KEY_BACKSPACE, KEY_M, KEY_F11, KEY_R]:
+	for k in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_ESCAPE, KEY_BACKSPACE, KEY_M, KEY_F11, KEY_R, KEY_F1, KEY_F2]:
 		var now := Input.is_physical_key_pressed(k)
 		e[k] = now and not prev_keys.get(k, false)
 		prev_keys[k] = now
@@ -229,6 +238,8 @@ func _poll() -> void:
 		"back": e[KEY_BACKSPACE],
 		"music": e[KEY_M],
 		"fullscreen": e[KEY_F11],
+		"rec": e[KEY_F1],
+		"play": e[KEY_F2],
 	}
 
 
@@ -378,6 +389,7 @@ func _start_round() -> void:
 	freeze = 0
 	round_winner = null
 	combo_disp = [{"n": 0, "t": 0}, {"n": 0, "t": 0}]
+	counter_disp = [{"k": "", "t": 0}, {"k": "", "t": 0}]
 	if training:
 		mode = "fight"
 		_announce("TRAINING", 60, 3)
@@ -390,6 +402,7 @@ func _training_reset() -> void:
 	p1.meter = m1
 	p2.meter = m2
 	announce_t = 0
+	tr.play_i = 0   # playback restarts from the beginning
 
 
 func _announce(text: String, dur: int, scale: int = 4, y: float = 96.0) -> void:
@@ -422,6 +435,14 @@ func _update_game() -> void:
 					_training_reset()
 				"exit":
 					_to_title()
+				"record":
+					paused = false
+					_announce(tr.toggle_record(), 50, 2, 70.0)
+				"play":
+					paused = false
+					var msg: String = tr.toggle_play()
+					if msg != "":
+						_announce(msg, 40, 2, 70.0)
 		elif gk["back"]:
 			_to_title()
 		return
@@ -430,6 +451,12 @@ func _update_game() -> void:
 		if gk["reset"]:
 			_training_reset()
 			return
+		if gk["rec"]:
+			_announce(tr.toggle_record(), 50, 2, 70.0)
+		if gk["play"]:
+			var pm: String = tr.toggle_play()
+			if pm != "":
+				_announce(pm, 40, 2, 70.0)
 	mode_t += 1
 	stage.update()
 	for f in fighters:
@@ -437,7 +464,7 @@ func _update_game() -> void:
 			f.hit_flash -= 1
 	shake = maxf(0.0, shake - 0.4)
 	_update_effects()
-	for c in combo_disp:
+	for c in combo_disp + counter_disp:
 		if int(c["t"]) > 0:
 			c["t"] = int(c["t"]) - 1
 	if announce_t > 0:
@@ -448,6 +475,9 @@ func _update_game() -> void:
 			for i in 2:
 				if ai[i] == null and not (training and i == 1):
 					fighters[i].feed_input(inputs[i], false)
+			if training and tr.rec_state > 0:
+				p2.feed_input(inputs[0], false)
+				tr.rec_hitstop(inputs[0])
 		if freeze > 0:
 			freeze -= 1
 		else:
@@ -489,11 +519,18 @@ func _update_game() -> void:
 		i0 = ai[0].think(p1, p2, projectiles) if ai[0] != null else inputs[0]
 		i1 = ai[1].think(p2, p1, projectiles) if ai[1] != null else inputs[1]
 		if training:
-			i1 = tr.dummy_input(p2, p1)
+			if tr.rec_state > 0:
+				i1 = tr.rec_input(inputs[0], p2)
+				i0 = _neutral()
+			elif tr.play_on:
+				i1 = tr.play_input(p2)
+			else:
+				i1 = tr.dummy_input(p2, p1)
 	var prev_x := [p1.pos.x, p2.pos.x]
 	p1.step(i0, p2)
 	p2.step(i1, p1)
 	_check_tech()
+	_check_roll_catch()
 	_handle_events(p1)
 	_handle_events(p2)
 	_push_apart(prev_x)
@@ -526,7 +563,7 @@ func _handle_events(f) -> void:
 					"vx": spd * f.facing, "r": 11.0 if sup else 6.0, "t": 0, "id": proj_id, "super": sup,
 					"dead": false,
 					"m": {"dmg": 25.0 if sup else 7.0, "hs": 24 if sup else 31, "bs": 38 if sup else 26, "push": 4.0, "lvl": "mid",
-						"chip": 4.0 if sup else 1.5, "kd": sup, "stop": 14 if sup else 9},
+						"chip": 4.0 if sup else 1.5, "kd": sup, "hard": sup, "stop": 14 if sup else 9},
 				})
 				sfx.play("fireball")
 			"super":
@@ -617,6 +654,7 @@ func _throw_tech(a, v) -> void:
 func _throw_land(a, v, dir: int) -> void:
 	var dmg: float = Fighter.THROW_DMG * float(a.data["power"])
 	v.apply_hit(dir, dmg, 0, 0.0, true)
+	v.no_tech = true   # throws are hard knockdowns
 	if v.state == "juggle":
 		v.vel = Vector2(dir * 3.0, -4.5)
 	hitstop = maxi(hitstop, 10)
@@ -635,6 +673,33 @@ func _throw_land(a, v, dir: int) -> void:
 
 # ------------------------------------------------------------------ physics & collisions
 
+## Backstep timed against a forward roll (see Fighter.ROLL_CATCH_*): the roll is stopped on the same side.
+func _check_roll_catch() -> void:
+	for pair in [[p1, p2], [p2, p1]]:
+		var r = pair[0]
+		var a = pair[1]
+		if not r.rolling_fwd() or r.roll_crossed:
+			continue
+		var age: int = r.roll_age()
+		if age > Fighter.ROLL_CATCH_POST or a.state != "dash_b" or int(a.state_t) > age + Fighter.ROLL_CATCH_PRE:
+			continue
+		if absf(a.pos.x - r.pos.x) > Fighter.ROLL_CATCH_RANGE:
+			continue
+		r.roll_catch(a)
+		a.set_state("idle")      # the rest of the backstep is cancelled
+		a.invuln = 0
+		a.throw_protect = 0
+		counter_disp[a.idx] = {"k": "catch", "t": 70}
+		hitstop = maxi(hitstop, 8)
+		sfx.play("block", 0.6)
+		_add_effect("block", r.pos + Vector2(0, -20))
+		stage.cheer(0.8)
+		return
+
+
+func _rolling_through() -> bool:
+	return p1.rolling_fwd() or p2.rolling_fwd()
+
 func _in_throw_anim() -> bool:
 	return p1.state == "throw" or p1.state == "thrown" or p2.state == "throw" or p2.state == "thrown"
 
@@ -642,7 +707,7 @@ func _in_throw_anim() -> bool:
 ## Push boxes. They stay solid while a fighter is knocked down, so walking into a downed
 ## opponent stops you instead of letting you pass through and swap sides.
 func _push_apart(prev_x: Array) -> void:
-	if _in_throw_anim():
+	if _in_throw_anim() or _rolling_through():
 		return
 	if absf(p1.pos.y - p2.pos.y) > 46.0:
 		return
@@ -690,7 +755,7 @@ func _constrain(prev_x: Array) -> void:
 	for f in fighters:
 		f.pos.x = clampf(f.pos.x, WALL, STAGE_W - WALL)
 	# keep bodies apart when one is pinned to a wall (downed fighters included)
-	if _in_throw_anim() or absf(p1.pos.y - p2.pos.y) > 46.0:
+	if _in_throw_anim() or _rolling_through() or absf(p1.pos.y - p2.pos.y) > 46.0:
 		return
 	dx = p2.pos.x - p1.pos.x
 	var side: float = float(prev_x[1]) - float(prev_x[0])
@@ -754,7 +819,7 @@ func _check_hits() -> void:
 		elif lb.size.x > 0.0 and hb.intersects(lb):
 			target = lb
 		if target.size.x > 0.0:
-			res.append([a, v, a.move, hb.intersection(target).get_center()])
+			res.append([a, v, a.move, hb.intersection(target).get_center(), _counter_kind(v)])
 	for r in res:
 		var a = r[0]
 		var v = r[1]
@@ -762,10 +827,26 @@ func _check_hits() -> void:
 		var dir: int = a.facing
 		if absf(v.pos.x - a.pos.x) >= 1.0:
 			dir = 1 if v.pos.x > a.pos.x else -1
-		_apply_attack(a, v, r[2], r[3], dir, false)
+		_apply_attack(a, v, r[2], r[3], dir, false, r[4])
 
 
-func _apply_attack(a, v, m: Dictionary, center: Vector2, dir: int, from_proj: bool) -> void:
+## "nc" (startup / active frames of an attack), "sc" (any recovery) or "" (no counter).
+func _counter_kind(v) -> String:
+	match v.state:
+		"attack":
+			if v.move.is_empty():
+				return ""
+			return "nc" if int(v.move_t) <= int(v.move["s"]) + int(v.move["a"]) else "sc"
+		"land":
+			return "sc" if v.recovery_land else ""
+		"roll_caught":
+			return "sc"
+	return ""
+
+
+func _apply_attack(a, v, m: Dictionary, center: Vector2, dir: int, from_proj: bool, counter: String = "?") -> void:
+	if counter == "?":
+		counter = _counter_kind(v)
 	var lvl: String = m.get("lvl", "mid")
 	var push: float = m["push"]
 	if v.can_block(lvl):
@@ -779,8 +860,13 @@ func _apply_attack(a, v, m: Dictionary, center: Vector2, dir: int, from_proj: bo
 			v.apply_hit(dir, 0.0, 0, 0.0, true)
 			hitstop = 40
 	else:
+		# training: the dummy can be set to always take (special) counters on the first hit
+		if training and v == p2 and v.combo == 0:
+			counter = tr.forced_counter(counter)
 		var scaling := maxf(0.4, 1.0 - 0.1 * v.combo)
 		var dmg: float = float(m["dmg"]) * float(a.data["power"]) * scaling
+		if counter != "":
+			dmg *= COUNTER_DMG
 		# Combo assists (on hit only; block stun / block pushback are untouched):
 		#  - grounded normals get LINK_LENIENCY extra hitstun frames -> one more frame to press a link late
 		#  - the victim slides HIT_PUSH_SCALE as far, so links after mediums / heavies stay in range
@@ -788,12 +874,24 @@ func _apply_attack(a, v, m: Dictionary, center: Vector2, dir: int, from_proj: bo
 		var hit_push := push * HIT_PUSH_SCALE
 		if not from_proj and (a.move_name.begins_with("st_") or a.move_name.begins_with("cr_")):
 			hs += LINK_LENIENCY
-		v.apply_hit(dir, dmg, hs, hit_push, bool(m.get("kd", false)))
+		if counter != "":
+			hs += int(COUNTER_HS[counter])
+		var kd := bool(m.get("kd", false))
+		v.apply_hit(dir, dmg, hs, hit_push, kd)
+		# hard knockdown (no rise input): supers, and knockdown normals (sweep) landing as a special counter
+		if kd and (bool(m.get("hard", false)) or (counter == "sc" and not from_proj and a._is_normal())):
+			v.no_tech = true
 		if training and v == p2:
 			tr.on_hit(v.combo, dmg, scaling)
 		var heavy := dmg >= 9.0
-		hitstop = maxi(hitstop, int(m.get("stop", 8)))
+		hitstop = maxi(hitstop, int(m.get("stop", 8)) + (int(COUNTER_STOP[counter]) if counter != "" else 0))
 		sfx.play("hit_h" if heavy else "hit_l")
+		if counter != "":
+			sfx.play("hit_h", 1.35 if counter == "nc" else 1.6)
+			a.meter = minf(100.0, a.meter + float(COUNTER_METER[counter]))
+			counter_disp[a.idx] = {"k": counter, "t": 60}
+			if heavy:
+				shake = 5.0
 		_add_effect("hit_big" if heavy else "hit", center)
 		if heavy:
 			shake = 5.0
@@ -1166,6 +1264,27 @@ func _draw_combo_counters() -> void:
 		PF.draw_text(self, Vector2(x, y - bump), num, 2, Color.WHITE, ol, rows)
 		PF.draw_text(self, Vector2(x + PF.text_width(num, 2) + 4, y + 7), label, 1, Color(1, 1, 1, a), ol)
 		c["pop"] = maxi(int(c.get("pop", 0)) - 1, 0)
+	for i in 2:
+		var cd: Dictionary = counter_disp[i]
+		if int(cd["t"]) <= 0 or str(cd["k"]) == "":
+			continue
+		var a := clampf(int(cd["t"]) / 15.0, 0.0, 1.0)
+		var k: String = cd["k"]
+		var txt: String = COUNTER_TEXT[k]
+		var col := Color(1, 0.85, 0.3, a)
+		if k == "sc":
+			col = Color(1, 0.35, 0.3, a) if frame % 8 < 5 else Color(1, 0.75, 0.3, a)
+		elif k == "catch":
+			col = Color(0.45, 0.85, 1.0, a)
+		var w := PF.text_width(txt, 1)
+		var x := 12.0
+		if i == 0 and training and int(tr.settings["history"]) == 1:
+			x = 90.0
+		if i == 1:
+			x = W - 12.0 - w
+		var ol := OUTLINE
+		ol.a = a
+		PF.draw_text(self, Vector2(x, 80.0), txt, 1, col, ol)
 
 
 func _draw_bar(pos: Vector2, w: float, f, flip: bool) -> void:

@@ -11,12 +11,17 @@ const ITEMS := [
 	["DUMMY ACTION", "dummy", ["STAND", "CROUCH", "JUMP"]],
 	["DUMMY GUARD", "guard", ["OFF", "ALL", "AFTER HIT"]],
 	["DUMMY THROW TECH", "tech", ["OFF", "ON"]],
+	["DUMMY WAKEUP", "wake", ["NORMAL", "QUICK RISE", "BACK RISE", "FORWARD RISE", "RANDOM"]],
+	["COUNTER HIT", "counter", ["OFF", "COUNTER", "SPECIAL COUNTER", "RANDOM"]],
 	["HP RECOVERY", "recover", ["OFF", "ON"]],
 	["POWER GAUGE", "meter", ["AUTO REFILL", "ALWAYS MAX", "NORMAL"]],
 	["DAMAGE INFO", "dmg_pos", ["TOP CENTER", "TOP LEFT", "TOP RIGHT", "OFF"]],
 	["INPUT HISTORY", "history", ["OFF", "ON"]],
 	["FRAME METER", "frames", ["OFF", "ON"]],
 	["HITBOXES", "boxes", ["OFF", "ON"]],
+	["PLAYBACK", "play_mode", ["ONCE", "LOOP"]],
+	["RECORD DUMMY (F1)", "", []],
+	["PLAY RECORDING (F2)", "", []],
 	["RESET POSITION", "", []],
 	["RESUME", "", []],
 	["EXIT TO TITLE", "", []],
@@ -33,7 +38,7 @@ const FM_COLORS := [
 	Color(0.6, 0.42, 0.75),    # 6 knockdown
 ]
 
-var settings := {"dummy": 0, "guard": 0, "tech": 0, "recover": 1, "meter": 0, "dmg_pos": 0, "history": 1, "frames": 1, "boxes": 0}
+var settings := {"dummy": 0, "guard": 0, "tech": 0, "wake": 0, "counter": 0, "play_mode": 0, "recover": 1, "meter": 0, "dmg_pos": 0, "history": 1, "frames": 1, "boxes": 0}
 var menu_idx := 0
 
 # damage info
@@ -48,6 +53,16 @@ var scaling := 100
 const GUARD_RESET := 60
 var guard_armed := false
 var guard_calm := 0
+
+# recording: F1 = ready (player 1's controls drive the dummy) -> recording -> stop; F2 = play / stop
+const REC_MAX := 600   # 10 seconds
+var rec_state := 0     # 0 off, 1 ready, 2 recording
+var rec: Array = []    # one input dict per simulated frame; x is relative to the dummy's facing
+var rec_pending := {}  # buttons pressed during hitstop, added to the next recorded frame
+var play_on := false
+var play_i := 0
+var wake_pick := ""
+var wake_picked := false
 
 # HP recovery timers
 var recover_t := [0, 0]
@@ -97,8 +112,111 @@ func on_hit(victim_combo: int, dmg: float, scale: float) -> void:
 	scaling = int(roundf(scale * 100.0))
 
 
+## COUNTER HIT setting: replaces the natural counter type of the dummy's first hit.
+func forced_counter(natural: String) -> String:
+	match int(settings["counter"]):
+		1:
+			return "nc"
+		2:
+			return "sc"
+		3:
+			return ["", "nc", "sc"][randi() % 3]
+	return natural
+
+
+## DUMMY WAKEUP setting: chosen once per knockdown.
+func _wake_choice(me) -> String:
+	if me.state != "down":
+		wake_picked = false
+		return ""
+	if not wake_picked:
+		wake_picked = true
+		match int(settings["wake"]):
+			1:
+				wake_pick = "quick"
+			2:
+				wake_pick = "back"
+			3:
+				wake_pick = "fwd"
+			4:
+				wake_pick = ["", "quick", "back", "fwd"][randi() % 4]
+			_:
+				wake_pick = ""
+	return wake_pick
+
+
+# ------------------------------------------------------------------ recording
+
+## Returns a message to announce.
+func toggle_record() -> String:
+	play_on = false
+	match rec_state:
+		0:
+			rec_state = 1
+			return "RECORD READY"
+		1:
+			rec_state = 2
+			rec.clear()
+			rec_pending = {}
+			return "RECORDING"
+	rec_state = 0
+	return "RECORDED"
+
+
+func toggle_play() -> String:
+	if rec_state != 0:
+		return ""
+	if rec.is_empty():
+		return "NO RECORDING"
+	play_on = not play_on
+	play_i = 0
+	return "PLAYBACK" if play_on else "PLAYBACK STOP"
+
+
+## Player 1's input drives the dummy while recording (and while getting ready).
+func rec_input(inp: Dictionary, me) -> Dictionary:
+	var out := inp.duplicate()
+	if rec_state == 2:
+		var r := {"x": int(inp["x"]) * int(me.facing), "y": int(inp["y"])}
+		for b in ["lp", "mp", "hp", "lk", "mk", "hk"]:
+			r[b] = bool(inp.get(b, false)) or bool(rec_pending.get(b, false))
+			out[b] = r[b]
+		rec_pending = {}
+		rec.append(r)
+		if rec.size() >= REC_MAX:
+			rec_state = 0
+	return out
+
+
+## Buttons pressed while the game is frozen by hitstop are kept for the next recorded frame.
+func rec_hitstop(inp: Dictionary) -> void:
+	if rec_state != 2:
+		return
+	for b in ["lp", "mp", "hp", "lk", "mk", "hk"]:
+		if inp.get(b, false):
+			rec_pending[b] = true
+
+
+func play_input(me) -> Dictionary:
+	if play_i >= rec.size():
+		if int(settings["play_mode"]) == 1 and not rec.is_empty():
+			play_i = 0
+		else:
+			play_on = false
+			return {"x": 0, "y": 0, "special": ""}
+	var r: Dictionary = rec[play_i]
+	play_i += 1
+	var out := r.duplicate()
+	out["x"] = int(r["x"]) * int(me.facing)
+	out["special"] = ""
+	return out
+
+
 func dummy_input(me, opp) -> Dictionary:
 	var inp := {"x": 0, "y": 0, "p": false, "k": false, "special": ""}
+	var wk := _wake_choice(me)
+	if wk != "":
+		inp["rise"] = wk
 	var fwd := 1 if opp.pos.x >= me.pos.x else -1
 	match int(settings["dummy"]):
 		1:
@@ -255,6 +373,10 @@ func update_menu(inp: Dictionary, confirm: bool) -> String:
 		match str(item[0]):
 			"RESET POSITION":
 				return "reset"
+			"RECORD DUMMY (F1)":
+				return "record"
+			"PLAY RECORDING (F2)":
+				return "play"
 			"RESUME":
 				return "resume"
 			"EXIT TO TITLE":
@@ -268,17 +390,17 @@ func menu_moved(inp: Dictionary) -> bool:
 
 func draw_menu(ci: CanvasItem, W: float, H: float, frame: int) -> void:
 	ci.draw_rect(Rect2(0, 0, W, H), Color(0, 0, 0, 0.55))
-	var box := Rect2(W / 2.0 - 150, 34, 300, 206)
+	var box := Rect2(W / 2.0 - 160, 22, 320, 232)
 	ci.draw_rect(box.grow(2), OUTLINE)
 	ci.draw_rect(box.grow(1), Color(0.45, 0.38, 0.6))
 	ci.draw_rect(box, Color(0.08, 0.05, 0.14, 0.95))
-	PF.draw_centered(ci, W / 2.0, 42, "TRAINING SETTINGS", 2, Color.WHITE, OUTLINE, [])
+	PF.draw_centered(ci, W / 2.0, 28, "TRAINING SETTINGS", 2, Color.WHITE, OUTLINE, [])
 	for i in ITEMS.size():
 		var item: Array = ITEMS[i]
-		var y := 64.0 + i * 13.0
+		var y := 48.0 + i * 11.0
 		var on := i == menu_idx
 		if on:
-			ci.draw_rect(Rect2(box.position.x + 6, y - 3, box.size.x - 12, 13), Color(0.35, 0.25, 0.55, 0.8))
+			ci.draw_rect(Rect2(box.position.x + 6, y - 2, box.size.x - 12, 11), Color(0.35, 0.25, 0.55, 0.8))
 		var col := Color(1, 0.9, 0.35) if on else Color(0.85, 0.82, 0.95)
 		PF.draw_text(ci, Vector2(box.position.x + 14, y), str(item[0]), 1, col, OUTLINE)
 		var key: String = item[1]
@@ -287,7 +409,7 @@ func draw_menu(ci: CanvasItem, W: float, H: float, frame: int) -> void:
 			var val: String = choices[int(settings[key])]
 			var txt := ("< " + val + " >") if on else val
 			PF.draw_text(ci, Vector2(box.end.x - 14 - PF.text_width(txt), y), txt, 1, col, OUTLINE)
-	PF.draw_centered(ci, W / 2.0, 226, "W/S: SELECT   A/D: CHANGE   J: OK   ESC: CLOSE", 1, Color(0.8, 0.8, 0.8), OUTLINE)
+	PF.draw_centered(ci, W / 2.0, 243, "W/S: SELECT   A/D: CHANGE   J: OK   ESC: CLOSE", 1, Color(0.8, 0.8, 0.8), OUTLINE)
 
 
 # ------------------------------------------------------------------ HUD overlays
@@ -311,7 +433,26 @@ func draw_hud(ci: CanvasItem, W: float, frame: int) -> void:
 			hist_top = top + 62.0
 	if int(settings["history"]) == 1:
 		_draw_history(ci, Vector2(12, hist_top))
-	PF.draw_text(ci, Vector2(W - 12 - PF.text_width("ESC: SETTINGS   R: RESET"), 262), "ESC: SETTINGS   R: RESET", 1, Color(0.85, 0.85, 0.85), OUTLINE)
+	var hint := "ESC: SETTINGS   R: RESET   F1: REC   F2: PLAY"
+	PF.draw_text(ci, Vector2(W - 12 - PF.text_width(hint), 262), hint, 1, Color(0.85, 0.85, 0.85), OUTLINE)
+	_draw_rec_status(ci, W, frame)
+
+
+func _draw_rec_status(ci: CanvasItem, W: float, frame: int) -> void:
+	var txt := ""
+	var col := Color.WHITE
+	if rec_state == 1:
+		txt = "RECORD READY - YOU CONTROL THE DUMMY - F1: START"
+		col = Color(1, 0.85, 0.4) if frame % 40 < 28 else Color(1, 1, 1)
+	elif rec_state == 2:
+		txt = "REC  %.1f / %.1f   F1: STOP" % [rec.size() / 60.0, REC_MAX / 60.0]
+		col = Color(1, 0.3, 0.3) if frame % 30 < 20 else Color(1, 0.6, 0.6)
+	elif play_on:
+		txt = "PLAY  %.1f / %.1f%s   F2: STOP" % [play_i / 60.0, rec.size() / 60.0, "  LOOP" if int(settings["play_mode"]) == 1 else ""]
+		col = Color(0.4, 1, 0.55)
+	if txt == "":
+		return
+	PF.draw_centered(ci, W / 2.0, 232, txt, 1, col, OUTLINE)
 
 
 func _panel(ci: CanvasItem, r: Rect2) -> void:
