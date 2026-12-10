@@ -60,6 +60,7 @@ var tr = Training.new()
 var menu_idx := 0
 var sel: Array = [0, 1]
 var sel_done: Array = [false, false]
+var sel_row := 0   # VS CPU select: 0 characters, 1 CPU LEVEL, 2 KEY CONFIG (optional, reached with S)
 var select_wait := 0
 var sel_frame := -1
 var p1 = null
@@ -340,6 +341,7 @@ func _update_title() -> void:
 			mode_t = 0
 			sel = [0, 1]
 			sel_done = [false, false]
+			sel_row = 0
 			select_wait = 0
 
 
@@ -415,6 +417,8 @@ func _update_select() -> void:
 	if gk["esc"]:
 		mode = "title"
 		return
+	if _select_settings():
+		return
 	for i in 2:
 		if i == 1 and vs_cpu and not training:
 			continue
@@ -440,6 +444,38 @@ func _update_select() -> void:
 		select_wait += 1
 		if select_wait > 45:
 			_start_match(sel[0], sel[1])
+
+
+## VS CPU only: optional CPU LEVEL / KEY CONFIG rows below the character choice (S / W to move).
+## Returns true while the cursor is on one of them (the character choice then ignores the input).
+func _select_settings() -> bool:
+	if not vs_cpu or training or sel_done[0]:
+		return false
+	var inp: Dictionary = inputs[0]
+	if inp["down"] and sel_row < 2:
+		sel_row += 1
+		sfx.play("select")
+		return true
+	if inp["up"] and sel_row > 0:
+		sel_row -= 1
+		sfx.play("select")
+		return true
+	match sel_row:
+		1:
+			if inp["left"] or inp["right"]:
+				Config.cpu_level = clampi(Config.cpu_level + (1 if inp["right"] else -1), 1, 5)
+				Config.save_all()
+				sfx.play("select")
+			if inp["p"] or gk["enter"]:
+				sel_row = 0
+				sfx.play("select")
+			return true
+		2:
+			if inp["p"] or gk["enter"]:
+				sfx.play("confirm")
+				open_key_config()
+			return true
+	return false
 
 
 func _to_title() -> void:
@@ -989,7 +1025,12 @@ func _apply_attack(a, v, m: Dictionary, center: Vector2, dir: int, from_proj: bo
 		if counter != "":
 			hs += int(COUNTER_HS[counter])
 		var kd := bool(m.get("kd", false))
-		v.apply_hit(dir, dmg, hs, hit_push, kd)
+		# air reset: normals (ground or jumping) that hit an airborne opponent don't knock down.
+		# Specials / supers / fireballs / knockdown normals still do, and so does hitting a falling uppercut.
+		var air_reset: bool = v.airborne and v.state != "juggle" and not kd and not from_proj \
+			and (a._is_normal() or a.move_name.begins_with("j_")) \
+			and not (v.state == "attack" and str(v.move_name).begins_with("upper"))
+		v.apply_hit(dir, dmg, hs, hit_push, kd, air_reset)
 		# hard knockdown (no rise input): supers, and knockdown normals (sweep) landing as a special counter
 		if kd and (bool(m.get("hard", false)) or (counter == "sc" and not from_proj and a._is_normal())):
 			v.no_tech = true
@@ -1098,7 +1139,7 @@ func _check_round_end() -> void:
 			if mode_t > 170:
 				var settled := true
 				for f in fighters:
-					if f.state in ["ko", "juggle", "attack", "air", "hitstun", "blockstun", "land"]:
+					if f.state in ["ko", "juggle", "attack", "air", "hitstun", "blockstun", "land", "air_reset"]:
 						settled = false
 				if settled or mode_t > 320:
 					mode = "roundend"
@@ -1537,6 +1578,24 @@ func _draw_options() -> void:
 	Loc.draw_centered(self, W / 2.0, 232, Loc.t("W/S: SELECT   A/D: CHANGE   ESC: BACK"), 1, Color.WHITE, OUTLINE)
 
 
+## The optional VS CPU settings, in the gap between the two character panels.
+func _draw_select_settings() -> void:
+	var cx := W / 2.0
+	var locked: bool = sel_done[0]
+	var rows := [[Loc.t("CPU LEVEL"), "< %d >" % Config.cpu_level if sel_row == 1 else str(Config.cpu_level)],
+		[Loc.t("KEY CONFIG"), "F3"]]
+	for r in 2:
+		var y := 92.0 + r * 34.0
+		var on: bool = sel_row == r + 1 and not locked
+		var box := Rect2(cx - 33, y - 4, 66, 28)
+		draw_rect(box.grow(1), Color(1, 0.85, 0.35) if on else Color(0.35, 0.3, 0.45))
+		draw_rect(box, Color(0.22, 0.14, 0.32, 0.95) if on else Color(0.1, 0.06, 0.15, 0.9))
+		var col := Color(1, 0.9, 0.35) if on else (Color(0.55, 0.52, 0.62) if locked else Color(0.85, 0.82, 0.95))
+		Loc.draw_centered(self, cx, y, rows[r][0], 1, col, OUTLINE)
+		var vcol := col if r == 0 else Color(0.6, 0.6, 0.7)
+		Loc.draw_centered(self, cx, y + 11, rows[r][1], 1, vcol, OUTLINE)
+
+
 func _draw_select() -> void:
 	draw_rect(Rect2(0, 0, W, H), Color(0.04, 0.02, 0.08, 0.6))
 	var title := "SELECT YOUR FIGHTER"
@@ -1578,5 +1637,14 @@ func _draw_select() -> void:
 				tag = Loc.t("DUMMY")
 			Loc.draw_text(self, Vector2(panel.end.x - 3 - Loc.text_width(tag), 36), tag, 1, Color(0.5, 0.7, 1), OUTLINE)
 	Loc.draw_centered(self, W / 2.0, 248, Loc.t("236 = DOWN, DOWN-FWD, FWD     623 = FWD, DOWN, DOWN-FWD"), 1, Color(0.8, 0.8, 0.8), OUTLINE)
+	var cpu_opts: bool = vs_cpu and not training
+	if cpu_opts:
+		_draw_select_settings()
 	var hint := "A/D: CHOOSE   J: OK   ESC: BACK   F3: KEYS" if vs_cpu else "P1: A/D + J     P2: ARROWS + NUM1     ESC: BACK   F3: KEYS"
+	if cpu_opts:
+		hint = "A/D: CHOOSE   J: OK   S: CPU LEVEL / KEYS   ESC: BACK"
+		if sel_row == 1:
+			hint = "A/D: CPU LEVEL   W: BACK TO FIGHTERS   S: KEYS"
+		elif sel_row == 2:
+			hint = "J: OPEN KEY CONFIG   W: BACK"
 	Loc.draw_centered(self, W / 2.0, 259, Loc.t(hint), 1, Color.WHITE, OUTLINE)

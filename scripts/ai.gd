@@ -91,7 +91,7 @@ func think(me, opp, projectiles: Array) -> Dictionary:
 			_set_plan({"x": -fwd, "y": 1 if (low or (not high and randf() < 0.4)) else 0}, 20)
 
 	# anti-air: rising uppercut or crouching heavy punch
-	if opp.airborne and opp.state != "juggle" and opp.state != "ko" and dist < 78.0 and dist > 12.0 and opp.vel.y > -2.5:
+	if opp.airborne and not (opp.state in ["juggle", "ko", "air_reset"]) and dist < 78.0 and dist > 12.0 and opp.vel.y > -2.5:
 		if randf() < 0.07 * skill:
 			if randf() < 0.6:
 				_special(inp, "upper")

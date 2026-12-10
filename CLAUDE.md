@@ -100,6 +100,9 @@
 - 録画（トレーニング）: F1 で `tr.rec_state` 0→1（準備：1P の入力でダミーを操作、1P は無入力）→2（録画）→0。最大 `REC_MAX` 600F。
   1フレームごとの入力を x だけダミーの向き基準で保存（再生時に今の向きで戻す）。ヒットストップ中のボタンは `rec_pending` に貯めて次のフレームに入れる。
   F2 で再生（`play_mode` ONCE / LOOP）。R のリセットで再生位置を先頭に戻す
+- エアリセット（2026-12-10）: 空中の相手（juggle 以外）に通常技・ジャンプ攻撃が当たると state "air_reset"（着地まで当たり判定なし、着地後 `AIR_RESET_LAND`=3F の land）。
+  必殺技・飛び道具・超必殺技・kd 技・落下中の対空技への攻撃はこれまでどおり juggle（ダウン）。判定は main `_apply_attack`
+- VS CPU のキャラ選択: `sel_row`（0 キャラ / 1 CPU LEVEL / 2 KEY CONFIG）。S/W で移動する任意の項目で、中央のパネルの間に描く（`_select_settings` / `_draw_select_settings`）
 - 全体設定（2026-12-10）: scripts/config.gd（static）。CPU LEVEL 1〜5 → `CPU_SKILL`（ai.skill。3 = 0.65 が以前の固定値）、ROUNDS（1/2/3本先取、最大 2N+1 ラウンド）、
   TIME LIMIT（30/60/99/なし=-1）、BGM/SE 音量 0〜10（`sfx.set_volumes`、10 = 元の音量）、キー割り当て `keys`（物理キーコード）と `pad`（攻撃ボタン、LT/RT は 100/101）、
   `pad_dev`（-1 自動・-2 なし・0〜 パッド番号）。言語と一緒に user://settings.cfg に保存（`Config.load_all / save_all`）。入力は main `_raw()` がここを見る

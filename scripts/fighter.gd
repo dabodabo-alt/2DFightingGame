@@ -121,6 +121,12 @@ const ROLL_CATCH_RANGE := 110.0
 const ROLL_CATCH_STUN := 32
 const ROLL_CENTER := Vector2(3, -15)   # rotation centre of the "roll" pose
 
+## Air reset (like SF4 / SFV / SF6): a normal that hits an airborne opponent (anti-air or air-to-air) does not
+## knock down. The victim flips in the air, is invincible until landing, and lands on its feet with
+## AIR_RESET_LAND frames of landing recovery. Special moves, supers, throws and knockdown normals still knock down.
+const AIR_RESET_LAND := 3
+const AIR_RESET_VEL := Vector2(1.6, -3.2)
+
 ## Per-strength numbers for special moves.
 const FIREBALL_SPEED := {"l": 0.75, "m": 1.0, "h": 1.3}
 const FIREBALL_RECOVERY := {"l": 31, "m": 31, "h": 31}   # 14F startup, 46 frames total, like the SF shotos
@@ -306,6 +312,14 @@ func step(inp: Dictionary, opp) -> void:
 			stun -= 1
 			if stun <= 0:
 				set_state("idle")
+		"air_reset":
+			if _air_physics():
+				recovery_land = false
+				set_state("land")
+				stun = AIR_RESET_LAND
+				combo = 0
+				events.append({"type": "dust", "x": pos.x})
+				events.append({"type": "sound", "name": "land"})
 		"juggle", "ko":
 			if _air_physics():
 				events.append({"type": "dust", "x": pos.x})
@@ -555,7 +569,7 @@ func _animate() -> void:
 		k = 0.62
 	elif state == "throw" or state == "thrown":
 		k = 0.5
-	elif state == "hitstun" or state == "blockstun" or state == "juggle" or state == "ko":
+	elif state in ["hitstun", "blockstun", "juggle", "ko", "air_reset"]:
 		k = 0.7
 	elif state == "walk":
 		k = 0.3
@@ -808,7 +822,7 @@ func limb_box() -> Rect2:
 
 
 func hurtbox() -> Rect2:
-	if invuln > 0 or is_down() or state == "win" or state == "ko" or state == "throw" or state == "thrown":
+	if invuln > 0 or is_down() or state in ["win", "ko", "throw", "thrown", "air_reset"]:
 		return Rect2()
 	var r := Rect2(-12, -68, 26, 68)
 	if state == "juggle":
@@ -847,7 +861,7 @@ func apply_block(dir: int, bs: int, push: float, chip: float) -> void:
 	move = {}
 
 
-func apply_hit(dir: int, dmg: float, hs: int, push: float, kd: bool) -> void:
+func apply_hit(dir: int, dmg: float, hs: int, push: float, kd: bool, air_reset: bool = false) -> void:
 	if state != "juggle":
 		no_tech = false
 	rise_kind = ""
@@ -862,6 +876,12 @@ func apply_hit(dir: int, dmg: float, hs: int, push: float, kd: bool) -> void:
 		set_state("ko")
 		airborne = true
 		vel = Vector2(dir * 3.0, -6.5)
+		pos.y = minf(pos.y, -1.0)
+		return
+	if air_reset:
+		set_state("air_reset")
+		airborne = true
+		vel = Vector2(dir * AIR_RESET_VEL.x, AIR_RESET_VEL.y)
 		pos.y = minf(pos.y, -1.0)
 		return
 	if airborne or kd or state == "juggle":
@@ -889,7 +909,7 @@ func frame_code() -> int:
 			return 3
 		"land", "roll_caught":
 			return 3
-		"hitstun", "blockstun":
+		"hitstun", "blockstun", "air_reset":
 			return 4
 		"air", "prejump":
 			return 5
@@ -932,7 +952,7 @@ func pose_name() -> String:
 			return "churt" if crouching else "hurt"
 		"blockstun":
 			return "cblock" if crouching else "block"
-		"juggle", "ko":
+		"juggle", "ko", "air_reset":
 			return "air_hurt"
 		"down":
 			if rise_kind == "back" or rise_kind == "fwd":
@@ -984,7 +1004,7 @@ func draw(ci: CanvasItem, origin: Vector2, frame: int) -> void:
 	for v in pose:
 		j.append(origin + Vector2(v.x * f, v.y))
 	var c := _colors(hit_flash > 0)
-	var hurt := state in ["hitstun", "juggle", "ko", "down", "ko_down"]
+	var hurt := state in ["hitstun", "juggle", "ko", "down", "ko_down", "air_reset"]
 	var sleeve: bool = data["sleeves"]
 	var gi: Color = c["gi"]
 	var gid: Color = c["gi_dark"]
