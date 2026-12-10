@@ -107,6 +107,7 @@ const RISE_WINDOW := 10
 const RISE_DOWN := {"": 34, "quick": 24, "back": 30, "fwd": 30}   # down frames before the 15F getup
 const GETUP_FRAMES := 15
 const ROLL_DIST := {"back": 60.0, "fwd": 70.0}
+const ROLL_BEGIN := 14         # the fighter stays down until this frame after landing, then the roll starts
 const ROLL_END := 30           # rolls move until this frame after landing
 
 ## Roll catch: a backstep that starts between ROLL_CATCH_PRE frames before and ROLL_CATCH_POST frames after
@@ -117,7 +118,7 @@ const ROLL_END := 30           # rolls move until this frame after landing
 const ROLL_CATCH_PRE := 4
 const ROLL_CATCH_POST := 4
 const ROLL_CATCH_RANGE := 110.0
-const ROLL_CATCH_STUN := 21
+const ROLL_CATCH_STUN := 32
 const ROLL_CENTER := Vector2(3, -15)   # rotation centre of the "roll" pose
 
 ## Per-strength numbers for special moves.
@@ -172,7 +173,7 @@ var jump_dir := 0             # -1 back, 0 neutral, 1 forward (set when the prej
 var recovery_land := false    # landing lag after an attack (hits during it are special counters)
 var no_tech := false          # hard knockdown: no rise input allowed
 var rise_kind := ""           # "", "quick", "back", "fwd"
-var roll_start_t := 0         # down frame on which the rise was chosen
+var roll_start_t := 0         # down frame on which the roll starts moving (ROLL_BEGIN)
 var roll_dir := 0             # world direction of the roll
 var roll_side := 0            # side of the opponent when the roll started
 var roll_crossed := false     # forward roll has passed the opponent
@@ -433,22 +434,21 @@ func _face(opp) -> void:
 
 func _start_rise(kind: String, opp) -> void:
 	rise_kind = kind
-	roll_start_t = state_t
+	roll_start_t = maxi(state_t, ROLL_BEGIN)   # stay down first, then roll
 	var toward := 1 if opp.pos.x > pos.x else (-1 if opp.pos.x < pos.x else facing)
 	roll_side = toward
 	roll_dir = toward if kind == "fwd" else -toward
 	roll_crossed = false
 	roll_caught = false
-	if kind == "quick":
-		events.append({"type": "sound", "name": "land", "pitch": 1.3})
-	else:
-		events.append({"type": "sound", "name": "swing", "pitch": 0.6})
+	events.append({"type": "sound", "name": "land", "pitch": 1.3})
 
 
 ## Rolls ease in / out from the rise frame to ROLL_END (moved by deltas so pushes and walls still apply).
 func _roll_step(opp) -> void:
 	if state_t <= roll_start_t or state_t > ROLL_END:
 		return
+	if state_t == roll_start_t + 1:
+		events.append({"type": "sound", "name": "swing", "pitch": 0.6})
 	var span := float(ROLL_END - roll_start_t)
 	var k0 := float(state_t - 1 - roll_start_t) / span
 	var k1 := float(state_t - roll_start_t) / span
@@ -545,8 +545,10 @@ func _animate() -> void:
 		var span := float(ROLL_END - roll_start_t)
 		var kk := clampf(float(state_t - roll_start_t) / span, 0.0, 1.0)
 		var ang := TAU * kk * kk * (3.0 - 2.0 * kk) * (1.0 if rise_kind == "fwd" else -1.0)
+		# blend out of the lying pose over the first few frames instead of snapping into the ball
+		var bk := 1.0 if state_t - roll_start_t > 3 else 0.55
 		for i in target.size():
-			draw_pose[i] = ROLL_CENTER + (target[i] - ROLL_CENTER).rotated(ang)
+			draw_pose[i] = draw_pose[i].lerp(ROLL_CENTER + (target[i] - ROLL_CENTER).rotated(ang), bk)
 		return
 	var k := 0.38
 	if state == "attack":

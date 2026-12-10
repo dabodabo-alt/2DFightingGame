@@ -88,14 +88,15 @@
   押したフレームを1F目として5F目に `_launch_jump()`。方向は離陸の瞬間の入力（上が入っていなければ押したときの方向）
 - 起き上がり（2026-12-10 承認）: ダウン（`"down"`）の 1〜`RISE_WINDOW`(10)F にボタン（バッファ可）で受け身。方向は相手に対する前後で判定。
   `RISE_DOWN`（なし34 / quick 24 / back・fwd 30）+ `GETUP_FRAMES`(15) → 着地から 50 / 40 / 46 / 46F で行動可。
-  転がりは `_roll_step()` で ROLL_END(30F) までイーズイン・アウト（back 60・fwd 70、移動は差分で walls/押し合いが効く）。
+  受け身の入力が早くても、転がりは `ROLL_BEGIN`(14F) まで横になったまま待ってから始まる（`roll_start_t` = max(入力F, ROLL_BEGIN)）。
+  転がりは `_roll_step()` で ROLL_BEGIN〜ROLL_END(30F) にイーズイン・アウト（back 60・fwd 70、移動は差分で walls/押し合いが効く）。
   見た目は poses の "roll"（丸まった姿勢）を `_animate()` で `ROLL_CENTER` 中心に1回転させる（前受け身＝前転、後ろ受け身＝後転）
   前受け身中（`rolling_fwd()`）は `_push_apart` と壁際の押し出しを止めて通り抜けさせる。受け身不可ダウン: 投げ・超必殺（projectile の "hard"）・sc の kd 通常技。
   CPU は `inp["rise"]`（"quick"/"back"/"fwd"）で直接指定（ai.gd、ダミーは `tr._wake_choice()`）
 - ロールキャッチ（2026-12-10 変更）: main.gd `_check_roll_catch()`。前受け身の開始フレームを0として、バックステップ開始が −`ROLL_CATCH_PRE`(4)〜+`ROLL_CATCH_POST`(4)、
   まだ通り抜けていない（`roll_crossed` false）、距離 `ROLL_CATCH_RANGE` 以内なら成立。前転は止めずに `roll_caught` フラグを立て、
   `roll_carrying()` の間は通り抜けをやめて `_push_apart` でバックステップ側を押して一緒に下げる（入れ替わらない）。バックステップは最後まで動く。
-  前転が終わったら状態 `"roll_caught"`（`ROLL_CATCH_STUN` 21F、投げ可・被弾は sc）。有利は約 +29F（実測）
+  前転が終わったら状態 `"roll_caught"`（`ROLL_CATCH_STUN` 32F、投げ可・被弾は sc）。有利は約 +29F（実測）
 - 録画（トレーニング）: F1 で `tr.rec_state` 0→1（準備：1P の入力でダミーを操作、1P は無入力）→2（録画）→0。最大 `REC_MAX` 600F。
   1フレームごとの入力を x だけダミーの向き基準で保存（再生時に今の向きで戻す）。ヒットストップ中のボタンは `rec_pending` に貯めて次のフレームに入れる。
   F2 で再生（`play_mode` ONCE / LOOP）。R のリセットで再生位置を先頭に戻す
