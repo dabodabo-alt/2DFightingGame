@@ -110,13 +110,15 @@ const ROLL_DIST := {"back": 60.0, "fwd": 70.0}
 const ROLL_END := 30           # rolls move until this frame after landing
 
 ## Roll catch: a backstep that starts between ROLL_CATCH_PRE frames before and ROLL_CATCH_POST frames after
-## the opponent starts a forward roll (while within ROLL_CATCH_RANGE) stops the roll: the roller stays on
-## the same side and is stuck for ROLL_CATCH_STUN frames (hittable, throwable, hits are special counters),
-## and the backstep's remaining frames are cancelled.
+## the opponent starts a forward roll (while within ROLL_CATCH_RANGE, before the roller has passed) makes the
+## backstepper retreat together with the roll: the roller keeps rolling but can no longer pass through and
+## carries the backstepper along, so the sides never swap. When the roll ends the roller is stuck for
+## ROLL_CATCH_STUN frames (hittable, throwable, hits are special counters). The backstep plays out normally.
 const ROLL_CATCH_PRE := 4
-const ROLL_CATCH_POST := 8
+const ROLL_CATCH_POST := 4
 const ROLL_CATCH_RANGE := 110.0
-const ROLL_CATCH_STUN := 28
+const ROLL_CATCH_STUN := 21
+const ROLL_CENTER := Vector2(3, -15)   # rotation centre of the "roll" pose
 
 ## Per-strength numbers for special moves.
 const FIREBALL_SPEED := {"l": 0.75, "m": 1.0, "h": 1.3}
@@ -174,6 +176,7 @@ var roll_start_t := 0         # down frame on which the rise was chosen
 var roll_dir := 0             # world direction of the roll
 var roll_side := 0            # side of the opponent when the roll started
 var roll_crossed := false     # forward roll has passed the opponent
+var roll_caught := false      # forward roll caught by a backstep: no pass-through, stuck when it ends
 var px := 0.25   # size of one screen pixel in world units (set by the camera zoom)
 
 
@@ -208,6 +211,7 @@ func reset_round(x: float, face: int) -> void:
 	hit_flash = 0
 	no_tech = false
 	rise_kind = ""
+	roll_caught = false
 	recovery_land = false
 	events.clear()
 	draw_pose = PackedVector2Array()
@@ -320,7 +324,12 @@ func step(inp: Dictionary, opp) -> void:
 				_roll_step(opp)
 			if state_t > int(RISE_DOWN[rise_kind]):
 				_face(opp)
-				set_state("getup")
+				if roll_caught:
+					roll_caught = false
+					rise_kind = ""
+					set_state("roll_caught")
+				else:
+					set_state("getup")
 		"getup":
 			if state_t >= GETUP_FRAMES:
 				_face(opp)
@@ -429,21 +438,22 @@ func _start_rise(kind: String, opp) -> void:
 	roll_side = toward
 	roll_dir = toward if kind == "fwd" else -toward
 	roll_crossed = false
+	roll_caught = false
 	if kind == "quick":
 		events.append({"type": "sound", "name": "land", "pitch": 1.3})
 	else:
 		events.append({"type": "sound", "name": "swing", "pitch": 0.6})
 
 
-## Rolls ease out from the rise frame to ROLL_END (moved by deltas so pushes and walls still apply).
+## Rolls ease in / out from the rise frame to ROLL_END (moved by deltas so pushes and walls still apply).
 func _roll_step(opp) -> void:
 	if state_t <= roll_start_t or state_t > ROLL_END:
 		return
 	var span := float(ROLL_END - roll_start_t)
 	var k0 := float(state_t - 1 - roll_start_t) / span
 	var k1 := float(state_t - roll_start_t) / span
-	var e0 := 1.0 - (1.0 - k0) * (1.0 - k0)
-	var e1 := 1.0 - (1.0 - k1) * (1.0 - k1)
+	var e0 := k0 * k0 * (3.0 - 2.0 * k0)   # ease in / out, so the tumble reads clearly
+	var e1 := k1 * k1 * (3.0 - 2.0 * k1)
 	pos.x += roll_dir * float(ROLL_DIST[rise_kind]) * (e1 - e0)
 	if rise_kind == "fwd" and not roll_crossed and signf(opp.pos.x - pos.x) != float(roll_side):
 		roll_crossed = true
@@ -451,7 +461,17 @@ func _roll_step(opp) -> void:
 
 ## A forward roll that is still moving (bodies pass through each other meanwhile).
 func rolling_fwd() -> bool:
-	return state == "down" and rise_kind == "fwd" and state_t >= roll_start_t and state_t <= ROLL_END
+	return state == "down" and rise_kind == "fwd" and not roll_caught and state_t >= roll_start_t and state_t <= ROLL_END
+
+
+## A caught forward roll that is still moving: it pushes the opponent along instead of passing.
+func roll_carrying() -> bool:
+	return state == "down" and rise_kind == "fwd" and roll_caught and state_t <= ROLL_END
+
+
+## Rolling (back / forward) and moving this frame: drawn as a tumbling ball.
+func is_rolling() -> bool:
+	return state == "down" and (rise_kind == "back" or rise_kind == "fwd") and state_t > roll_start_t and state_t <= ROLL_END
 
 
 ## Frames since the forward roll started (0 on the frame the rise was chosen).
@@ -460,15 +480,8 @@ func roll_age() -> int:
 
 
 ## Called by main when a backstep catches this fighter's forward roll.
-func roll_catch(by) -> void:
-	set_state("roll_caught")
-	rise_kind = ""
-	no_tech = false
-	move = {}
-	vel = Vector2.ZERO
-	crouching = false
-	airborne = false
-	facing = 1 if by.pos.x > pos.x else -1
+func roll_catch() -> void:
+	roll_caught = true
 
 
 func _is_normal() -> bool:
@@ -527,6 +540,14 @@ func _animate() -> void:
 	var target := Poses.get_pose(pose_name())
 	if draw_pose.size() != target.size():
 		draw_pose = target.duplicate()
+	if is_rolling():
+		# forward roll = 前転 (tumbles toward the facing side), back roll = 後転; one turn over the roll
+		var span := float(ROLL_END - roll_start_t)
+		var kk := clampf(float(state_t - roll_start_t) / span, 0.0, 1.0)
+		var ang := TAU * kk * kk * (3.0 - 2.0 * kk) * (1.0 if rise_kind == "fwd" else -1.0)
+		for i in target.size():
+			draw_pose[i] = ROLL_CENTER + (target[i] - ROLL_CENTER).rotated(ang)
+		return
 	var k := 0.38
 	if state == "attack":
 		k = 0.62
@@ -828,6 +849,7 @@ func apply_hit(dir: int, dmg: float, hs: int, push: float, kd: bool) -> void:
 	if state != "juggle":
 		no_tech = false
 	rise_kind = ""
+	roll_caught = false
 	hp = maxf(0.0, hp - dmg)
 	trail_delay = 30
 	hit_flash = 3
@@ -913,7 +935,7 @@ func pose_name() -> String:
 		"down":
 			if rise_kind == "back" or rise_kind == "fwd":
 				if state_t > roll_start_t and state_t <= ROLL_END:
-					return "jump"
+					return "roll"
 				return "crouch" if state_t > ROLL_END else "down"
 			return "down"
 		"ko_down":

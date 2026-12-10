@@ -715,12 +715,8 @@ func _check_roll_catch() -> void:
 			continue
 		if absf(a.pos.x - r.pos.x) > Fighter.ROLL_CATCH_RANGE:
 			continue
-		r.roll_catch(a)
-		a.set_state("idle")      # the rest of the backstep is cancelled
-		a.invuln = 0
-		a.throw_protect = 0
+		r.roll_catch()           # the roll goes on, but carries the backstepper instead of passing
 		counter_disp[a.idx] = {"k": "catch", "t": 70}
-		hitstop = maxi(hitstop, 8)
 		sfx.play("block", 0.6)
 		_add_effect("block", r.pos + Vector2(0, -20))
 		stage.cheer(0.8)
@@ -755,7 +751,12 @@ func _push_apart(prev_x: Array) -> void:
 		return
 	var d1: bool = p1.is_down()
 	var d2: bool = p2.is_down()
-	if d1 and not d2:
+	if p1.roll_carrying():
+		# a caught forward roll pushes the backstepper along (they retreat together, no side swap)
+		p2.pos.x += s * ov
+	elif p2.roll_carrying():
+		p1.pos.x -= s * ov
+	elif d1 and not d2:
 		# the standing fighter shoves the downed one along, slower than walking
 		var carry := minf(ov, float(p2.data["walk"]) * DOWN_PUSH_RATE)
 		p1.pos.x -= s * carry
