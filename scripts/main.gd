@@ -1497,11 +1497,12 @@ func _draw_hud() -> void:
 	var tcol := Color(1, 0.9, 0.4) if timer > 10 or timer < 0 or frame % 30 < 15 else Color(1, 0.3, 0.3)
 	Loc.draw_centered(self, W / 2.0, 8, "--" if (training or timer < 0) else "%02d" % timer, 3, tcol, OUTLINE)
 	# power meters
-	# gauges fill from the screen-centre side outward; SUB sits above the power gauge
-	_draw_meter2(Vector2(16, 246), p1, true)
-	_draw_meter2(Vector2(W - 116, 246), p2, false)
-	_draw_meter(Vector2(16, 255), p1, true)
-	_draw_meter(Vector2(W - 116, 255), p2, false)
+	# gauges fill from the screen-centre side outward. The power gauge has a small circle at its middle
+	# (1 stock) and a big one at its outer end (2 stocks); the SUB gauge sits above its inner half.
+	_draw_meter2(Vector2(22 + GAUGE_W / 2.0, 242), p1, true)
+	_draw_meter2(Vector2(W - 22 - GAUGE_W, 242), p2, false)
+	_draw_meter(Vector2(22, 251), p1, true)
+	_draw_meter(Vector2(W - 22 - GAUGE_W, 251), p2, false)
 	_draw_combo_counters()
 
 
@@ -1582,10 +1583,13 @@ func _draw_win_mark(p: Vector2) -> void:
 	draw_rect(Rect2(p + Vector2(1, 1), Vector2(2, 2)), Color(1, 1, 0.8))
 
 
-## Power gauge: 2 stocks, one circle per stock. `inner_right` = the screen centre is to the right
-## (player 1), so the gauge fills from its right end outward.
+const GAUGE_W := 110.0   # power gauge length (the SUB gauge is half of it)
+
+
+## Power gauge: 2 stocks. `inner_right` = the screen centre is to the right (player 1), so the gauge
+## fills from its right end outward. Small circle at the middle = 1 stock, big circle at the outer end = MAX.
 func _draw_meter(pos: Vector2, f, inner_right: bool) -> void:
-	var w := 100.0
+	var w := GAUGE_W
 	var h := 5.0
 	var m: float = f.meter
 	var stocks := int(floor(m / Fighter.METER_STOCK + 0.001))
@@ -1599,25 +1603,25 @@ func _draw_meter(pos: Vector2, f, inner_right: bool) -> void:
 		col = Color(0.5, 1.0, 1.0) if frame % 10 < 5 else Color(1, 1, 1)
 	_fill_from_inner(pos, w, h, fw, Color(0.2, 0.42, 0.75), inner_right)
 	_fill_from_inner(pos, w, h, ready, col if full else Color(0.35, 0.7, 1.0), inner_right)
-	draw_rect(Rect2(roundf(pos.x + w / 2.0) - 0.5, pos.y - 1, 1, h + 2), OUTLINE)
-	# stock circles beside the gauge (centre side)
-	for i in 2:
-		var cx: float = pos.x + w + 6.0 + i * 9.0 if inner_right else pos.x - 6.0 - i * 9.0
-		var c := Vector2(cx, pos.y + h / 2.0)
-		draw_circle(c, 3.6, OUTLINE)
-		if i < stocks:
-			draw_circle(c, 2.8, Color(1, 0.9, 0.35) if not full else col)
-		else:
-			draw_circle(c, 2.8, Color(0.2, 0.17, 0.3))
-	if full:
-		var lx: float = pos.x + w + 24.0 if inner_right else pos.x - 24.0 - Loc.text_width("MAX")
-		Loc.draw_text(self, Vector2(lx, pos.y - 2), "MAX", 1, Color(1, 1, 0.6), OUTLINE)
+	var cy := pos.y + h / 2.0
+	var outer_x: float = pos.x if inner_right else pos.x + w
+	_stock_circle(Vector2(pos.x + w / 2.0, cy), 4.5, stocks >= 1, full, col)
+	_stock_circle(Vector2(outer_x, cy), 7.0, full, full, col)
 
 
-## SUB gauge (defensive gauge, 3 stocks), above the power gauge.
+func _stock_circle(c: Vector2, r: float, lit: bool, full: bool, full_col: Color) -> void:
+	draw_circle(c, r + 0.8, OUTLINE)
+	if lit:
+		draw_circle(c, r, full_col if full else Color(1, 0.9, 0.35))
+		draw_circle(c + Vector2(-r * 0.3, -r * 0.3), r * 0.35, Color(1, 1, 1, 0.45))
+	else:
+		draw_circle(c, r, Color(0.2, 0.17, 0.3))
+
+
+## SUB gauge (defensive gauge, 3 stocks), above the inner half of the power gauge.
 func _draw_meter2(pos: Vector2, f, inner_right: bool) -> void:
-	var w := 100.0
-	var h := 4.0
+	var w := GAUGE_W / 2.0
+	var h := 5.0
 	var m: float = f.meter2
 	var full := m >= 100.0
 	var stocks := int(floor(m / (100.0 / SUB_SEGMENTS) + 0.001))
@@ -1632,9 +1636,6 @@ func _draw_meter2(pos: Vector2, f, inner_right: bool) -> void:
 	_fill_from_inner(pos, w, h, minf(fw, stocks * seg), col, inner_right)
 	for i in range(1, SUB_SEGMENTS):
 		draw_rect(Rect2(roundf(pos.x + seg * i) - 0.5, pos.y - 1, 1, h + 2), OUTLINE)
-	var label := "SUB MAX" if full else ("SUB %d" % stocks)
-	var lx: float = pos.x + w + 4.0 if inner_right else pos.x - 4.0 - Loc.text_width(label)
-	Loc.draw_text(self, Vector2(lx, pos.y - 2), label, 1, Color(0.85, 1, 0.6) if full else Color(0.6, 0.9, 0.65), OUTLINE)
 
 
 ## Filled part of a gauge, anchored at the end nearest the screen centre.

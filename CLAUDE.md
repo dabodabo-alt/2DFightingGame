@@ -108,8 +108,8 @@
   1フレームごとの入力を x だけダミーの向き基準で保存（再生時に今の向きで戻す）。ヒットストップ中のボタンは `rec_pending` に貯めて次のフレームに入れる。
   F2 で再生（`play_mode` ONCE / LOOP）。R のリセットで再生位置を先頭に戻す
 - パワーゲージ2本（2026-12-11 ユーザー依頼）: `METER_STOCK`=50。236236P の super は100（2本）を全部使う、236236K の Lv1 超必殺技 `upper_s`（仮、強化昇龍:
-  move_str "s"、`UPPER_VEL/UPPER_LANDING["s"]`、hard ダウン）は50。super イベントに "lvl"（1/2）、名前は `super2_name`。HUD は丸で本数表示。
-  ゲージ（パワー・SUB）は画面中央側から外へ溜まる（`_fill_from_inner`）。SUB はパワーゲージの上
+  move_str "s"、`UPPER_VEL/UPPER_LANDING["s"]`、hard ダウン）は50。super イベントに "lvl"（1/2）、名前は `super2_name`。HUD: 長さ `GAUGE_W`(110) のバーに、真ん中の小さい丸（1本）と外側の端の大きい丸（MAX）。文字ラベルなし（ユーザーのイメージ図どおり）。
+  ゲージ（パワー・SUB）は画面中央側から外へ溜まる（`_fill_from_inner`）。SUB はパワーゲージの上の中央寄り半分（長さ GAUGE_W/2）
 - SUB ゲージ（2026-12-11 ユーザー依頼）: 攻められ続ける展開を切り返すための守りのゲージ（技は未定）。`fighter.meter2`（0〜100）、main `_gain_sub()`。
   守りの行動と被ダメージで溜まる：被弾 `SUB_HURT`(1.5/発、投げ含む) ＜ ガード `SUB_GUARD`(3/発) ＜ 投げ抜け `SUB_TECH`(8、抜けた側のみ。同時投げは0) ＜ ジャストガード `SUB_JUST`(15、未実装)。順番は守ること、数値は後で調整
   `SUB_SEGMENTS`(3) 本に分割表示（33.3ずつ、ラベルは本数）。HUD はパワーゲージの右（`_draw_meter2`）。トレーニングは POWER GAUGE 設定に従う
