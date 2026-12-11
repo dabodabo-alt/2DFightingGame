@@ -569,6 +569,10 @@ func _new_ai():
 func _start_round() -> void:
 	p1.reset_round(STAGE_W * 0.5 - 55.0, 1)
 	p2.reset_round(STAGE_W * 0.5 + 55.0, -1)
+	if not training:
+		# the power gauge starts empty every round; the SUB gauge (meter2) carries over
+		p1.meter = 0.0
+		p2.meter = 0.0
 	projectiles.clear()
 	effects.clear()
 	timer = Config.round_time()   # -1 = no time limit
