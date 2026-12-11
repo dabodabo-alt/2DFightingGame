@@ -106,8 +106,9 @@ const PREJUMP := 4
 ## Frames from landing until able to act: no input 50, quick 40, back / forward roll 46.
 ## Hard knockdowns (throws, supers, special-counter sweeps) allow no rise input.
 ## Fully invincible and unthrowable until the getup ends, then 4F of throw protection (as before).
-const RISE_WINDOW := 10
-const RISE_BUF := 12           # how long a two-button press stays buffered for the wakeup
+const RISE_WINDOW := 14        # = ROLL_BEGIN, so a late press never delays the roll
+const RISE_BUF := 16           # how long a two-button press stays buffered for the wakeup
+const RISE_PAIR := 3           # max frames between the two buttons
 const RISE_DOWN := {"": 34, "quick": 24, "back": 30, "fwd": 30}   # down frames before the 15F getup
 const GETUP_FRAMES := 15
 const ROLL_DIST := {"back": 60.0, "fwd": 70.0}
@@ -398,7 +399,7 @@ func feed_input(inp: Dictionary, decay: bool) -> void:
 		buf_t -= 1
 		if buf_t == 0:
 			buf_btn = ""
-	# wakeup = any two attack buttons pressed within 2 frames of each other
+	# wakeup = any two attack buttons pressed within RISE_PAIR frames of each other
 	var newly := false
 	for b in BUTTONS:
 		if inp.get(b, false):
@@ -409,7 +410,7 @@ func feed_input(inp: Dictionary, decay: bool) -> void:
 	if newly:
 		var n := 0
 		for b in BUTTONS:
-			if int(btn_age[b]) <= 2:
+			if int(btn_age[b]) <= RISE_PAIR:
 				n += 1
 		if n >= 2:
 			rise_buf = RISE_BUF
