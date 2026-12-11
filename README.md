@@ -36,7 +36,7 @@ Godot エディターから開く場合：
 
 | 項目 | 選択肢 | 内容 |
 |---|---|---|
-| LANGUAGE | ENGLISH / 日本語 / 한국어 / 中文 | 表示言語。キャラクター名（REN / TORA）はどの言語でもアルファベットのまま |
+| LANGUAGE | ENGLISH / 日本語 / 한국어 / 中文 | 表示言語。キャラクター名（REN / TORA）と、戦闘中の表示（ROUND・FIGHT!・K.O.・COUNTER・THROW TECH・HIT COMBO・超必殺技名など）はどの言語でも英語のまま |
 | CPU LEVEL | 1〜5 | CPU の強さ（1＝とても弱い、3＝標準、5＝最強）。ガード・対空・反撃・投げ抜けなどの頻度が変わる |
 | ROUNDS | 1 / 2 / 3 本先取 | 勝利に必要なラウンド数 |
 | TIME LIMIT | 30 / 60 / 99 / NONE | 1ラウンドの制限時間（NONE は時間切れなし） |

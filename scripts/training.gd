@@ -554,8 +554,8 @@ func _draw_rec_status(ci: CanvasItem, W: float, frame: int) -> void:
 
 
 func _panel(ci: CanvasItem, r: Rect2) -> void:
-	ci.draw_rect(r.grow(1), Color(0, 0, 0, 0.55))
-	ci.draw_rect(r, Color(0.08, 0.04, 0.14, 0.6))
+	ci.draw_rect(r.grow(1), Color(0, 0, 0, 0.25))
+	ci.draw_rect(r, Color(0.08, 0.04, 0.14, 0.28))
 
 
 func _draw_damage(ci: CanvasItem, p: Vector2, w: float) -> void:
@@ -621,7 +621,7 @@ func _draw_frame_meter(ci: CanvasItem, W: float, y: float) -> void:
 		Loc.draw_text(ci, Vector2(x0 - 16, ry), "P1" if r == 0 else "P2", 1, Color(1, 0.6, 0.6) if r == 0 else Color(0.6, 0.75, 1), OUTLINE)
 		for i in FM_CELLS:
 			var cx := x0 + i * pitch
-			var col := Color(0.12, 0.1, 0.16, 0.8)
+			var col := Color(0.12, 0.1, 0.16, 0.45)
 			if i < row.size():
 				col = FM_COLORS[int(row[i])]
 			ci.draw_rect(Rect2(cx, ry, pitch - 1.0, 7.0), col)

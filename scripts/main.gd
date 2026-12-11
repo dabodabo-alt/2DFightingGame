@@ -602,8 +602,9 @@ func _training_reset() -> void:
 	tr.play_i = 0   # playback restarts from the beginning
 
 
+## Fight callouts (ROUND, FIGHT!, K.O., THROW TECH, super names, ...) stay in English in every language.
 func _announce(text: String, dur: int, scale: int = 4, y: float = 96.0) -> void:
-	announce_text = Loc.t(text)
+	announce_text = text
 	announce_t = dur
 	announce_total = dur
 	announce_scale = scale
@@ -705,7 +706,7 @@ func _update_game() -> void:
 	match mode:
 		"intro":
 			if mode_t == 10:
-				_announce(Loc.t("ROUND %d") % round_num, 60)
+				_announce("ROUND %d" % round_num, 60)
 				sfx.play("round")
 			elif mode_t == 80:
 				_announce("FIGHT!", 40)
@@ -1215,7 +1216,7 @@ func _check_round_end() -> void:
 					if round_winner != null:
 						round_winner.wins += 1
 						round_winner.set_state("win")
-						_announce(Loc.t("%s WINS") % str(round_winner.data["name"]), 110, 3)
+						_announce("%s WINS" % str(round_winner.data["name"]), 110, 3)
 					else:
 						_announce("DRAW", 110)
 		"roundend":
@@ -1451,7 +1452,7 @@ func _draw_hud() -> void:
 	var t1 := "CPU" if ai[0] != null else "P1"
 	var t2 := "CPU" if ai[1] != null else "P2"
 	if training:
-		t2 = Loc.t("DUMMY")
+		t2 = "DUMMY"
 	Loc.draw_text(self, Vector2(16 + Loc.text_width(n1) + 6, 24), t1, 1, Color(1, 0.5, 0.5), OUTLINE)
 	Loc.draw_text(self, Vector2(W - 22 - Loc.text_width(n2) - Loc.text_width(t2), 24), t2, 1, Color(0.5, 0.7, 1), OUTLINE)
 	for i in p1.wins:
@@ -1479,7 +1480,7 @@ func _draw_combo_counters() -> void:
 			continue
 		var a := clampf(t / 20.0, 0.0, 1.0)
 		var num := str(c["n"])
-		var label := Loc.t("HIT COMBO")
+		var label := "HIT COMBO"
 		var w := Loc.text_width(num, 2) + 4 + Loc.text_width(label, 1)
 		var x := 12.0
 		if i == 0 and training and int(tr.settings["history"]) == 1:
@@ -1505,7 +1506,7 @@ func _draw_combo_counters() -> void:
 			continue
 		var a := clampf(int(cd["t"]) / 15.0, 0.0, 1.0)
 		var k: String = cd["k"]
-		var txt: String = Loc.t(COUNTER_TEXT[k])
+		var txt: String = COUNTER_TEXT[k]
 		var col := Color(1, 0.85, 0.3, a)
 		if k == "sc":
 			col = Color(1, 0.35, 0.3, a) if frame % 8 < 5 else Color(1, 0.75, 0.3, a)
@@ -1583,11 +1584,11 @@ func _draw_matchend() -> void:
 	elif p2.wins > p1.wins:
 		winner = p2
 	if winner == null:
-		Loc.draw_centered(self, W / 2.0, 132, Loc.t("DRAW GAME"), 3, Color.WHITE, OUTLINE, gold_rows)
+		Loc.draw_centered(self, W / 2.0, 132, "DRAW GAME", 3, Color.WHITE, OUTLINE, gold_rows)
 	else:
 		var who := "CPU" if ai[winner.idx] != null else ("P1" if winner.idx == 0 else "P2")
-		Loc.draw_centered(self, W / 2.0, 130, Loc.t("%s WINS!") % str(winner.data["name"]), 3, Color.WHITE, OUTLINE, gold_rows)
-		Loc.draw_centered(self, W / 2.0, 158, Loc.t("%s IS THE CHAMPION") % who, 1, Color(1, 0.8, 0.9), OUTLINE)
+		Loc.draw_centered(self, W / 2.0, 130, "%s WINS!" % str(winner.data["name"]), 3, Color.WHITE, OUTLINE, gold_rows)
+		Loc.draw_centered(self, W / 2.0, 158, "%s IS THE CHAMPION" % who, 1, Color(1, 0.8, 0.9), OUTLINE)
 	if mode_t > 90 and frame % 60 < 40 and not demo:
 		Loc.draw_centered(self, W / 2.0, 174, Loc.t("PRESS ENTER"), 1, Color.WHITE, OUTLINE)
 
