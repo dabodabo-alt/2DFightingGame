@@ -609,10 +609,13 @@ func _training_reset() -> void:
 
 
 ## SUB gauge: a defensive gauge (meant for escaping long pressure; its moves come later).
-## It fills only from defending, never from attacking. Order: guard < throw tech < just guard.
+## It fills from defending and from taking damage, never from attacking.
+## Order: taking a hit < guard < throw tech < just guard.
+const SUB_HURT := 1.5      # each hit taken (strikes, projectiles, throws)
 const SUB_GUARD := 3.0     # each blocked hit (strikes and projectiles)
 const SUB_TECH := 8.0      # breaking a throw (not when both throw at once)
 const SUB_JUST := 15.0     # just guard (planned; not in the game yet)
+const SUB_SEGMENTS := 3    # the gauge is split into this many stocks
 
 
 ## Power gauge gain.
@@ -905,6 +908,7 @@ func _throw_land(a, v, dir: int) -> void:
 	_add_effect("hit_big", v.pos + Vector2(0, -36))
 	_gain(a, 8.0)
 	_gain(v, 4.0)
+	_gain_sub(v, SUB_HURT)
 	stage.cheer(0.8)
 	if training and v == p2:
 		tr.on_hit(1, dmg, 1.0)
@@ -1146,6 +1150,7 @@ func _apply_attack(a, v, m: Dictionary, center: Vector2, dir: int, from_proj: bo
 			shake = 5.0
 		_gain(a, dmg * 1.3)
 		_gain(v, dmg * 0.7)
+		_gain_sub(v, SUB_HURT)
 		stage.cheer(0.6 if heavy else 0.3)
 		if v.combo >= 2:
 			combo_disp[a.idx] = {"n": v.combo, "t": 70, "pop": 4}
@@ -1606,7 +1611,17 @@ func _draw_meter2(pos: Vector2, f, flip: bool) -> void:
 	var fw := roundf(w * m / 100.0)
 	var x := pos.x + (w - fw if flip else 0.0)
 	draw_rect(Rect2(x, pos.y, fw, 5), col)
-	var label := "SUB MAX" if full else "SUB"
+	# stocks: filled segments are brighter, the one still filling is dimmer
+	var seg := w / SUB_SEGMENTS
+	var stocks := int(floor(m / (100.0 / SUB_SEGMENTS) + 0.001))
+	if not full:
+		var part := minf(fw, stocks * seg)
+		var px := pos.x + (w - part if flip else 0.0)
+		draw_rect(Rect2(px, pos.y, part, 5), Color(0.55, 1.0, 0.5))
+		draw_rect(Rect2(x, pos.y + 3, fw, 2), Color(0, 0, 0, 0.25))
+	for i in range(1, SUB_SEGMENTS):
+		draw_rect(Rect2(roundf(pos.x + seg * i) - 0.5, pos.y - 1, 1, 7), OUTLINE)
+	var label := "SUB MAX" if full else ("SUB %d" % stocks)
 	var lx := pos.x if not flip else pos.x + w - Loc.text_width(label)
 	Loc.draw_text(self, Vector2(lx, pos.y - 10), label, 1, Color(0.85, 1, 0.6) if full else Color(0.6, 0.9, 0.65), OUTLINE)
 

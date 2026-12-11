@@ -108,8 +108,8 @@
   1フレームごとの入力を x だけダミーの向き基準で保存（再生時に今の向きで戻す）。ヒットストップ中のボタンは `rec_pending` に貯めて次のフレームに入れる。
   F2 で再生（`play_mode` ONCE / LOOP）。R のリセットで再生位置を先頭に戻す
 - SUB ゲージ（2026-12-11 ユーザー依頼）: 攻められ続ける展開を切り返すための守りのゲージ（技は未定）。`fighter.meter2`（0〜100）、main `_gain_sub()`。
-  守りの行動だけで溜まる：ガード `SUB_GUARD`(3/発) ＜ 投げ抜け `SUB_TECH`(8、抜けた側のみ。同時投げは0) ＜ ジャストガード `SUB_JUST`(15、未実装)。順番は守ること、数値は後で調整
-  HUD はパワーゲージの右（`_draw_meter2`）。トレーニングは POWER GAUGE 設定に従う
+  守りの行動と被ダメージで溜まる：被弾 `SUB_HURT`(1.5/発、投げ含む) ＜ ガード `SUB_GUARD`(3/発) ＜ 投げ抜け `SUB_TECH`(8、抜けた側のみ。同時投げは0) ＜ ジャストガード `SUB_JUST`(15、未実装)。順番は守ること、数値は後で調整
+  `SUB_SEGMENTS`(3) 本に分割表示（33.3ずつ、ラベルは本数）。HUD はパワーゲージの右（`_draw_meter2`）。トレーニングは POWER GAUGE 設定に従う
 - エアリセット（2026-12-10）: 空中の相手（juggle 以外）に通常技・ジャンプ攻撃が当たると state "air_reset"（着地まで当たり判定なし、着地後 `AIR_RESET_LAND`=3F の land）。
   必殺技・飛び道具・超必殺技・kd 技・落下中の対空技への攻撃はこれまでどおり juggle（ダウン）。判定は main `_apply_attack`
 - VS CPU のキャラ選択: `sel_row`（0 キャラ / 1 CPU LEVEL / 2 KEY CONFIG）。S/W で移動する任意の項目で、中央のパネルの間に描く（`_select_settings` / `_draw_select_settings`）
