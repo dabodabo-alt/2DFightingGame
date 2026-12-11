@@ -303,6 +303,7 @@ func step(inp: Dictionary, opp) -> void:
 		"attack":
 			_attack_step(special)
 		"hitstun", "blockstun":
+			pos.y = 0.0   # grounded states (safety: never left floating)
 			stun -= 1
 			vel.x *= 0.82
 			pos.x += vel.x
@@ -608,6 +609,7 @@ func _animate() -> void:
 
 func _ground_control(dir: int, special: String, opp) -> void:
 	airborne = false
+	pos.y = 0.0
 	if absf(opp.pos.x - pos.x) > 2.0:
 		facing = 1 if opp.pos.x > pos.x else -1
 	if (_punch_buffered() or special != "") and _try_special(special):

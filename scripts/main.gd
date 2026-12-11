@@ -856,6 +856,8 @@ func _throw_tech(a, v) -> void:
 		f.move = {}
 		f.throw_input = 0
 		f.crouching = false
+		f.pos.y = 0.0   # the held fighter is lifted a little during the grab: put it back on the ground
+		f.airborne = false
 	a.vel.x = -dir * 3.2
 	v.vel.x = dir * 3.2
 	a.facing = dir
