@@ -17,10 +17,11 @@ const REVERSAL := [
 	["FIREBALL L", "fireball", 0, "l"], ["FIREBALL M", "fireball", 0, "m"], ["FIREBALL H", "fireball", 0, "h"],
 	["UPPER L", "upper", 0, "l"], ["UPPER M", "upper", 0, "m"], ["UPPER H", "upper", 0, "h"],
 	["SUPER", "super", 0, "m"],
+	["SUPER LV1", "super2", 0, "s"],
 ]
 const REVERSAL_LABELS := ["ST.LP", "ST.MP", "ST.HP", "ST.LK", "ST.MK", "ST.HK",
 	"CR.LP", "CR.MP", "CR.HP", "CR.LK", "CR.MK", "CR.HK",
-	"FIREBALL L", "FIREBALL M", "FIREBALL H", "UPPER L", "UPPER M", "UPPER H", "SUPER"]
+	"FIREBALL L", "FIREBALL M", "FIREBALL H", "UPPER L", "UPPER M", "UPPER H", "SUPER", "SUPER LV1"]
 
 ## [label, setting key, choices]  (empty key = action item)
 const ITEMS := [
@@ -273,7 +274,7 @@ func _reversal(me, inp: Dictionary) -> bool:
 	var r: Array = REVERSAL[int(settings["rev_move"])]
 	inp["y"] = int(r[2])
 	var what: String = r[1]
-	if what in ["fireball", "upper", "super"]:
+	if what in ["fireball", "upper", "super", "super2"]:
 		inp["special"] = what
 		inp["str"] = r[3]
 		inp["lp"] = true
@@ -476,10 +477,10 @@ func choice_label(key: String, i: int) -> String:
 	if key == "rev_move" and not dummy_data.is_empty():
 		var r: Array = REVERSAL[i]
 		var what: String = r[1]
-		var name_key := {"fireball": "fb_name", "upper": "up_name", "super": "super_name"}
+		var name_key := {"fireball": "fb_name", "upper": "up_name", "super": "super_name", "super2": "super2_name"}
 		if name_key.has(what):
 			var nm := Loc.t(str(dummy_data[name_key[what]]))
-			if what == "super":
+			if what == "super" or what == "super2":
 				return nm
 			return nm + Loc.t({"l": " (L)", "m": " (M)", "h": " (H)"}[r[3]])
 	return Loc.t(label)

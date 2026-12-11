@@ -119,6 +119,10 @@ func think(me, opp, projectiles: Array) -> Dictionary:
 	if me.meter >= 100.0 and dist < 220.0 and not me.projectile_out and randf() < 0.012:
 		_special(inp, "super")
 		return inp
+	# level 1 super (1 stock) up close, more often against a jump
+	if me.meter >= 50.0 and dist < 70.0 and randf() < (0.05 if opp.airborne else 0.006) * skill:
+		_special(inp, "super2")
+		return inp
 
 	var r := randf()
 	if dist > 170.0:

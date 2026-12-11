@@ -71,6 +71,9 @@ const MOVES := {
 	"upper_h": {"s": 3, "a": 14, "r": 0, "p1": "crouch", "p2": "up2", "box": [4, -86, 38, 70],
 		"dmg": 14, "hs": 30, "bs": 14, "push": 2.0, "lvl": "mid", "stop": 12, "kd": true, "inv": 9, "chip": 1.5},
 	"super": {"s": 2, "a": 2, "r": 61, "p1": "fb1", "p2": "fb2", "p3": "fb2", "inv": 8},
+	# level 1 super (236236K, 1 stock): a powered-up invincible uppercut (temporary design)
+	"upper_s": {"s": 1, "a": 16, "r": 0, "p1": "crouch", "p2": "up2", "box": [4, -90, 40, 76],
+		"dmg": 20, "hs": 30, "bs": 16, "push": 2.0, "lvl": "mid", "stop": 14, "kd": true, "hard": true, "inv": 14, "chip": 3.0},
 	# --- throw (LP+LK): no hitbox, main checks THROW_RANGE during the active frames
 	"throw": {"s": 3, "a": 3, "r": 20, "p1": "grab1", "p2": "grab2", "p3": "grab_miss"},
 }
@@ -135,8 +138,11 @@ const AIR_RESET_VEL := Vector2(1.6, -3.2)
 ## Per-strength numbers for special moves.
 const FIREBALL_SPEED := {"l": 0.75, "m": 1.0, "h": 1.3}
 const FIREBALL_RECOVERY := {"l": 31, "m": 31, "h": 31}   # 14F startup, 46 frames total, like the SF shotos
-const UPPER_VEL := {"l": Vector2(1.6, -6.4), "m": Vector2(2.0, -7.2), "h": Vector2(2.4, -8.0)}
-const UPPER_LANDING := {"l": 8, "m": 13, "h": 13}   # -> about -23 / -32 / -36 on block
+const UPPER_VEL := {"l": Vector2(1.6, -6.4), "m": Vector2(2.0, -7.2), "h": Vector2(2.4, -8.0), "s": Vector2(2.6, -8.6)}
+const UPPER_LANDING := {"l": 8, "m": 13, "h": 13, "s": 20}   # "s" = level 1 super (upper_s)
+
+## Power gauge: 2 stocks of METER_STOCK. 236236P (super) needs both, 236236K (level 1 super) one.
+const METER_STOCK := 50.0   # -> about -23 / -32 / -36 on block
 
 var idx := 0
 var data: Dictionary = {}
@@ -613,7 +619,7 @@ func _ground_control(dir: int, special: String, opp) -> void:
 	pos.y = 0.0
 	if absf(opp.pos.x - pos.x) > 2.0:
 		facing = 1 if opp.pos.x > pos.x else -1
-	if (_punch_buffered() or special != "") and _try_special(special):
+	if (_punch_buffered() or _kick_buffered() or special != "") and _try_special(special):
 		return
 	crouching = dir <= 3
 	if throw_input > 0 and not crouching:
@@ -700,6 +706,10 @@ func _punch_buffered() -> bool:
 	return buf_btn == "lp" or buf_btn == "mp" or buf_btn == "hp"
 
 
+func _kick_buffered() -> bool:
+	return buf_btn == "lk" or buf_btn == "mk" or buf_btn == "hk"
+
+
 func _take_button() -> String:
 	var b := buf_btn
 	buf_btn = ""
@@ -718,6 +728,8 @@ func _swing_pitch() -> float:
 
 func _try_special(special: String) -> bool:
 	var want := special
+	if want == "" and _kick_buffered() and meter >= METER_STOCK and _motion([2, 3, 6, 2, 3, 6], 34):
+		want = "super2"
 	if want == "" and _punch_buffered():
 		if meter >= 100.0 and _motion([2, 3, 6, 2, 3, 6], 34):
 			want = "super"
@@ -729,6 +741,8 @@ func _try_special(special: String) -> bool:
 			move_str = buf_btn.substr(0, 1)   # "l" / "m" / "h" from the punch used
 	if want == "super" and meter < 100.0:
 		want = ""
+	if want == "super2" and meter < METER_STOCK:
+		want = ""
 	if (want == "fireball" or want == "super") and projectile_out:
 		want = ""
 	if want == "":
@@ -736,6 +750,9 @@ func _try_special(special: String) -> bool:
 	_take_button()
 	if want == "upper":
 		want = "upper_" + move_str
+	elif want == "super2":
+		move_str = "s"
+		want = "upper_s"
 	_start_move(want)
 	return true
 
@@ -756,7 +773,10 @@ func _start_move(mname: String) -> void:
 		invuln = int(move["inv"])
 	if mname == "super":
 		meter = 0.0
-		events.append({"type": "super"})
+		events.append({"type": "super", "lvl": 2})
+	elif mname == "upper_s":
+		meter = maxf(0.0, meter - METER_STOCK)
+		events.append({"type": "super", "lvl": 1})
 	elif mname == "fireball" or mname.begins_with("upper"):
 		events.append({"type": "sound", "name": "special"})
 
@@ -779,7 +799,7 @@ func _attack_step(special: String) -> void:
 		return
 	# grounded normals that connect (hit or block) can be cancelled into a special move
 	if _is_normal() and move_hit and move_t <= s + a + 8:
-		if (_punch_buffered() or special != "") and _try_special(special):
+		if (_punch_buffered() or _kick_buffered() or special != "") and _try_special(special):
 			return
 	if move_t == s + 1:
 		if move_name == "fireball" or move_name == "super":

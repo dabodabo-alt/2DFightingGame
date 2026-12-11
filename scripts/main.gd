@@ -155,11 +155,11 @@ func _ready() -> void:
 func _init_chars() -> void:
 	chars = [
 		{"name": "REN", "walk": 2.3, "power": 0.95, "fb_speed": 3.8, "sleeves": true, "hair": "short",
-			"style": "SPEED", "fb_name": "WIND WAVE", "up_name": "SKY FIST", "super_name": "STORM BLAST",
+			"style": "SPEED", "fb_name": "WIND WAVE", "up_name": "SKY FIST", "super_name": "STORM BLAST", "super2_name": "HEAVEN FIST",
 			"pal": _pal("3d6fe0", "2a4aa0", "f2bd94", "c98e6a", "2b1a14", "e83a3a", "1a1a24", "6fe0ff", "ffffff"),
 			"pal2": _pal("e4e4ec", "9a9ab0", "f2bd94", "c98e6a", "6a3a1a", "3a8ae8", "1a1a24", "b0ff6f", "ffffff")},
 		{"name": "TORA", "walk": 1.95, "power": 1.12, "fb_speed": 2.9, "sleeves": false, "hair": "spiky",
-			"style": "POWER", "fb_name": "TIGER FLARE", "up_name": "TIGER RISE", "super_name": "TIGER CANNON",
+			"style": "POWER", "fb_name": "TIGER FLARE", "up_name": "TIGER RISE", "super_name": "TIGER CANNON", "super2_name": "TIGER FANG",
 			"pal": _pal("e8682a", "a8461a", "d99a6c", "a8704a", "f2d23a", "2a2a2a", "2a1a10", "ffb02a", "fff0a0"),
 			"pal2": _pal("3aa84a", "267a32", "d99a6c", "a8704a", "e8e8e8", "c83a3a", "2a1a10", "ff5ad2", "ffe0f8")},
 	]
@@ -811,7 +811,7 @@ func _handle_events(f) -> void:
 			"super":
 				freeze = 45
 				sfx.play("super")
-				_announce(f.data["super_name"], 45, 2, 70.0)
+				_announce(f.data["super2_name"] if int(e.get("lvl", 2)) == 1 else f.data["super_name"], 45, 2, 70.0)
 				_add_effect("ring", f.pos + Vector2(0, -40))
 				stage.cheer(2.0)
 			"throw_hit":
@@ -1497,10 +1497,11 @@ func _draw_hud() -> void:
 	var tcol := Color(1, 0.9, 0.4) if timer > 10 or timer < 0 or frame % 30 < 15 else Color(1, 0.3, 0.3)
 	Loc.draw_centered(self, W / 2.0, 8, "--" if (training or timer < 0) else "%02d" % timer, 3, tcol, OUTLINE)
 	# power meters
-	_draw_meter(Vector2(16, 256), p1, false)
-	_draw_meter(Vector2(W - 116, 256), p2, true)
-	_draw_meter2(Vector2(124, 256), p1, false)
-	_draw_meter2(Vector2(W - 184, 256), p2, true)
+	# gauges fill from the screen-centre side outward; SUB sits above the power gauge
+	_draw_meter2(Vector2(16, 246), p1, true)
+	_draw_meter2(Vector2(W - 116, 246), p2, false)
+	_draw_meter(Vector2(16, 255), p1, true)
+	_draw_meter(Vector2(W - 116, 255), p2, false)
 	_draw_combo_counters()
 
 
@@ -1581,49 +1582,67 @@ func _draw_win_mark(p: Vector2) -> void:
 	draw_rect(Rect2(p + Vector2(1, 1), Vector2(2, 2)), Color(1, 1, 0.8))
 
 
-func _draw_meter(pos: Vector2, f, flip: bool) -> void:
+## Power gauge: 2 stocks, one circle per stock. `inner_right` = the screen centre is to the right
+## (player 1), so the gauge fills from its right end outward.
+func _draw_meter(pos: Vector2, f, inner_right: bool) -> void:
 	var w := 100.0
+	var h := 5.0
 	var m: float = f.meter
-	draw_rect(Rect2(pos - Vector2(1, 1), Vector2(w + 2, 7)), OUTLINE)
-	draw_rect(Rect2(pos, Vector2(w, 5)), Color(0.12, 0.1, 0.2))
+	var stocks := int(floor(m / Fighter.METER_STOCK + 0.001))
 	var full := m >= 100.0
+	draw_rect(Rect2(pos - Vector2(1, 1), Vector2(w + 2, h + 2)), OUTLINE)
+	draw_rect(Rect2(pos, Vector2(w, h)), Color(0.12, 0.1, 0.2))
+	var fw := roundf(w * m / 100.0)
+	var ready := minf(fw, stocks * w / 2.0)
 	var col := Color(0.25, 0.6, 1.0)
 	if full:
 		col = Color(0.5, 1.0, 1.0) if frame % 10 < 5 else Color(1, 1, 1)
-	var fw := roundf(w * m / 100.0)
-	var x := pos.x + (w - fw if flip else 0.0)
-	draw_rect(Rect2(x, pos.y, fw, 5), col)
-	var label := "MAX" if full else Loc.t("POWER")
-	var lx := pos.x if not flip else pos.x + w - Loc.text_width(label)
-	Loc.draw_text(self, Vector2(lx, pos.y - 10), label, 1, Color(1, 1, 0.6) if full else Color(0.7, 0.8, 1.0), OUTLINE)
+	_fill_from_inner(pos, w, h, fw, Color(0.2, 0.42, 0.75), inner_right)
+	_fill_from_inner(pos, w, h, ready, col if full else Color(0.35, 0.7, 1.0), inner_right)
+	draw_rect(Rect2(roundf(pos.x + w / 2.0) - 0.5, pos.y - 1, 1, h + 2), OUTLINE)
+	# stock circles beside the gauge (centre side)
+	for i in 2:
+		var cx: float = pos.x + w + 6.0 + i * 9.0 if inner_right else pos.x - 6.0 - i * 9.0
+		var c := Vector2(cx, pos.y + h / 2.0)
+		draw_circle(c, 3.6, OUTLINE)
+		if i < stocks:
+			draw_circle(c, 2.8, Color(1, 0.9, 0.35) if not full else col)
+		else:
+			draw_circle(c, 2.8, Color(0.2, 0.17, 0.3))
+	if full:
+		var lx: float = pos.x + w + 24.0 if inner_right else pos.x - 24.0 - Loc.text_width("MAX")
+		Loc.draw_text(self, Vector2(lx, pos.y - 2), "MAX", 1, Color(1, 1, 0.6), OUTLINE)
 
 
-## SUB gauge (second gauge), next to the power gauge.
-func _draw_meter2(pos: Vector2, f, flip: bool) -> void:
-	var w := 60.0
+## SUB gauge (defensive gauge, 3 stocks), above the power gauge.
+func _draw_meter2(pos: Vector2, f, inner_right: bool) -> void:
+	var w := 100.0
+	var h := 4.0
 	var m: float = f.meter2
-	draw_rect(Rect2(pos - Vector2(1, 1), Vector2(w + 2, 7)), OUTLINE)
-	draw_rect(Rect2(pos, Vector2(w, 5)), Color(0.1, 0.16, 0.12))
 	var full := m >= 100.0
-	var col := Color(0.35, 0.85, 0.4)
+	var stocks := int(floor(m / (100.0 / SUB_SEGMENTS) + 0.001))
+	draw_rect(Rect2(pos - Vector2(1, 1), Vector2(w + 2, h + 2)), OUTLINE)
+	draw_rect(Rect2(pos, Vector2(w, h)), Color(0.1, 0.16, 0.12))
+	var fw := roundf(w * m / 100.0)
+	var seg := w / SUB_SEGMENTS
+	var col := Color(0.55, 1.0, 0.5)
 	if full:
 		col = Color(0.6, 1.0, 0.55) if frame % 10 < 5 else Color(0.9, 1, 0.85)
-	var fw := roundf(w * m / 100.0)
-	var x := pos.x + (w - fw if flip else 0.0)
-	draw_rect(Rect2(x, pos.y, fw, 5), col)
-	# stocks: filled segments are brighter, the one still filling is dimmer
-	var seg := w / SUB_SEGMENTS
-	var stocks := int(floor(m / (100.0 / SUB_SEGMENTS) + 0.001))
-	if not full:
-		var part := minf(fw, stocks * seg)
-		var px := pos.x + (w - part if flip else 0.0)
-		draw_rect(Rect2(px, pos.y, part, 5), Color(0.55, 1.0, 0.5))
-		draw_rect(Rect2(x, pos.y + 3, fw, 2), Color(0, 0, 0, 0.25))
+	_fill_from_inner(pos, w, h, fw, Color(0.28, 0.6, 0.32), inner_right)
+	_fill_from_inner(pos, w, h, minf(fw, stocks * seg), col, inner_right)
 	for i in range(1, SUB_SEGMENTS):
-		draw_rect(Rect2(roundf(pos.x + seg * i) - 0.5, pos.y - 1, 1, 7), OUTLINE)
+		draw_rect(Rect2(roundf(pos.x + seg * i) - 0.5, pos.y - 1, 1, h + 2), OUTLINE)
 	var label := "SUB MAX" if full else ("SUB %d" % stocks)
-	var lx := pos.x if not flip else pos.x + w - Loc.text_width(label)
-	Loc.draw_text(self, Vector2(lx, pos.y - 10), label, 1, Color(0.85, 1, 0.6) if full else Color(0.6, 0.9, 0.65), OUTLINE)
+	var lx: float = pos.x + w + 4.0 if inner_right else pos.x - 4.0 - Loc.text_width(label)
+	Loc.draw_text(self, Vector2(lx, pos.y - 2), label, 1, Color(0.85, 1, 0.6) if full else Color(0.6, 0.9, 0.65), OUTLINE)
+
+
+## Filled part of a gauge, anchored at the end nearest the screen centre.
+func _fill_from_inner(pos: Vector2, w: float, h: float, fw: float, col: Color, inner_right: bool) -> void:
+	if fw <= 0.0:
+		return
+	var x := pos.x + w - fw if inner_right else pos.x
+	draw_rect(Rect2(x, pos.y, fw, h), col)
 
 
 func _draw_announce() -> void:
@@ -1761,7 +1780,7 @@ func _draw_select() -> void:
 		Loc.draw_centered(self, cxp, 201, Loc.t("STYLE: %s") % Loc.t(str(c["style"])), 1, Color(1, 0.85, 0.5), OUTLINE)
 		Loc.draw_text(self, Vector2(cxp - 62, 213), "236P  " + Loc.t(str(c["fb_name"])), 1, Color(0.85, 0.9, 1), OUTLINE)
 		Loc.draw_text(self, Vector2(cxp - 62, 223), "623P  " + Loc.t(str(c["up_name"])), 1, Color(0.85, 0.9, 1), OUTLINE)
-		Loc.draw_text(self, Vector2(cxp - 62, 233), Loc.t("MAX 236236P"), 1, Color(1, 1, 0.6), OUTLINE)
+		Loc.draw_text(self, Vector2(cxp - 62, 233), Loc.t("SUPER 236236P / K"), 1, Color(1, 1, 0.6), OUTLINE)
 		if on1 and (frame % 30 < 22 or sel_done[0]):
 			Loc.draw_text(self, Vector2(panel.position.x + 3, 36), "P1", 1, Color(1, 0.5, 0.5), OUTLINE)
 		if on2:

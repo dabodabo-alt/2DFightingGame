@@ -47,10 +47,15 @@ const CHAR_ROWS := [
 		"대공기는 이 입력으로도 나간다(쉬운 입력)",
 		"对空技也可用此指令发出（简易输入）"]],
 	["236236+P", "@super_name", [
-		"Super (POWER gauge MAX). Invincible frames 1-8, 25 damage",
-		"超必殺技（パワーゲージMAX）。出始め8F無敵、ダメージ25",
-		"초필살기(파워 게이지 MAX). 시작 8F 무적, 데미지 25",
-		"超必杀技（能量槽满）。前8帧无敌，伤害25"]],
+		"Super (2 stocks = MAX). Invincible frames 1-8, 25 damage",
+		"超必殺技（ゲージ2本＝MAX）。出始め8F無敵、ダメージ25",
+		"초필살기(게이지 2개 = MAX). 시작 8F 무적, 데미지 25",
+		"超必杀技（2格=满）。前8帧无敌，伤害25"]],
+	["236236+K", "@super2_name", [
+		"Level 1 super (1 stock). Invincible rising uppercut, 20 damage",
+		"Lv1超必殺技（ゲージ1本）。無敵つきの昇る対空技、ダメージ20",
+		"Lv1 초필살기(게이지 1개). 무적 상승 대공기, 데미지 20",
+		"Lv1超必杀技（1格）。带无敌的上升对空技，伤害20"]],
 	[["P STRENGTH", "Pの強さ", "P의 강도", "拳的强度"], "", [
 		"Specials change with the punch used (L / M / H)",
 		"必殺技は押したパンチの強さ（弱・中・強）で性能が変わる",
@@ -118,10 +123,10 @@ const BASIC_ROWS := [
 
 const ADV_ROWS := [
 	[["5/2 + TWO BTNS", "5 / 2 + ボタン２つ", "5 / 2 + 버튼 두 개", "5 / 2 + 两个键"], ["QUICK RISE", "その場受け身", "제자리 낙법", "原地受身"], [
-		"Any 2 of P/K together, up to 10F after landing",
-		"P・Kのどれか2つ同時押し。着地の少し前〜着地後10F",
-		"P·K 중 아무 2개 동시. 착지 직전~착지 후 10F",
-		"任意两个P/K同按。落地前一点~落地后10帧"]],
+		"Any 2 of P/K together, 16F before to 14F after landing",
+		"P・Kのどれか2つ同時押し。着地の16F前〜着地後14F",
+		"P·K 중 아무 2개 동시. 착지 16F 전~착지 후 14F",
+		"任意两个P/K同按。落地前16帧~落地后14帧"]],
 	[["4/1 + TWO BTNS", "4 / 1 + ボタン２つ", "4 / 1 + 버튼 두 개", "4 / 1 + 两个键"], ["BACK RISE", "後ろ受け身", "뒤 낙법", "后滚受身"], [
 		"Rolls back about 60",
 		"後転で約60下がって起きる",
