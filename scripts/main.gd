@@ -608,14 +608,21 @@ func _training_reset() -> void:
 	tr.play_i = 0   # playback restarts from the beginning
 
 
-## SUB gauge: fills at this rate of every power gauge gain (no use yet).
-const METER2_RATE := 0.5
+## SUB gauge: a defensive gauge (meant for escaping long pressure; its moves come later).
+## It fills only from defending, never from attacking. Order: guard < throw tech < just guard.
+const SUB_GUARD := 3.0     # each blocked hit (strikes and projectiles)
+const SUB_TECH := 8.0      # breaking a throw (not when both throw at once)
+const SUB_JUST := 15.0     # just guard (planned; not in the game yet)
 
 
-## Power gauge gain (the SUB gauge fills along with it).
+## Power gauge gain.
 func _gain(f, amount: float) -> void:
 	f.meter = minf(100.0, f.meter + amount)
-	f.meter2 = minf(100.0, f.meter2 + amount * METER2_RATE)
+
+
+## SUB gauge gain (defensive actions only).
+func _gain_sub(f, amount: float) -> void:
+	f.meter2 = minf(100.0, f.meter2 + amount)
 
 
 ## Fight callouts (ROUND, FIGHT!, K.O., THROW TECH, super names, ...) stay in English in every language.
@@ -861,6 +868,7 @@ func _check_tech() -> void:
 		var human: bool = ai[v.idx] == null and not (training and v == p2)
 		if (human and v.throw_input > 0) or (not human and v.state_t == tech_at):
 			_throw_tech(a, v)
+			_gain_sub(v, SUB_TECH)
 		return
 
 
@@ -1091,6 +1099,7 @@ func _apply_attack(a, v, m: Dictionary, center: Vector2, dir: int, from_proj: bo
 		_add_effect("block", center)
 		_gain(a, 2.0)
 		_gain(v, 4.0)
+		_gain_sub(v, SUB_GUARD)
 		if v.hp <= 0.0 and not v.no_ko:
 			v.apply_hit(dir, 0.0, 0, 0.0, true)
 			hitstop = 40
