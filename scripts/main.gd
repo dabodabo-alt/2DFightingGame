@@ -1497,12 +1497,12 @@ func _draw_hud() -> void:
 	var tcol := Color(1, 0.9, 0.4) if timer > 10 or timer < 0 or frame % 30 < 15 else Color(1, 0.3, 0.3)
 	Loc.draw_centered(self, W / 2.0, 8, "--" if (training or timer < 0) else "%02d" % timer, 3, tcol, OUTLINE)
 	# power meters
-	# gauges fill from the screen-centre side outward. The power gauge has a small circle at its middle
-	# (1 stock) and a big one at its outer end (2 stocks); the SUB gauge sits above its inner half.
-	_draw_meter2(Vector2(22 + GAUGE_W / 2.0, 242), p1, true)
-	_draw_meter2(Vector2(W - 22 - GAUGE_W, 242), p2, false)
-	_draw_meter(Vector2(22, 251), p1, true)
-	_draw_meter(Vector2(W - 22 - GAUGE_W, 251), p2, false)
+	# gauges fill from the screen-centre side outward. The power gauge has a divider at its middle
+	# (1 stock) and a big circle at its outer end (2 stocks = MAX); the SUB gauge sits above its inner half.
+	_draw_meter2(Vector2(GAUGE_X + GAUGE_W / 2.0, 242), p1, true)
+	_draw_meter2(Vector2(W - GAUGE_X - GAUGE_W, 242), p2, false)
+	_draw_meter(Vector2(GAUGE_X, 251), p1, true)
+	_draw_meter(Vector2(W - GAUGE_X - GAUGE_W, 251), p2, false)
 	_draw_combo_counters()
 
 
@@ -1584,6 +1584,8 @@ func _draw_win_mark(p: Vector2) -> void:
 
 
 const GAUGE_W := 110.0   # power gauge length (the SUB gauge is half of it)
+const GAUGE_X := 27.0    # distance from the screen edge to the power gauge (room for the MAX circle)
+const MAX_R := 10.5      # MAX circle radius
 
 
 ## Power gauge: 2 stocks. `inner_right` = the screen centre is to the right (player 1), so the gauge
@@ -1603,10 +1605,11 @@ func _draw_meter(pos: Vector2, f, inner_right: bool) -> void:
 		col = Color(0.5, 1.0, 1.0) if frame % 10 < 5 else Color(1, 1, 1)
 	_fill_from_inner(pos, w, h, fw, Color(0.2, 0.42, 0.75), inner_right)
 	_fill_from_inner(pos, w, h, ready, col if full else Color(0.35, 0.7, 1.0), inner_right)
-	var cy := pos.y + h / 2.0
-	var outer_x: float = pos.x if inner_right else pos.x + w
-	_stock_circle(Vector2(pos.x + w / 2.0, cy), 4.5, stocks >= 1, full, col)
-	_stock_circle(Vector2(outer_x, cy), 7.0, full, full, col)
+	# divider between the two stocks
+	draw_rect(Rect2(roundf(pos.x + w / 2.0) - 1.0, pos.y - 2, 2, h + 4), OUTLINE)
+	# MAX circle: just beyond the outer end, overlapping it, centred between the SUB and power gauges
+	var outer_x: float = pos.x - 5.0 if inner_right else pos.x + w + 5.0
+	_stock_circle(Vector2(outer_x, pos.y - 3.4), MAX_R, full, full, col)
 
 
 func _stock_circle(c: Vector2, r: float, lit: bool, full: bool, full_col: Color) -> void:
