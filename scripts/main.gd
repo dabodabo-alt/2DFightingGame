@@ -1606,7 +1606,7 @@ func _draw_meter(pos: Vector2, f, inner_right: bool) -> void:
 	_fill_from_inner(pos, w, h, fw, Color(0.2, 0.42, 0.75), inner_right)
 	_fill_from_inner(pos, w, h, ready, col if full else Color(0.35, 0.7, 1.0), inner_right)
 	# divider between the two stocks
-	draw_rect(Rect2(roundf(pos.x + w / 2.0) - 1.0, pos.y - 2, 2, h + 4), OUTLINE)
+	draw_rect(Rect2(roundf(pos.x + w / 2.0) - 0.5, pos.y - 1, 1, h + 2), OUTLINE)   # same as the SUB dividers
 	# MAX circle: just beyond the outer end, overlapping it, centred between the SUB and power gauges
 	var outer_x: float = pos.x - 5.0 if inner_right else pos.x + w + 5.0
 	_stock_circle(Vector2(outer_x, pos.y - 3.4), MAX_R, full, full, col)
