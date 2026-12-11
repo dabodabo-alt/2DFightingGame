@@ -74,7 +74,7 @@ Godot エディターから開く場合：
 | REVERSAL MOVE | 通常技12種 / 必殺技（ダミーの技名＋弱・中・強。例：風波拳（弱）、天空拳（強））/ 超必殺技（技名で表示） | リバーサルで出す技（DUMMY WAKEUP が SPECIFIC MOVE のときだけ有効。初期値は対空技の弱）。必殺技・超必殺技の名前はダミーに選んだキャラのものになる。超必殺技はゲージが MAX のときだけ出る |
 | COUNTER HIT | OFF / COUNTER / SPECIAL COUNTER / RANDOM | ダミーへの最初の1発を、必ずノーマルカウンター／スペシャルカウンター／ランダム（ノーマルヒット・2種のカウンター）にする。OFF でも、技の途中に当てれば普通にカウンターになる |
 | HP RECOVERY | ON / OFF | 体力の自動回復 |
-| POWER GAUGE | AUTO REFILL / ALWAYS MAX / NORMAL | 初期設定は AUTO REFILL：最初から満タンで、超必殺技を使っても約1秒で満タンに戻る。ALWAYS MAX は常に満タン、NORMAL は通常の対戦と同じ |
+| POWER GAUGE | AUTO REFILL / ALWAYS MAX / NORMAL | SUB ゲージも同じ設定に従う。初期設定は AUTO REFILL：最初から満タンで、超必殺技を使っても約1秒で満タンに戻る。ALWAYS MAX は常に満タン、NORMAL は通常の対戦と同じ |
 | DAMAGE INFO | TOP CENTER / TOP LEFT / TOP RIGHT / OFF | ダメージ表示の位置（中央上・左上・右上・非表示） |
 | INPUT HISTORY | ON / OFF | 入力履歴（左側。数字はその入力を続けたフレーム数） |
 | FRAME METER | ON / OFF | フレームメーター（画面上部） |
@@ -268,6 +268,7 @@ Godot エディターから開く場合：
 - お互いが同時に投げたときは、自動で投げ抜けになります
 - CPU も投げを使い、ある程度の確率で投げ抜けをします
 - パワーゲージは攻撃を当てたり受けたりすると溜まります
+- パワーゲージの右にある緑の **SUB ゲージ**は2本目のゲージです。パワーゲージの半分の速さで一緒に溜まり、ラウンドをまたいで持ち越します。今はまだ使い道はありません（溜まるだけ）
 
 ## キャラクター
 

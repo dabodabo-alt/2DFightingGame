@@ -555,6 +555,8 @@ func _start_match(c1: int, c2: int) -> void:
 	if training:
 		p1.meter = tr.start_meter()
 		p2.meter = tr.start_meter()
+		p1.meter2 = tr.start_meter()
+		p2.meter2 = tr.start_meter()
 	_start_round()
 
 
@@ -595,11 +597,25 @@ func _start_round() -> void:
 func _training_reset() -> void:
 	var m1: float = p1.meter
 	var m2: float = p2.meter
+	var s1: float = p1.meter2
+	var s2: float = p2.meter2
 	_start_round()
 	p1.meter = m1
 	p2.meter = m2
+	p1.meter2 = s1
+	p2.meter2 = s2
 	announce_t = 0
 	tr.play_i = 0   # playback restarts from the beginning
+
+
+## SUB gauge: fills at this rate of every power gauge gain (no use yet).
+const METER2_RATE := 0.5
+
+
+## Power gauge gain (the SUB gauge fills along with it).
+func _gain(f, amount: float) -> void:
+	f.meter = minf(100.0, f.meter + amount)
+	f.meter2 = minf(100.0, f.meter2 + amount * METER2_RATE)
 
 
 ## Fight callouts (ROUND, FIGHT!, K.O., THROW TECH, super names, ...) stay in English in every language.
@@ -879,8 +895,8 @@ func _throw_land(a, v, dir: int) -> void:
 	shake = 5.0
 	sfx.play("hit_h")
 	_add_effect("hit_big", v.pos + Vector2(0, -36))
-	a.meter = minf(100.0, a.meter + 8.0)
-	v.meter = minf(100.0, v.meter + 4.0)
+	_gain(a, 8.0)
+	_gain(v, 4.0)
 	stage.cheer(0.8)
 	if training and v == p2:
 		tr.on_hit(1, dmg, 1.0)
@@ -1073,8 +1089,8 @@ func _apply_attack(a, v, m: Dictionary, center: Vector2, dir: int, from_proj: bo
 		hitstop = maxi(hitstop, 6)
 		sfx.play("block")
 		_add_effect("block", center)
-		a.meter = minf(100.0, a.meter + 2.0)
-		v.meter = minf(100.0, v.meter + 4.0)
+		_gain(a, 2.0)
+		_gain(v, 4.0)
 		if v.hp <= 0.0 and not v.no_ko:
 			v.apply_hit(dir, 0.0, 0, 0.0, true)
 			hitstop = 40
@@ -1112,15 +1128,15 @@ func _apply_attack(a, v, m: Dictionary, center: Vector2, dir: int, from_proj: bo
 		sfx.play("hit_h" if heavy else "hit_l")
 		if counter != "":
 			sfx.play("hit_h", 1.35 if counter == "nc" else 1.6)
-			a.meter = minf(100.0, a.meter + float(COUNTER_METER[counter]))
+			_gain(a, float(COUNTER_METER[counter]))
 			counter_disp[a.idx] = {"k": counter, "t": 60}
 			if heavy:
 				shake = 5.0
 		_add_effect("hit_big" if heavy else "hit", center)
 		if heavy:
 			shake = 5.0
-		a.meter = minf(100.0, a.meter + dmg * 1.3)
-		v.meter = minf(100.0, v.meter + dmg * 0.7)
+		_gain(a, dmg * 1.3)
+		_gain(v, dmg * 0.7)
 		stage.cheer(0.6 if heavy else 0.3)
 		if v.combo >= 2:
 			combo_disp[a.idx] = {"n": v.combo, "t": 70, "pop": 4}
@@ -1469,6 +1485,8 @@ func _draw_hud() -> void:
 	# power meters
 	_draw_meter(Vector2(16, 256), p1, false)
 	_draw_meter(Vector2(W - 116, 256), p2, true)
+	_draw_meter2(Vector2(124, 256), p1, false)
+	_draw_meter2(Vector2(W - 184, 256), p2, true)
 	_draw_combo_counters()
 
 
@@ -1564,6 +1582,24 @@ func _draw_meter(pos: Vector2, f, flip: bool) -> void:
 	var label := "MAX" if full else Loc.t("POWER")
 	var lx := pos.x if not flip else pos.x + w - Loc.text_width(label)
 	Loc.draw_text(self, Vector2(lx, pos.y - 10), label, 1, Color(1, 1, 0.6) if full else Color(0.7, 0.8, 1.0), OUTLINE)
+
+
+## SUB gauge (second gauge), next to the power gauge.
+func _draw_meter2(pos: Vector2, f, flip: bool) -> void:
+	var w := 60.0
+	var m: float = f.meter2
+	draw_rect(Rect2(pos - Vector2(1, 1), Vector2(w + 2, 7)), OUTLINE)
+	draw_rect(Rect2(pos, Vector2(w, 5)), Color(0.1, 0.16, 0.12))
+	var full := m >= 100.0
+	var col := Color(0.35, 0.85, 0.4)
+	if full:
+		col = Color(0.6, 1.0, 0.55) if frame % 10 < 5 else Color(0.9, 1, 0.85)
+	var fw := roundf(w * m / 100.0)
+	var x := pos.x + (w - fw if flip else 0.0)
+	draw_rect(Rect2(x, pos.y, fw, 5), col)
+	var label := "SUB MAX" if full else "SUB"
+	var lx := pos.x if not flip else pos.x + w - Loc.text_width(label)
+	Loc.draw_text(self, Vector2(lx, pos.y - 10), label, 1, Color(0.85, 1, 0.6) if full else Color(0.6, 0.9, 0.65), OUTLINE)
 
 
 func _draw_announce() -> void:

@@ -362,15 +362,17 @@ func after_step(p1, p2) -> void:
 		# power gauge: 0 = refills to MAX a second after the super is over, 1 = always MAX, 2 = normal
 		match int(settings["meter"]):
 			0:
-				if f.meter < 100.0 and f.is_actionable() and not f.projectile_out:
+				if (f.meter < 100.0 or f.meter2 < 100.0) and f.is_actionable() and not f.projectile_out:
 					meter_t[i] += 1
 					if meter_t[i] >= 60:
 						f.meter = 100.0
+						f.meter2 = 100.0
 						meter_t[i] = 0
 				else:
 					meter_t[i] = 0
 			1:
 				f.meter = 100.0
+				f.meter2 = 100.0
 	_record_frames(p1.frame_code(), p2.frame_code())
 
 
