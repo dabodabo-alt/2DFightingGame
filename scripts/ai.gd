@@ -90,8 +90,11 @@ func think(me, opp, projectiles: Array) -> Dictionary:
 		if randf() < skill * 0.85:
 			var low: bool = opp.move.get("lvl", "mid") == "low"
 			var high: bool = opp.move.get("lvl", "mid") == "high"
-			_set_plan({"x": -fwd, "y": 1 if (low or (not high and randf() < 0.4)) else 0,
-				"jg": randf() < JG_RATE * skill}, 20)
+			# a grounded overhead sometimes fools it into crouching
+			var fooled: bool = high and not opp.airborne and randf() < 0.35
+			var until: int = int(opp.move["s"]) + int(opp.move["a"]) - int(opp.move_t) + 2
+			_set_plan({"x": -fwd, "y": 1 if (low or fooled or (not high and randf() < 0.4)) else 0,
+				"jg": randf() < JG_RATE * skill}, maxi(20, until))
 
 	# anti-air: rising uppercut or crouching heavy punch
 	if opp.airborne and not (opp.state in ["juggle", "ko", "air_reset"]) and dist < 78.0 and dist > 12.0 and opp.vel.y > -2.5:
@@ -154,6 +157,11 @@ func think(me, opp, projectiles: Array) -> Dictionary:
 		if dist < 30.0 and not opp.airborne and (opp.state == "idle" or opp.state == "crouch" or opp.guarding) and randf() < 0.05 * skill:
 			inp["lp"] = true
 			inp["lk"] = true
+			return inp
+		# overhead against someone crouching
+		if opp.crouching and not opp.airborne and dist < 50.0 and randf() < 0.03 * skill:
+			inp["x"] = fwd
+			inp["mp"] = true
 			return inp
 		if r < 0.10 + 0.08 * skill:
 			var st := _strength(dist)

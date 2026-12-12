@@ -48,6 +48,13 @@ const ITEMS := [
 	["EXIT TO TITLE", "", []],
 ]
 
+const LEVEL_INFO := {
+	"": ["-", Color(0.7, 0.7, 0.75)],
+	"mid": ["HIGH", Color(1, 0.92, 0.45)],        # 上段: any guard
+	"high": ["OVERHEAD", Color(1, 0.55, 0.3)],    # 中段: standing guard
+	"low": ["LOW", Color(0.5, 0.85, 1.0)],        # 下段: crouching guard
+	"throw": ["THROW", Color(1, 0.6, 0.95)],
+}
 const FM_CELLS := 70
 const FM_COLORS := [
 	Color(0.22, 0.2, 0.28),    # 0 neutral
@@ -68,6 +75,7 @@ var dmg_last := 0.0
 var dmg_combo := 0.0
 var dmg_max := 0.0
 var dmg_hits := 0
+var last_lvl := ""   # attack level of the last move that connected (hit or blocked), see LEVEL_INFO
 var scaling := 100
 
 # DUMMY GUARD = GUARD FROM 2ND HIT: the first hit lands, then the dummy blocks everything that isn't a true combo.
@@ -112,6 +120,7 @@ func reset_stats() -> void:
 	dmg_last = 0.0
 	dmg_combo = 0.0
 	dmg_hits = 0
+	last_lvl = ""
 	scaling = 100
 	history.clear()
 	fm_rows = [[], []]
@@ -532,7 +541,7 @@ func draw_hud(ci: CanvasItem, W: float, frame: int) -> void:
 			x = W - 12.0 - pw
 		_draw_damage(ci, Vector2(x, top), pw)
 		if pos == 1:
-			hist_top = top + 62.0
+			hist_top = top + 72.0
 	if int(settings["history"]) == 1:
 		_draw_history(ci, Vector2(12, hist_top))
 	var hint := Loc.t("ESC: SETTINGS   R: RESET   F1: REC   F2: PLAY   F3: KEYS")
@@ -563,19 +572,21 @@ func _panel(ci: CanvasItem, r: Rect2) -> void:
 
 
 func _draw_damage(ci: CanvasItem, p: Vector2, w: float) -> void:
-	_panel(ci, Rect2(p, Vector2(w, 56)))
+	_panel(ci, Rect2(p, Vector2(w, 66)))
 	var rows := [
 		["DAMAGE", "%.1f" % dmg_last],
 		["COMBO DAMAGE", "%.1f" % dmg_combo],
 		["MAX COMBO", "%.1f" % dmg_max],
 		["HITS", str(dmg_hits)],
 		["SCALING", str(scaling) + "%"],
+		["ATTACK LEVEL", Loc.t(LEVEL_INFO[last_lvl][0])],
 	]
 	for i in rows.size():
 		var y := p.y + 4.0 + i * 10.0
 		Loc.draw_text(ci, Vector2(p.x + 5, y), Loc.t(rows[i][0]), 1, Color(0.8, 0.85, 1.0), OUTLINE)
 		var v: String = rows[i][1]
-		Loc.draw_text(ci, Vector2(p.x + w - 5 - Loc.text_width(v), y), v, 1, Color(1, 0.92, 0.45), OUTLINE)
+		Loc.draw_text(ci, Vector2(p.x + w - 5 - Loc.text_width(v), y), v, 1,
+			LEVEL_INFO[last_lvl][1] if i == 5 else Color(1, 0.92, 0.45), OUTLINE)
 
 
 func _draw_history(ci: CanvasItem, p: Vector2) -> void:

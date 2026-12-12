@@ -16,7 +16,9 @@ const BUTTONS := ["hp", "mp", "lp", "hk", "mk", "lk"]   # strongest first (wins 
 ## (the press frame counts as frame 1), a = active frames, r = recovery frames, SF-style total = s + a + r + 1
 ## hs / bs are chosen so that advantage on hit = hs - (a - 1 + r) and on block = bs - (a - 1 + r)
 ## box = hitbox [x, y, w, h] relative to feet, facing right
-## dmg (HP 100 = full bar) / hs (hitstun) / bs (blockstun) / push / lvl (mid, low, high) / stop (hitstop)
+## dmg (HP 100 = full bar) / hs (hitstun) / bs (blockstun) / push / lvl / stop (hitstop)
+## lvl (as in Street Fighter): "mid" = 上段, blocked standing or crouching; "high" = 中段 (overhead), must be
+## blocked standing; "low" = 下段, must be blocked crouching.
 ## Every grounded normal (st_* / cr_*) can be cancelled into a special move on hit or block.
 ## Light = fast & safe & weak, Heavy = slow & punishable & strong, Medium = in between.
 const MOVES := {
@@ -34,6 +36,9 @@ const MOVES := {
 		"dmg": 6, "hs": 21, "bs": 15, "push": 3.5, "lvl": "mid", "stop": 8},
 	"st_hk": {"s": 8, "a": 4, "r": 20, "p1": "hk1", "p2": "hk2", "box": [14, -57, 32, 15],
 		"dmg": 10, "hs": 27, "bs": 22, "push": 5.5, "lvl": "mid", "stop": 11},
+	# --- overhead (6+MP): slow enough to react to, beats crouching guard, cannot be cancelled into specials
+	"ov_mp": {"s": 18, "a": 3, "r": 17, "p1": "ov1", "p2": "ov2", "p3": "ov3", "box": [12, -62, 25, 34],
+		"dmg": 6, "hs": 21, "bs": 15, "push": 3.0, "lvl": "high", "stop": 9},
 	# --- crouching punches
 	"cr_lp": {"s": 2, "a": 2, "r": 7, "p1": "crouch", "p2": "clp2", "box": [12, -42, 19, 9],
 		"dmg": 3, "hs": 12, "bs": 10, "push": 2.5, "lvl": "mid", "stop": 6, "crouch": true},
@@ -651,7 +656,11 @@ func _ground_control(dir: int, special: String, opp) -> void:
 		_start_throw(dir)
 		return
 	if buf_btn != "":
-		_start_move(("cr_" if crouching else "st_") + _take_button())
+		var btn := _take_button()
+		if dir == 6 and btn == "mp":
+			_start_move("ov_mp")
+			return
+		_start_move(("cr_" if crouching else "st_") + btn)
 		return
 	if not crouching and (_double_tap(6) or inp_dash == "f"):
 		_start_dash(true)
@@ -826,6 +835,8 @@ func _attack_step(special: String) -> void:
 	if _is_normal() and move_hit and move_t <= s + a + 8:
 		if (_punch_buffered() or _kick_buffered() or special != "") and _try_special(special):
 			return
+	if move_name == "ov_mp" and move_t == s - 1:
+		vel.x = 2.4 * facing   # small step in with the chop
 	if move_t == s + 1:
 		if move_name == "fireball" or move_name == "super":
 			events.append({"type": "projectile", "super": move_name == "super", "str": move_str})

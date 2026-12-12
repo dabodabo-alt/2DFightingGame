@@ -80,15 +80,20 @@ const CHAR_ROWS := [
 
 const BASIC_ROWS := [
 	["4 / 1", ["GUARD", "ガード", "가드", "防御"], [
-		"Hold back. Lows: down-back. Jump attacks: back (standing)",
-		"後ろを押す。下段は後ろ斜め下、ジャンプ攻撃は後ろ（立ち）で防ぐ",
-		"뒤를 누른다. 하단은 뒤아래, 점프 공격은 뒤(서서)로 막는다",
-		"按后。下段用后下，跳跃攻击用后（站立）防御"]],
+		"High: either. Overhead: back (standing). Low: down-back",
+		"上段は両方で、中段は後ろ（立ち）、下段は後ろ斜め下で防ぐ",
+		"상단은 둘 다, 중단은 뒤(서서), 하단은 뒤아래로 막는다",
+		"上段皆可，中段用后（站立），下段用后下防御"]],
 	[["4 / 1 JUST IN TIME", "直前に 4 / 1", "직전에 4 / 1", "命中前 4 / 1"], ["JUST GUARD", "ジャストガード", "저스트 가드", "精准防御"], [
 		"Press back within 5F before impact: no chip, SUB gauge +15",
 		"当たる直前5F以内に後ろを入れる。削りなし・硬直短い・SUB+15",
 		"맞기 직전 5F 안에 뒤를 입력. 깎임 없음·경직 짧음·SUB+15",
 		"命中前5帧内按后。无削血·硬直短·SUB+15"]],
+	["6+MP", ["OVERHEAD", "中段攻撃", "중단 공격", "中段攻击"], [
+		"Beats crouching guard. Slow (20F), can't be cancelled",
+		"しゃがみガードを崩す。発生20Fと遅く、キャンセル不可",
+		"앉아 가드를 무너뜨린다. 발생 20F로 느리고 캔슬 불가",
+		"破蹲防。发生20帧较慢，不可取消"]],
 	["LP+LK", ["THROW", "投げ", "잡기", "投技"], [
 		"Up close. Beats guard, 12 dmg, no tech-roll knockdown",
 		"近くで。ガード不能、ダメージ12、受け身不可ダウン",

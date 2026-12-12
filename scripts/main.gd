@@ -915,6 +915,7 @@ func _throw_land(a, v, dir: int) -> void:
 	_gain_sub(v, SUB_HURT)
 	stage.cheer(0.8)
 	if training and v == p2:
+		tr.last_lvl = "throw"
 		tr.on_hit(1, dmg, 1.0)
 	if v.hp <= 0.0 and not v.no_ko:
 		hitstop = 40
@@ -1100,6 +1101,8 @@ func _apply_attack(a, v, m: Dictionary, center: Vector2, dir: int, from_proj: bo
 		counter = _counter_kind(v)
 	var lvl: String = m.get("lvl", "mid")
 	var push: float = m["push"]
+	if training and v == p2:
+		tr.last_lvl = lvl
 	if v.can_block(lvl) and v.is_just_guard():
 		v.apply_just_guard(dir, int(m["bs"]), push)
 		push *= Fighter.JG_PUSH   # the attacker's pushback in the corner shrinks too
@@ -1142,7 +1145,7 @@ func _apply_attack(a, v, m: Dictionary, center: Vector2, dir: int, from_proj: bo
 		# air reset: normals (ground or jumping) that hit an airborne opponent don't knock down.
 		# Specials / supers / fireballs / knockdown normals still do, and so does hitting a falling uppercut.
 		var air_reset: bool = v.airborne and v.state != "juggle" and not kd and not from_proj \
-			and (a._is_normal() or a.move_name.begins_with("j_")) \
+			and (a._is_normal() or a.move_name.begins_with("j_") or a.move_name == "ov_mp") \
 			and not (v.state == "attack" and str(v.move_name).begins_with("upper"))
 		v.apply_hit(dir, dmg, hs, hit_push, kd, air_reset)
 		# hard knockdown (no rise input): supers, and knockdown normals (sweep) landing as a special counter
