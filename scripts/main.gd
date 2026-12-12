@@ -98,8 +98,8 @@ var combo_disp: Array = [{"n": 0, "t": 0}, {"n": 0, "t": 0}]
 var counter_disp: Array = [{"k": "", "t": 0}, {"k": "", "t": 0}]
 var inputs: Array = [{}, {}]
 var prev_raw: Array = [{}, {}]
-# menu auto-repeat: holding up/down for 1 second keeps moving the cursor (every REPEAT_RATE frames)
-const REPEAT_DELAY := 60
+# menu auto-repeat: holding up/down for 0.5 seconds keeps moving the cursor (every REPEAT_RATE frames)
+const REPEAT_DELAY := 30
 const REPEAT_RATE := 6
 var hold_t: Array = [{"u": 0, "d": 0}, {"u": 0, "d": 0}]
 var prev_keys := {}

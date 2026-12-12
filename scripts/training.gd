@@ -26,7 +26,7 @@ const REVERSAL_LABELS := ["ST.LP", "ST.MP", "ST.HP", "ST.LK", "ST.MK", "ST.HK",
 ## [label, setting key, choices]  (empty key = action item)
 const ITEMS := [
 	["DUMMY ACTION", "dummy", ["STAND", "CROUCH", "JUMP"]],
-	["DUMMY GUARD", "guard", ["OFF", "ALL", "AFTER HIT", "JUST GUARD"]],
+	["DUMMY GUARD", "guard", ["OFF", "GUARD ALL", "JUST GUARD ALL", "GUARD FROM 2ND HIT"]],
 	["DUMMY THROW TECH", "tech", ["OFF", "ON"]],
 	["DUMMY WAKEUP", "wake", ["NORMAL", "QUICK RISE", "BACK RISE", "FORWARD RISE", "RANDOM", "SPECIFIC MOVE"]],
 	["REVERSAL MOVE", "rev_move", REVERSAL_LABELS],
@@ -70,7 +70,7 @@ var dmg_max := 0.0
 var dmg_hits := 0
 var scaling := 100
 
-# DUMMY GUARD = AFTER HIT: the first hit lands, then the dummy blocks everything that isn't a true combo.
+# DUMMY GUARD = GUARD FROM 2ND HIT: the first hit lands, then the dummy blocks everything that isn't a true combo.
 # It goes back to "not guarding" after GUARD_RESET frames in neutral with no attack coming.
 const GUARD_RESET := 60
 var guard_armed := false
@@ -299,7 +299,7 @@ func dummy_input(me, opp) -> Dictionary:
 				inp["y"] = -1
 	var threat: bool = (opp.state == "attack" and absf(opp.pos.x - me.pos.x) < 140.0) or opp.projectile_out
 	var guard_mode := int(settings["guard"])
-	if guard_mode != 2:
+	if guard_mode != 3:
 		guard_armed = false
 	elif guard_armed:
 		# disarm once things have been quiet for a while (the player is starting a new exchange)
@@ -309,8 +309,8 @@ func dummy_input(me, opp) -> Dictionary:
 			guard_calm += 1
 			if guard_calm >= GUARD_RESET:
 				guard_armed = false
-	inp["jg"] = guard_mode == 3
-	var guarding := guard_mode == 1 or guard_mode == 3 or (guard_mode == 2 and guard_armed)
+	inp["jg"] = guard_mode == 2
+	var guarding := guard_mode == 1 or guard_mode == 2 or (guard_mode == 3 and guard_armed)
 	if guarding and not me.airborne:
 		if threat:
 			inp["x"] = -fwd

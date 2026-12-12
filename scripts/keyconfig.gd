@@ -42,7 +42,7 @@ func update(inputs: Array = []) -> void:
 	if waiting:
 		wait_t += 1
 		return
-	# holding up/down for 1 second auto-repeats (the first press comes from on_event)
+	# holding up/down for 0.5 seconds auto-repeats (the first press comes from on_event)
 	for inp in inputs:
 		if inp.get("up_rep", false):
 			idx = (idx + row_count() - 1) % row_count()
