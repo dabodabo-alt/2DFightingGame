@@ -129,6 +129,15 @@ const ROLL_CATCH_RANGE := 110.0
 const ROLL_CATCH_STUN := 32
 const ROLL_CENTER := Vector2(3, -15)   # rotation centre of the "roll" pose
 
+## Just guard: press back (or down-back) within JG_WINDOW frames before an attack connects. Holding back is
+## a normal guard. A press within JG_LOCK frames of the previous press in the same direction doesn't count
+## (no mashing); a successful just guard lifts that lock, so every hit of a string can be just guarded.
+## Counted in real frames (hitstop / super flash included). The CPU and the dummy decide with inp["jg"].
+const JG_WINDOW := 5
+const JG_LOCK := 15
+const JG_STUN := 4         # block stun is this much shorter than a normal guard
+const JG_PUSH := 0.5       # slides back this fraction of a normal guard
+
 ## Air reset (like SF4 / SFV / SF6): a normal that hits an airborne opponent (anti-air or air-to-air) does not
 ## knock down. The victim flips in the air, is invincible until landing, and lands on its feet with
 ## AIR_RESET_LAND frames of landing recovery. Special moves, supers, throws and knockdown normals still knock down.
@@ -168,6 +177,10 @@ var air_attacked := false
 var airborne := false
 var crouching := false
 var guarding := false
+var jg_x := 0                       # horizontal direction (screen) held last frame
+var jg_age := {-1: 99, 1: 99}       # frames since each direction was last pressed
+var jg_ok := {-1: false, 1: false}  # that press counts for a just guard (not mashed)
+var jg_cpu := -1                    # CPU / dummy: 1 = just guards, 0 = doesn't; -1 = judged by timing
 var stun := 0
 var invuln := 0
 var hit_flash := 0
@@ -222,6 +235,9 @@ func reset_round(x: float, face: int) -> void:
 	invuln = 0
 	combo = 0
 	history.clear()
+	jg_x = 0
+	jg_cpu = -1
+	_jg_reset()
 	buf_btn = ""
 	buf_t = 0
 	throw_input = 0
@@ -394,6 +410,15 @@ func feed_input(inp: Dictionary, decay: bool) -> void:
 	history.append(dir)
 	if history.size() > 40:
 		history.pop_front()
+	# just guard: fresh presses are tracked by screen direction, so a side switch is never a "press"
+	var rx: int = int(inp["x"])
+	for side in [-1, 1]:
+		jg_age[side] = mini(int(jg_age[side]) + 1, 99)
+	if rx != 0 and rx != jg_x:
+		jg_ok[rx] = int(jg_age[rx]) >= JG_LOCK
+		jg_age[rx] = 0
+	jg_x = rx
+	jg_cpu = int(inp["jg"]) if inp.has("jg") else -1
 	# button buffer: remember the strongest button pressed in the last 6 frames
 	var pressed := ""
 	for b in BUTTONS:
@@ -899,6 +924,25 @@ func can_block(level: String) -> bool:
 	if level == "high":
 		return d == 4
 	return d == 4 or d == 1
+
+
+func _jg_reset() -> void:
+	jg_age = {-1: 99, 1: 99}
+	jg_ok = {-1: false, 1: false}
+
+
+## Was this guard (can_block already true) entered just in time?
+func is_just_guard() -> bool:
+	if jg_cpu >= 0:
+		return jg_cpu == 1
+	return jg_x != 0 and bool(jg_ok[jg_x]) and int(jg_age[jg_x]) < JG_WINDOW
+
+
+## No chip damage, shorter block stun and less pushback than a normal guard.
+func apply_just_guard(dir: int, bs: int, push: float) -> void:
+	apply_block(dir, maxi(1, bs - JG_STUN), push * JG_PUSH, 0.0)
+	hit_flash = 4
+	_jg_reset()
 
 
 func apply_block(dir: int, bs: int, push: float, chip: float) -> void:

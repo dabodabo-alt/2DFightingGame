@@ -38,7 +38,7 @@ const COUNTER_HS := {"nc": 2, "sc": 4}
 const COUNTER_STOP := {"nc": 2, "sc": 4}       # extra hitstop (feel only; both sides freeze)
 const COUNTER_DMG := 1.2
 const COUNTER_METER := {"nc": 0.0, "sc": 5.0}  # extra power gauge for the attacker
-const COUNTER_TEXT := {"nc": "COUNTER", "sc": "SPECIAL COUNTER", "catch": "ROLL CATCH"}
+const COUNTER_TEXT := {"nc": "COUNTER", "sc": "SPECIAL COUNTER", "catch": "ROLL CATCH", "jg": "JUST GUARD"}
 const OUTLINE := Color(0.1, 0.06, 0.13)
 
 ## Key bindings live in config.gd (editable in the key config, F3).
@@ -618,7 +618,7 @@ func _training_reset() -> void:
 const SUB_HURT := 1.5      # each hit taken (strikes, projectiles, throws)
 const SUB_GUARD := 3.0     # each blocked hit (strikes and projectiles)
 const SUB_TECH := 8.0      # breaking a throw (not when both throw at once)
-const SUB_JUST := 15.0     # just guard (planned; not in the game yet)
+const SUB_JUST := 15.0     # just guard (instead of SUB_GUARD)
 const SUB_SEGMENTS := 3    # the gauge is split into this many stocks
 
 
@@ -1100,7 +1100,17 @@ func _apply_attack(a, v, m: Dictionary, center: Vector2, dir: int, from_proj: bo
 		counter = _counter_kind(v)
 	var lvl: String = m.get("lvl", "mid")
 	var push: float = m["push"]
-	if v.can_block(lvl):
+	if v.can_block(lvl) and v.is_just_guard():
+		v.apply_just_guard(dir, int(m["bs"]), push)
+		push *= Fighter.JG_PUSH   # the attacker's pushback in the corner shrinks too
+		hitstop = maxi(hitstop, 10)
+		sfx.play("just")
+		_add_effect("just", center)
+		counter_disp[v.idx] = {"k": "jg", "t": 60}
+		_gain(a, 2.0)
+		_gain(v, 4.0)
+		_gain_sub(v, SUB_JUST)
+	elif v.can_block(lvl):
 		v.apply_block(dir, int(m["bs"]), push, float(m.get("chip", 0.0)))
 		hitstop = maxi(hitstop, 6)
 		sfx.play("block")
@@ -1287,6 +1297,8 @@ func _effect_life(kind: String) -> int:
 			return 12
 		"ring":
 			return 40
+		"just":
+			return 16
 	return 10
 
 
@@ -1444,6 +1456,12 @@ func _draw_effects(cx: float, shy: float) -> void:
 					var r1 := rad * (1.0 if i % 2 == 0 else 0.6)
 					draw_line(s + d * rad * 0.35, s + d * r1, col, 1.5 if big else 1.0)
 					draw_line(s + d * rad * 0.35, s + d * r1 * 0.8, Color(1, 1, 0.9, 1.0 - prog), 0.5)
+			"just":
+				var fade := 1.0 - t / 16.0
+				draw_arc(s, 5.0 + t * 1.8, 0.0, TAU, 28, Color(1, 1, 1, fade), 2.0)
+				draw_arc(s, 3.0 + t * 1.1, 0.0, TAU, 24, Color(0.45, 1.0, 0.6, fade), 2.0)
+				if t < 5:
+					draw_circle(s, 6.0 - t, Color.WHITE)
 			"block":
 				var r := 4.0 + t * 1.6
 				var col := Color(0.5, 0.9, 1.0, 1.0 - t / 10.0)
@@ -1552,6 +1570,8 @@ func _draw_combo_counters() -> void:
 			col = Color(1, 0.35, 0.3, a) if frame % 8 < 5 else Color(1, 0.75, 0.3, a)
 		elif k == "catch":
 			col = Color(0.45, 0.85, 1.0, a)
+		elif k == "jg":
+			col = Color(0.55, 1.0, 0.6, a) if frame % 8 < 5 else Color(1, 1, 1, a)
 		var w := Loc.text_width(txt, 1)
 		var x := 12.0
 		if i == 0 and training and int(tr.settings["history"]) == 1:

@@ -2,6 +2,8 @@ extends RefCounted
 ## Simple CPU opponent. Produces the same input dictionary a human player would
 ## (six attack buttons: lp mp hp lk mk hk, plus "special" / "str" shortcuts for special moves).
 
+const JG_RATE := 0.25      # share of its guards that are just guards (times skill)
+
 var skill := 0.65          # 0.0 (easy) .. 1.0 (hard)
 var hold := 0
 var plan := {}
@@ -10,7 +12,7 @@ var handled_proj := -1
 
 
 func _neutral() -> Dictionary:
-	return {"x": 0, "y": 0, "special": "", "str": "m", "dash": "",
+	return {"x": 0, "y": 0, "special": "", "str": "m", "dash": "", "jg": false,
 		"lp": false, "mp": false, "hp": false, "lk": false, "mk": false, "hk": false}
 
 
@@ -80,7 +82,7 @@ func think(me, opp, projectiles: Array) -> Dictionary:
 			if roll < 0.3 * skill + 0.1:
 				_set_plan({"x": fwd, "y": -1}, 1)
 			elif roll < 0.85:
-				_set_plan({"x": -fwd, "y": 0}, 34)
+				_set_plan({"x": -fwd, "y": 0, "jg": randf() < JG_RATE * skill}, 34)
 
 	# incoming attack: try to block
 	if opp.state == "attack" and int(opp.move_serial) != handled_serial and dist < 115.0:
@@ -88,7 +90,8 @@ func think(me, opp, projectiles: Array) -> Dictionary:
 		if randf() < skill * 0.85:
 			var low: bool = opp.move.get("lvl", "mid") == "low"
 			var high: bool = opp.move.get("lvl", "mid") == "high"
-			_set_plan({"x": -fwd, "y": 1 if (low or (not high and randf() < 0.4)) else 0}, 20)
+			_set_plan({"x": -fwd, "y": 1 if (low or (not high and randf() < 0.4)) else 0,
+				"jg": randf() < JG_RATE * skill}, 20)
 
 	# anti-air: rising uppercut or crouching heavy punch
 	if opp.airborne and not (opp.state in ["juggle", "ko", "air_reset"]) and dist < 78.0 and dist > 12.0 and opp.vel.y > -2.5:
@@ -113,6 +116,7 @@ func think(me, opp, projectiles: Array) -> Dictionary:
 		hold -= 1
 		inp["x"] = plan.get("x", 0)
 		inp["y"] = plan.get("y", 0)
+		inp["jg"] = plan.get("jg", false)
 		return inp
 
 	# super when charged

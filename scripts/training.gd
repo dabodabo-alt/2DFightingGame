@@ -26,7 +26,7 @@ const REVERSAL_LABELS := ["ST.LP", "ST.MP", "ST.HP", "ST.LK", "ST.MK", "ST.HK",
 ## [label, setting key, choices]  (empty key = action item)
 const ITEMS := [
 	["DUMMY ACTION", "dummy", ["STAND", "CROUCH", "JUMP"]],
-	["DUMMY GUARD", "guard", ["OFF", "ALL", "AFTER HIT"]],
+	["DUMMY GUARD", "guard", ["OFF", "ALL", "AFTER HIT", "JUST GUARD"]],
 	["DUMMY THROW TECH", "tech", ["OFF", "ON"]],
 	["DUMMY WAKEUP", "wake", ["NORMAL", "QUICK RISE", "BACK RISE", "FORWARD RISE", "RANDOM", "SPECIFIC MOVE"]],
 	["REVERSAL MOVE", "rev_move", REVERSAL_LABELS],
@@ -284,7 +284,7 @@ func _reversal(me, inp: Dictionary) -> bool:
 
 
 func dummy_input(me, opp) -> Dictionary:
-	var inp := {"x": 0, "y": 0, "p": false, "k": false, "special": ""}
+	var inp := {"x": 0, "y": 0, "p": false, "k": false, "special": "", "jg": false}
 	var wk := _wake_choice(me)
 	if wk != "":
 		inp["rise"] = wk
@@ -309,7 +309,8 @@ func dummy_input(me, opp) -> Dictionary:
 			guard_calm += 1
 			if guard_calm >= GUARD_RESET:
 				guard_armed = false
-	var guarding := guard_mode == 1 or (guard_mode == 2 and guard_armed)
+	inp["jg"] = guard_mode == 3
+	var guarding := guard_mode == 1 or guard_mode == 3 or (guard_mode == 2 and guard_armed)
 	if guarding and not me.airborne:
 		if threat:
 			inp["x"] = -fwd
