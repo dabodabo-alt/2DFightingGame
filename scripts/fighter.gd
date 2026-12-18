@@ -152,10 +152,10 @@ const JG_LOCK := 15
 const JG_STUN := 4         # block stun is this much shorter than a normal guard
 const JG_PUSH := 0.5       # slides back this fraction of a normal guard
 
-## RESET STRIKE (SUB gauge): HP+HK within RISE_PAIR frames, kept SUB_BUF frames. Allowed in block stun and in
-## the first WAKE_SUB free frames after a getup (press it during the getup).
+## RESET STRIKE (SUB gauge): HP+HK within RISE_PAIR frames (kept SUB_BUF frames; pressed while knocked down it
+## is kept until the getup), or both held. Allowed in block stun and in the first WAKE_SUB free frames after a getup.
 const SUB_STOCK := 100.0 / 3.0
-const SUB_BUF := 6
+const SUB_BUF := 10
 const WAKE_SUB := 4
 
 ## Air reset (like SF4 / SFV / SF6): a normal that hits an airborne opponent (anti-air or air-to-air) does not
@@ -493,8 +493,8 @@ func feed_input(inp: Dictionary, decay: bool) -> void:
 	sub_hold = bool(inp.get("srhold", false))
 	if newly and int(btn_age["hp"]) <= RISE_PAIR and int(btn_age["hk"]) <= RISE_PAIR:
 		sub_buf = SUB_BUF
-	elif decay and sub_buf > 0:
-		sub_buf -= 1
+	elif decay and sub_buf > 0 and not (state in ["juggle", "down", "getup"]):
+		sub_buf -= 1   # a press while knocked down is kept until the getup
 	# throw = light punch + light kick within 2 frames of each other
 	lp_age = 0 if inp.get("lp", false) else mini(lp_age + 1, 99)
 	lk_age = 0 if inp.get("lk", false) else mini(lk_age + 1, 99)
@@ -695,6 +695,11 @@ func _ground_control(dir: int, special: String, opp) -> void:
 	if throw_input > 0 and not crouching:
 		_start_throw(dir)
 		return
+	if sub_buf >= SUB_BUF and (buf_btn == "hp" or buf_btn == "hk"):
+		# HP+HK pressed together in neutral is an early RESET STRIKE input, not st.HP: it stays buffered
+		# (SUB_BUF frames) and fires if a block stun starts in time; meanwhile the fighter keeps guarding
+		buf_btn = ""
+		buf_t = 0
 	if buf_btn != "":
 		var btn := _take_button()
 		if dir == 6 and btn == "mp":
