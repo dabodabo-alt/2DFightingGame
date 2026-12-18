@@ -58,7 +58,9 @@ func think(me, opp, projectiles: Array) -> Dictionary:
 	# jump-in: attack on the way down
 	if me.state == "air":
 		if not me.air_attacked and dist < 58.0 and me.vel.y > -1.5:
-			inp[["mk", "hk", "hp"][randi() % 3]] = true
+			# right above or already past the opponent: j.MK, the cross-up
+			var over: bool = dist < 18.0 or fwd != int(me.facing)
+			inp["mk" if over else ["mk", "hk", "hp"][randi() % 3]] = true
 		return inp
 
 	# confirm a landed normal into a special
@@ -94,7 +96,7 @@ func think(me, opp, projectiles: Array) -> Dictionary:
 			var fooled: bool = high and not opp.airborne and randf() < 0.35
 			var until: int = int(opp.move["s"]) + int(opp.move["a"]) - int(opp.move_t) + 2
 			_set_plan({"x": -fwd, "y": 1 if (low or fooled or (not high and randf() < 0.4)) else 0,
-				"jg": randf() < JG_RATE * skill}, maxi(20, until))
+				"jg": randf() < JG_RATE * skill, "read": randf() < 0.3 + 0.5 * skill}, maxi(20, until))
 
 	# anti-air: rising uppercut or crouching heavy punch
 	if opp.airborne and not (opp.state in ["juggle", "ko", "air_reset"]) and dist < 78.0 and dist > 12.0 and opp.vel.y > -2.5:
@@ -118,6 +120,9 @@ func think(me, opp, projectiles: Array) -> Dictionary:
 	if hold > 0:
 		hold -= 1
 		inp["x"] = plan.get("x", 0)
+		# a jump attack crossing over: guard the new side only if it reads the cross-up
+		if plan.has("read") and plan["read"] and opp.airborne and int(plan["x"]) != 0:
+			inp["x"] = -fwd
 		inp["y"] = plan.get("y", 0)
 		inp["jg"] = plan.get("jg", false)
 		return inp

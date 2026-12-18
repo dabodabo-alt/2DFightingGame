@@ -1107,7 +1107,7 @@ func _apply_attack(a, v, m: Dictionary, center: Vector2, dir: int, from_proj: bo
 	super_hitter = a if bool(m.get("super", false)) else null
 	if training and v == p2:
 		tr.last_lvl = lvl
-	if v.can_block(lvl) and v.is_just_guard():
+	if v.can_block(lvl, dir) and v.is_just_guard():
 		v.apply_just_guard(dir, int(m["bs"]), push)
 		push *= Fighter.JG_PUSH   # the attacker's pushback in the corner shrinks too
 		hitstop = maxi(hitstop, 10)
@@ -1117,7 +1117,7 @@ func _apply_attack(a, v, m: Dictionary, center: Vector2, dir: int, from_proj: bo
 		_gain(a, 2.0)
 		_gain(v, 4.0)
 		_gain_sub(v, SUB_JUST)
-	elif v.can_block(lvl):
+	elif v.can_block(lvl, dir):
 		v.apply_block(dir, int(m["bs"]), push, float(m.get("chip", 0.0)))
 		hitstop = maxi(hitstop, 6)
 		sfx.play("block")

@@ -62,7 +62,9 @@ const MOVES := {
 		"dmg": 8.5, "hs": 20, "bs": 14, "push": 3.0, "lvl": "high", "stop": 10, "air": true},
 	"j_lk": {"s": 2, "a": 8, "r": 0, "p1": "jump", "p2": "jlk", "box": [6, -36, 22, 14],
 		"dmg": 4, "hs": 14, "bs": 10, "push": 2.0, "lvl": "high", "stop": 6, "air": true},
-	"j_mk": {"s": 4, "a": 6, "r": 0, "p1": "jump", "p2": "jmk", "box": [10, -36, 25, 14],
+	# j.MK crosses up: the hitbox also covers the hip / back of the body, so it hits an opponent it has just
+	# passed over (who must then guard the other way)
+	"j_mk": {"s": 4, "a": 6, "r": 0, "p1": "jump", "p2": "jmk", "box": [-18, -36, 53, 14], "cross": true,
 		"dmg": 6, "hs": 17, "bs": 12, "push": 2.5, "lvl": "high", "stop": 8, "air": true},
 	"j_hk": {"s": 7, "a": 7, "r": 0, "p1": "jump", "p2": "jhk", "box": [10, -34, 30, 16],
 		"dmg": 8.5, "hs": 20, "bs": 14, "push": 3.0, "lvl": "high", "stop": 10, "air": true},
@@ -924,17 +926,26 @@ func hurtbox() -> Rect2:
 
 # ------------------------------------------------------------------ getting hit
 
-func can_block(level: String) -> bool:
+## away = screen direction away from the attacker (the way the hit pushes, Main passes it). Guarding means
+## holding that way, judged on the stick as it is now, not on `facing`: a cross-up switches sides at the last
+## moment, so "back" is suddenly the other way (as in Street Fighter). away = 0: use facing (older callers).
+func can_block(level: String, away: int = 0) -> bool:
 	if not (state == "idle" or state == "walk" or state == "crouch" or state == "blockstun"):
 		return false
 	if airborne or history.is_empty():
 		return false
 	var d: int = history[history.size() - 1]
+	var back := d == 4 or d == 1
+	if away != 0:
+		back = jg_x == away
+	var down := d <= 3
+	if not back:
+		return false
 	if level == "low":
-		return d == 1
+		return down
 	if level == "high":
-		return d == 4
-	return d == 4 or d == 1
+		return not down
+	return true
 
 
 func _jg_reset() -> void:
