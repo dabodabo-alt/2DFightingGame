@@ -2,6 +2,7 @@ extends RefCounted
 ## Simple CPU opponent. Produces the same input dictionary a human player would
 ## (six attack buttons: lp mp hp lk mk hk, plus "special" / "str" shortcuts for special moves).
 
+const STEP_RATE := 0.3     # chance to PHANTOM STEP through an incoming fireball when it has two stocks (times skill)
 const SUB_RATE := 0.02     # chance per block-stun frame to use RESET STRIKE when it has a stock (times skill)
 const JG_RATE := 0.25      # share of its guards that are just guards (times skill)
 
@@ -88,6 +89,11 @@ func think(me, opp, projectiles: Array) -> Dictionary:
 		var rel: float = float(pr["x"]) - me.pos.x
 		if rel * float(pr["vx"]) < 0.0 and absf(rel) < 150.0 and int(pr["id"]) != handled_proj:
 			handled_proj = int(pr["id"])
+			if me.meter2 >= 66.6 and absf(rel) < 110.0 and randf() < STEP_RATE * skill:
+				inp["mp"] = true
+				inp["mk"] = true
+				inp["x"] = fwd
+				return inp
 			var roll := randf()
 			if roll < 0.3 * skill + 0.1:
 				_set_plan({"x": fwd, "y": -1}, 1)

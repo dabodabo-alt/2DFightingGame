@@ -157,6 +157,17 @@ const JG_PUSH := 0.5       # slides back this fraction of a normal guard
 const SUB_STOCK := 100.0 / 3.0
 const SUB_BUF := 10
 const WAKE_SUB := 4
+## PHANTOM STEP (SUB x2): MP+MK in neutral (standing or crouching); back (4 / 1 / 7) steps backward, otherwise
+## forward. Fully invincible (strikes, projectiles and throws) while moving, passes through the opponent, then
+## STEP_RECOVERY frames in which it can be hit and thrown. MP+MK within RISE_PAIR frames, kept STEP_BUF frames.
+const STEP_STOCK := 200.0 / 3.0
+const STEP_FRAMES := 14
+const STEP_SPEED := 11.0      # speed falls off linearly: about 82 units in all
+const STEP_RECOVERY := 10
+const STEP_BUF := 4
+var step_buf := 0
+var step_back := false
+var ghosts: Array = []        # PHANTOM STEP afterimages: {"x", "y", "pose", "f", "t"} (newest first)
 var anim_slow := 1.0   # set by main: pose blending is slowed during the RESET STRIKE slow motion
 
 ## Air reset (like SF4 / SFV / SF6): a normal that hits an airborne opponent (anti-air or air-to-air) does not
@@ -265,6 +276,8 @@ func reset_round(x: float, face: int) -> void:
 	jg_cpu = -1
 	sub_buf = 0
 	sub_hold = false
+	step_buf = 0
+	ghosts.clear()
 	wake_free = 0
 	strike_inv = 0
 	_jg_reset()
@@ -317,6 +330,10 @@ func step(inp: Dictionary, opp) -> void:
 		strike_inv -= 1
 	if wake_free > 0:
 		wake_free -= 1
+	for g in ghosts:
+		g["t"] = int(g["t"]) + 1
+	while ghosts.size() > 0 and int(ghosts[ghosts.size() - 1]["t"]) > 10:
+		ghosts.pop_back()
 	if absf(pushback) > 0.05:
 		pos.x += pushback
 		pushback *= 0.8
@@ -347,6 +364,8 @@ func step(inp: Dictionary, opp) -> void:
 			_dash_step(true)
 		"dash_b":
 			_dash_step(false)
+		"qstep":
+			_qstep_step(opp)
 		"throw":
 			_throw_step(opp)
 		"thrown":
@@ -496,6 +515,11 @@ func feed_input(inp: Dictionary, decay: bool) -> void:
 		sub_buf = SUB_BUF
 	elif decay and sub_buf > 0 and not (state in ["juggle", "down", "getup"]):
 		sub_buf -= 1   # a press while knocked down is kept until the getup
+	# PHANTOM STEP = MP + MK within RISE_PAIR frames of each other
+	if newly and int(btn_age["mp"]) <= RISE_PAIR and int(btn_age["mk"]) <= RISE_PAIR:
+		step_buf = STEP_BUF
+	elif decay and step_buf > 0:
+		step_buf -= 1
 	# throw = light punch + light kick within 2 frames of each other
 	lp_age = 0 if inp.get("lp", false) else mini(lp_age + 1, 99)
 	lk_age = 0 if inp.get("lk", false) else mini(lk_age + 1, 99)
@@ -528,6 +552,37 @@ func _start_dash(forward: bool) -> void:
 		throw_protect = BACKSTEP_FRAMES
 	events.append({"type": "dust", "x": pos.x})
 	events.append({"type": "sound", "name": "swing", "pitch": 0.7})
+
+
+func _start_qstep(back: bool) -> void:
+	meter2 = maxf(0.0, meter2 - STEP_STOCK)
+	step_buf = 0
+	buf_btn = ""
+	buf_t = 0
+	step_back = back
+	set_state("qstep")
+	move = {}
+	crouching = false
+	vel.x = 0.0
+	invuln = STEP_FRAMES + 1     # counts down at the start of each step: invincible on every moving frame
+	events.append({"type": "qstep"})
+
+
+## PHANTOM STEP: moving frames (invincible, no push box, afterimages), then the recovery.
+func passing_through() -> bool:
+	return state == "qstep" and state_t <= STEP_FRAMES
+
+
+func _qstep_step(opp) -> void:
+	if state_t <= STEP_FRAMES:
+		var k := 1.0 - float(state_t - 1) / float(STEP_FRAMES)
+		pos.x += (-1.0 if step_back else 1.0) * facing * STEP_SPEED * maxf(k, 0.0)
+		if state_t % 2 == 1:
+			ghosts.push_front({"x": pos.x, "y": pos.y, "pose": draw_pose.duplicate(), "f": facing, "t": 0})
+		if state_t == STEP_FRAMES:
+			_face(opp)   # turn round at once after passing through
+	elif state_t >= STEP_FRAMES + STEP_RECOVERY:
+		set_state("idle")
 
 
 ## Speed falls off linearly: total distance is about speed * frames / 2.
@@ -654,7 +709,7 @@ func _throw_step(victim) -> void:
 func throwable() -> bool:
 	if airborne or invuln > 0 or throw_protect > 0:
 		return false
-	return state in ["idle", "walk", "crouch", "attack", "land", "prejump", "roll_caught"]
+	return state in ["idle", "walk", "crouch", "attack", "land", "prejump", "roll_caught", "qstep"]
 
 
 ## Blend the drawn skeleton toward the target pose for smooth, in-between frames.
@@ -692,6 +747,9 @@ func _ground_control(dir: int, special: String, opp) -> void:
 	if absf(opp.pos.x - pos.x) > 2.0:
 		facing = 1 if opp.pos.x > pos.x else -1
 	if (_punch_buffered() or _kick_buffered() or special != "") and _try_special(special):
+		return
+	if step_buf > 0 and meter2 >= STEP_STOCK - 0.01:
+		_start_qstep(dir == 4 or dir == 1 or dir == 7)
 		return
 	crouching = dir <= 3
 	if throw_input > 0 and not crouching:
@@ -889,6 +947,12 @@ func _attack_step(special: String) -> void:
 	# a light normal started a frame or two before LP+LK completed becomes a throw
 	if throw_input > 0 and move_t <= 2 and move_name in ["st_lp", "st_lk"]:
 		_start_throw(history[history.size() - 1])
+		return
+	# MP+MK a frame or two apart: the medium normal that the first button started becomes PHANTOM STEP
+	if step_buf > 0 and move_t <= 2 and move_name in ["st_mp", "cr_mp", "st_mk", "cr_mk", "ov_mp"] \
+			and meter2 >= STEP_STOCK - 0.01:
+		var d: int = history[history.size() - 1]
+		_start_qstep(d == 4 or d == 1 or d == 7)
 		return
 	# special chain: crouching light kick -> crouching light punch (on hit or block)
 	if move_name == "cr_lk" and move_hit and move_t > s and buf_btn == "lp" and history[history.size() - 1] <= 3:
@@ -1104,7 +1168,7 @@ func frame_code() -> int:
 			return 2
 		"thrown":
 			return 4
-		"dash_f", "dash_b":
+		"dash_f", "dash_b", "qstep":
 			return 5
 	return 0
 
@@ -1163,6 +1227,10 @@ func pose_name() -> String:
 			return "air_hurt" if pos.y < -10.0 else "hurt"
 		"dash_f", "dash_b":
 			return state
+		"qstep":
+			if state_t <= STEP_FRAMES:
+				return "dash_b" if step_back else "dash_f"
+			return "idle"
 	return "idle"
 
 
@@ -1178,6 +1246,23 @@ func _colors(white: bool) -> Dictionary:
 	for k in keys:
 		c[k] = Color(0.97, 0.97, 1.0) if white else pal[k]
 	return c
+
+
+## A PHANTOM STEP afterimage: the skeleton as thick translucent strokes in the fighter's effect colour.
+func draw_ghost(ci: CanvasItem, origin: Vector2, g: Dictionary) -> void:
+	var pose: PackedVector2Array = g["pose"]
+	if pose.size() < 11:
+		return
+	var a := 0.42 * (1.0 - float(g["t"]) / 11.0)
+	var col: Color = pal["fx"]
+	col.a = a
+	var f := float(g["f"])
+	var j: Array[Vector2] = []
+	for v in pose:
+		j.append(origin + Vector2(v.x * f, v.y))
+	for b in [[0, 1], [1, 5], [5, 6], [0, 9], [9, 10], [0, 7], [7, 8], [1, 3], [3, 4]]:
+		ci.draw_line(j[b[0]], j[b[1]], col, 6.0)
+	ci.draw_circle(j[2], 6.5, col)
 
 
 func draw(ci: CanvasItem, origin: Vector2, frame: int) -> void:

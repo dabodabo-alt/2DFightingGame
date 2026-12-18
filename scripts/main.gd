@@ -40,7 +40,7 @@ const COUNTER_HS := {"nc": 2, "sc": 4}
 const COUNTER_STOP := {"nc": 2, "sc": 4}       # extra hitstop (feel only; both sides freeze)
 const COUNTER_DMG := 1.2
 const COUNTER_METER := {"nc": 0.0, "sc": 5.0}  # extra power gauge for the attacker
-const COUNTER_TEXT := {"nc": "COUNTER", "sc": "SPECIAL COUNTER", "catch": "ROLL CATCH", "jg": "JUST GUARD", "sr": "RESET STRIKE"}
+const COUNTER_TEXT := {"nc": "COUNTER", "sc": "SPECIAL COUNTER", "catch": "ROLL CATCH", "jg": "JUST GUARD", "sr": "RESET STRIKE", "ps": "PHANTOM STEP"}
 const OUTLINE := Color(0.1, 0.06, 0.13)
 
 ## Key bindings live in config.gd (editable in the key config, F3).
@@ -871,6 +871,10 @@ func _handle_events(f) -> void:
 						"chip": 4.0 if sup else 1.5, "kd": sup, "hard": sup, "stop": 14 if sup else 9, "super": sup},
 				})
 				sfx.play("fireball")
+			"qstep":
+				sfx.play("qstep")
+				_add_effect("dust", Vector2(f.pos.x, 0.0))
+				counter_disp[f.idx] = {"k": "ps", "t": 50}
 			"subrev":
 				slowmo = SUB_SLOW
 				sfx.play("slowin")   # the blow itself sounds "subrev" (fighter, first active frame)
@@ -1009,7 +1013,7 @@ func _check_roll_catch() -> void:
 
 
 func _rolling_through() -> bool:
-	return p1.rolling_fwd() or p2.rolling_fwd()
+	return p1.rolling_fwd() or p2.rolling_fwd() or p1.passing_through() or p2.passing_through()
 
 func _in_throw_anim() -> bool:
 	return p1.state == "throw" or p1.state == "thrown" or p2.state == "throw" or p2.state == "thrown"
@@ -1445,6 +1449,9 @@ func _draw_world() -> void:
 	cv.draw_set_transform(Vector2(sh.x, GROUND_SCREEN - cy * Z - Z * GROUND_Y + sh.y), 0.0, Vector2(Z, Z))
 	for f in fighters:
 		_draw_shadow(cv, f, cx, 0.0)
+	for f in fighters:
+		for g in f.ghosts:
+			f.draw_ghost(cv, Vector2(_snap(float(g["x"]) - cx), _snap(GROUND_Y + float(g["y"]))), g)
 	var order: Array = [p1, p2]
 	if p1.state == "attack" and p2.state != "attack":
 		order = [p2, p1]

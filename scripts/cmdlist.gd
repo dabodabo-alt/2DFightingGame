@@ -133,10 +133,15 @@ const BASIC_ROWS := [
 
 const ADV_ROWS := [
 	["HP+HK", ["RESET STRIKE", "リセットストライク", "리셋 스트라이크", "重置冲击"], [
-		"Hold. SUB x1, in block stun / while down. Strike-inv., no damage, KD",
-		"長押し。SUB1本。ガード中・ダウン中に。打撃無敵、ダメージなしでダウン",
-		"길게 누름. SUB 1개. 가드 중·다운 중. 타격 무적, 데미지 없이 다운",
-		"长按。SUB 1格。防御中·倒地中。打击无敌，无伤害击倒"]],
+		"Press or hold. SUB x1, in block stun / while down. Strike-inv., no dmg, KD",
+		"同時押しか長押し。SUB1本。ガード中・ダウン中に。打撃無敵、ダメージなしでダウン",
+		"동시 또는 길게. SUB 1개. 가드 중·다운 중. 타격 무적, 데미지 없이 다운",
+		"同按或长按。SUB 1格。防御中·倒地中。打击无敌，无伤害击倒"]],
+	["MP+MK", ["PHANTOM STEP", "ファントムステップ", "팬텀 스텝", "幻影步"], [
+		"SUB x2, in neutral. Back = backward. Fully invincible, passes through",
+		"SUB2本。通常時に。後ろ入れで後退。完全無敵で相手をすり抜ける",
+		"SUB 2개. 평상시. 뒤로 입력 시 후퇴. 완전 무적, 상대를 통과",
+		"SUB 2格。通常时。后+为后退。完全无敌，可穿过对手"]],
 	[["5/2 + TWO BTNS", "5 / 2 + ボタン２つ", "5 / 2 + 버튼 두 개", "5 / 2 + 两个键"], ["QUICK RISE", "その場受け身", "제자리 낙법", "原地受身"], [
 		"Any 2 of P/K (not HP+HK), 16F before to 14F after landing",
 		"P・Kのどれか2つ同時押し（強P+強Kを除く）。着地の16F前〜着地後14F",
