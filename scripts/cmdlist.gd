@@ -133,15 +133,15 @@ const BASIC_ROWS := [
 
 const ADV_ROWS := [
 	["HP+HK", ["RESET STRIKE", "リセットストライク", "리셋 스트라이크", "重置冲击"], [
-		"SUB x1, in block stun / on wakeup. Strike-invincible, no damage, KD",
-		"SUB1本。ガード中・起き上がりに。打撃無敵、ダメージなしでダウン",
-		"SUB 1개. 가드 중·기상 시. 타격 무적, 데미지 없이 다운",
-		"SUB 1格。防御中·起身时。打击无敌，无伤害击倒"]],
+		"Hold. SUB x1, in block stun / while down. Strike-inv., no damage, KD",
+		"長押し。SUB1本。ガード中・ダウン中に。打撃無敵、ダメージなしでダウン",
+		"길게 누름. SUB 1개. 가드 중·다운 중. 타격 무적, 데미지 없이 다운",
+		"长按。SUB 1格。防御中·倒地中。打击无敌，无伤害击倒"]],
 	[["5/2 + TWO BTNS", "5 / 2 + ボタン２つ", "5 / 2 + 버튼 두 개", "5 / 2 + 两个键"], ["QUICK RISE", "その場受け身", "제자리 낙법", "原地受身"], [
-		"Any 2 of P/K together, 16F before to 14F after landing",
-		"P・Kのどれか2つ同時押し。着地の16F前〜着地後14F",
-		"P·K 중 아무 2개 동시. 착지 16F 전~착지 후 14F",
-		"任意两个P/K同按。落地前16帧~落地后14帧"]],
+		"Any 2 of P/K (not HP+HK), 16F before to 14F after landing",
+		"P・Kのどれか2つ同時押し（強P+強Kを除く）。着地の16F前〜着地後14F",
+		"P·K 중 아무 2개 동시(강P+강K 제외). 착지 16F 전~착지 후 14F",
+		"任意两个P/K同按（重拳+重脚除外）。落地前16帧~落地后14帧"]],
 	[["4/1 + TWO BTNS", "4 / 1 + ボタン２つ", "4 / 1 + 버튼 두 개", "4 / 1 + 两个键"], ["BACK RISE", "後ろ受け身", "뒤 낙법", "后滚受身"], [
 		"Rolls back about 60",
 		"後転で約60下がって起きる",

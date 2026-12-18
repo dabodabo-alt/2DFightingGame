@@ -198,6 +198,7 @@ var airborne := false
 var crouching := false
 var guarding := false
 var sub_buf := 0      # RESET STRIKE input (HP+HK) buffered for this many frames
+var sub_hold := false # HP and HK both held down (human players; CPUs press instead)
 var wake_free := 0    # frames left in which a just-risen fighter may use RESET STRIKE
 var extra_r := 0       # recovery added to the current move (RESET STRIKE on hit)
 var strike_inv := 0   # invincible to strikes / projectiles but not to throws or supers
@@ -262,6 +263,7 @@ func reset_round(x: float, face: int) -> void:
 	jg_x = 0
 	jg_cpu = -1
 	sub_buf = 0
+	sub_hold = false
 	wake_free = 0
 	strike_inv = 0
 	_jg_reset()
@@ -480,12 +482,15 @@ func feed_input(inp: Dictionary, decay: bool) -> void:
 		for b in BUTTONS:
 			if int(btn_age[b]) <= RISE_PAIR:
 				n += 1
-		if n >= 2:
+		# HP+HK is RESET STRIKE (held while down, it fires on getting up), not a rise
+		var sr_pair: bool = n == 2 and int(btn_age["hp"]) <= RISE_PAIR and int(btn_age["hk"]) <= RISE_PAIR
+		if n >= 2 and not sr_pair:
 			rise_buf = RISE_BUF
 			rise_buf_x = int(inp["x"])
 	elif decay and rise_buf > 0:
 		rise_buf -= 1
-	# RESET STRIKE = HP + HK within RISE_PAIR frames of each other
+	# RESET STRIKE = HP + HK within RISE_PAIR frames of each other, or both held
+	sub_hold = bool(inp.get("srhold", false))
 	if newly and int(btn_age["hp"]) <= RISE_PAIR and int(btn_age["hk"]) <= RISE_PAIR:
 		sub_buf = SUB_BUF
 	elif decay and sub_buf > 0:
@@ -827,7 +832,7 @@ func _try_special(special: String) -> bool:
 
 
 func _try_sub_rev() -> bool:
-	if sub_buf <= 0 or meter2 < SUB_STOCK - 0.01:
+	if (sub_buf <= 0 and not sub_hold) or meter2 < SUB_STOCK - 0.01:
 		return false
 	meter2 = maxf(0.0, meter2 - SUB_STOCK)
 	sub_buf = 0

@@ -255,6 +255,7 @@ func _poll() -> void:
 		}
 		for b in ["lp", "mp", "hp", "lk", "mk", "hk"]:
 			inputs[i][b] = raw[b] and not pr.get(b, false)
+		inputs[i]["srhold"] = raw["hp"] and raw["hk"]   # RESET STRIKE fires while both are held
 		prev_raw[i] = raw
 	var e := {}
 	for k in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_ESCAPE, KEY_BACKSPACE, KEY_M, KEY_F11, KEY_R, KEY_F1, KEY_F2]:
