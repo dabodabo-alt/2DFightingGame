@@ -83,8 +83,21 @@ var VIS_W := W / Z_MAX   # current visible world width
 var shake := 0.0
 var hitstop := 0
 var slowmo := 0   # RESET STRIKE slow motion: real frames left; the game steps once every SLOW_STEP of them
-const SUB_SLOW := 18
-const SLOW_STEP := 3
+const SUB_SLOW := 24    # the windup (2 game frames) is shown over 24 real frames; the blow itself is at normal speed
+const SLOW_STEP := 12
+const SLOW_ANIM := 0.12 # pose blending speed during the slow motion (1 = normal)
+var gray := 0.0         # 0..1: how grey the world layer is (RESET STRIKE slow motion); the HUD keeps its colours
+var world: Node2D       # draws the stage, fighters and effects (below main's own HUD drawing)
+var gray_rect: ColorRect
+const GRAY_SHADER := """shader_type canvas_item;
+uniform sampler2D screen_tex : hint_screen_texture, filter_nearest;
+uniform float amount = 1.0;
+void fragment() {
+	vec3 c = texture(screen_tex, SCREEN_UV).rgb;
+	float g = dot(c, vec3(0.299, 0.587, 0.114));
+	COLOR = vec4(mix(c, vec3(g), amount), 1.0);
+}
+"""
 var super_hitter = null   # set while a super resolves: _gain() gives its user nothing
 var freeze := 0
 var mode_t := 0
@@ -123,6 +136,22 @@ func _ready() -> void:
 	add_child(sfx)
 	sfx.set_volumes(Config.bgm_vol, Config.se_vol)
 	stage = Stage.new()
+	# world layer (z -1: drawn before main's own _draw, which is the HUD), then the greyscale filter over it
+	world = Node2D.new()
+	world.z_index = -1
+	world.draw.connect(_draw_world)
+	add_child(world)
+	gray_rect = ColorRect.new()
+	gray_rect.z_index = -1
+	gray_rect.size = Vector2(W, H)
+	gray_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sh := Shader.new()
+	sh.code = GRAY_SHADER
+	var mat := ShaderMaterial.new()
+	mat.shader = sh
+	gray_rect.material = mat
+	gray_rect.visible = false
+	add_child(gray_rect)
 	for i in 36:
 		petals.append(_new_petal(true))
 	var args := OS.get_cmdline_user_args()
@@ -311,6 +340,7 @@ func _physics_process(_delta: float) -> void:
 		else:
 			kc_hold -= 1
 		queue_redraw()
+		world.queue_redraw()
 		return
 	if frame == 3 and music_on:
 		sfx.play_music()
@@ -336,6 +366,7 @@ func _physics_process(_delta: float) -> void:
 			_update_game()
 	_update_petals()
 	queue_redraw()
+	world.queue_redraw()
 	_debug_shots()
 
 
@@ -592,6 +623,10 @@ func _start_round() -> void:
 	hitstop = 0
 	freeze = 0
 	slowmo = 0
+	gray = 0.0
+	gray_rect.visible = false
+	for f in fighters:
+		f.anim_slow = 1.0
 	round_winner = null
 	combo_disp = [{"n": 0, "t": 0}, {"n": 0, "t": 0}]
 	counter_disp = [{"k": "", "t": 0}, {"k": "", "t": 0}]
@@ -729,9 +764,16 @@ func _update_game() -> void:
 	if freeze <= 0 and hitstop <= 0 and slowmo > 0:
 		slowmo -= 1
 		slow_skip = slowmo % SLOW_STEP != 0
+		for f in fighters:
+			f.anim_slow = SLOW_ANIM if slowmo > 0 else 1.0
 		if slow_skip:
 			for f in fighters:
 				f._animate()   # keep the slow-motion movement smooth between game frames
+	# grey world while slowed (fades in over 4 frames, back to colour the moment the blow comes out)
+	gray = minf(1.0, gray + 0.25) if slowmo > 0 else 0.0
+	gray_rect.visible = gray > 0.0
+	if gray > 0.0:
+		(gray_rect.material as ShaderMaterial).set_shader_parameter("amount", gray)
 	if freeze > 0 or hitstop > 0 or slow_skip:
 		# keep reading human input during the pause so cancels / throws typed now still count
 		if mode == "fight":
@@ -831,7 +873,7 @@ func _handle_events(f) -> void:
 				sfx.play("fireball")
 			"subrev":
 				slowmo = SUB_SLOW
-				sfx.play("subrev")
+				sfx.play("slowin")   # the blow itself sounds "subrev" (fighter, first active frame)
 				_add_effect("ring", f.pos + Vector2(0, -36), f.pal["fx"])
 				counter_disp[f.idx] = {"k": "sr", "t": 60}
 			"super":
@@ -1384,42 +1426,48 @@ func _draw() -> void:
 		kc.draw(self, W, H, frame)
 
 
-func _draw_scene() -> void:
+## World layer (the `world` node's draw signal): stage, fighters, projectiles and effects. During the RESET STRIKE
+## slow motion `gray_rect` turns all of this grey; main's own _draw (the HUD) comes after it and keeps its colours.
+func _draw_world() -> void:
+	var cv: CanvasItem = world
 	var sh := Vector2.ZERO
 	if shake > 0.0:
 		sh = Vector2(randf_range(-shake, shake), randf_range(-shake, shake)).round()
 	var cx := _snap(cam.x)
 	var cy := _snap(cam_y)
-	stage.draw(self, cx * Z - sh.x, -cy * Z + sh.y, frame)
-	if mode == "title":
-		_draw_petals()
-		_draw_title()
-		return
-	if mode == "options":
-		_draw_petals()
-		_draw_options()
-		return
-	if mode == "select":
-		_draw_petals()
-		_draw_select()
+	stage.draw(cv, cx * Z - sh.x, -cy * Z + sh.y, frame)
+	if mode in ["title", "options", "select"]:
+		_draw_petals(cv)
 		return
 	if freeze > 0:
-		draw_rect(Rect2(0, 0, W, H), Color(0.0, 0.0, 0.05, 0.6))
+		cv.draw_rect(Rect2(0, 0, W, H), Color(0.0, 0.0, 0.05, 0.6))
 	# world layer: zoomed so that point (x - cam, GROUND_Y + y) lands on the zoomed ground line
-	draw_set_transform(Vector2(sh.x, GROUND_SCREEN - cy * Z - Z * GROUND_Y + sh.y), 0.0, Vector2(Z, Z))
+	cv.draw_set_transform(Vector2(sh.x, GROUND_SCREEN - cy * Z - Z * GROUND_Y + sh.y), 0.0, Vector2(Z, Z))
 	for f in fighters:
-		_draw_shadow(f, cx, 0.0)
+		_draw_shadow(cv, f, cx, 0.0)
 	var order: Array = [p1, p2]
 	if p1.state == "attack" and p2.state != "attack":
 		order = [p2, p1]
 	for f in order:
-		f.draw(self, Vector2(_snap(f.pos.x - cx), _snap(GROUND_Y + f.pos.y)), frame)
-	_draw_projectiles(cx, 0.0)
-	_draw_effects(cx, 0.0)
+		f.draw(cv, Vector2(_snap(f.pos.x - cx), _snap(GROUND_Y + f.pos.y)), frame)
+	_draw_projectiles(cv, cx, 0.0)
+	_draw_effects(cv, cx, 0.0)
 	if training and int(tr.settings["boxes"]) == 1:
-		tr.draw_boxes(self, fighters, projectiles, cx, GROUND_Y, 1.0 / (RS * Z))
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	_draw_petals()
+		tr.draw_boxes(cv, fighters, projectiles, cx, GROUND_Y, 1.0 / (RS * Z))
+	cv.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	_draw_petals(cv)
+
+
+func _draw_scene() -> void:
+	if mode == "title":
+		_draw_title()
+		return
+	if mode == "options":
+		_draw_options()
+		return
+	if mode == "select":
+		_draw_select()
+		return
 	_draw_hud()
 	_draw_announce()
 	if mode == "matchend":
@@ -1442,7 +1490,7 @@ func _snap(v: float) -> float:
 	return roundf(v * RS * Z) / (RS * Z)
 
 
-func _draw_shadow(f, cx: float, shy: float) -> void:
+func _draw_shadow(cv: CanvasItem, f, cx: float, shy: float) -> void:
 	var x := _snap(f.pos.x - cx)
 	var y := GROUND_Y + shy
 	var k := clampf(1.0 + f.pos.y / 120.0, 0.4, 1.0)
@@ -1457,10 +1505,10 @@ func _draw_shadow(f, cx: float, shy: float) -> void:
 		for i in 20:
 			var a := TAU * i / 20.0
 			pts.append(Vector2(x + cos(a) * rw, y + sin(a) * rh))
-		draw_colored_polygon(pts, Color(0.05, 0.0, 0.1, 0.22 * k))
+		cv.draw_colored_polygon(pts, Color(0.05, 0.0, 0.1, 0.22 * k))
 
 
-func _draw_projectiles(cx: float, shy: float) -> void:
+func _draw_projectiles(cv: CanvasItem, cx: float, shy: float) -> void:
 	for pr in projectiles:
 		var s := Vector2(_snap(float(pr["x"]) - cx), _snap(GROUND_Y + float(pr["y"]) + shy))
 		var o = pr["owner"]
@@ -1472,17 +1520,17 @@ func _draw_projectiles(cx: float, shy: float) -> void:
 		for i in range(4, 0, -1):
 			var tc := c1
 			tc.a = 0.55 - i * 0.1
-			draw_circle(s - Vector2(dir * i * r * 0.8, 0), r * (1.0 - i * 0.15), tc)
-		draw_circle(s, r + 1.0, OUTLINE)
-		draw_circle(s, r + (1.0 if t % 4 < 2 else 0.0), c1)
-		draw_circle(s + Vector2(dir * r * 0.25, 0), r * 0.55, c2)
+			cv.draw_circle(s - Vector2(dir * i * r * 0.8, 0), r * (1.0 - i * 0.15), tc)
+		cv.draw_circle(s, r + 1.0, OUTLINE)
+		cv.draw_circle(s, r + (1.0 if t % 4 < 2 else 0.0), c1)
+		cv.draw_circle(s + Vector2(dir * r * 0.25, 0), r * 0.55, c2)
 		for i in 4:
 			var ang := float(t * 7 + i * 90) * 0.06
 			var sp := s + Vector2(cos(ang), sin(ang)) * (r + 3.0)
-			draw_rect(Rect2(sp, Vector2(1, 1)), c2)
+			cv.draw_rect(Rect2(sp, Vector2(1, 1)), c2)
 
 
-func _draw_effects(cx: float, shy: float) -> void:
+func _draw_effects(cv: CanvasItem, cx: float, shy: float) -> void:
 	for e in effects:
 		var p: Vector2 = e["p"]
 		var s := Vector2(_snap(p.x - cx), _snap(GROUND_Y + p.y + shy))
@@ -1495,52 +1543,52 @@ func _draw_effects(cx: float, shy: float) -> void:
 				var prog := t / life
 				var rad := (26.0 if big else 16.0) * sqrt(prog)
 				if t < 3:
-					draw_circle(s, 8.0 if big else 5.0, Color.WHITE)
+					cv.draw_circle(s, 8.0 if big else 5.0, Color.WHITE)
 				var rot := float(e["seed"]) * 0.01
 				var col := Color(1, 0.95, 0.5).lerp(Color(1, 0.35, 0.15), prog)
 				for i in 8:
 					var ang := rot + i * TAU / 8.0
 					var d := Vector2(cos(ang), sin(ang))
 					var r1 := rad * (1.0 if i % 2 == 0 else 0.6)
-					draw_line(s + d * rad * 0.35, s + d * r1, col, 1.5 if big else 1.0)
-					draw_line(s + d * rad * 0.35, s + d * r1 * 0.8, Color(1, 1, 0.9, 1.0 - prog), 0.5)
+					cv.draw_line(s + d * rad * 0.35, s + d * r1, col, 1.5 if big else 1.0)
+					cv.draw_line(s + d * rad * 0.35, s + d * r1 * 0.8, Color(1, 1, 0.9, 1.0 - prog), 0.5)
 			"just":
 				var fade := 1.0 - t / 16.0
-				draw_arc(s, 5.0 + t * 1.8, 0.0, TAU, 28, Color(1, 1, 1, fade), 2.0)
-				draw_arc(s, 3.0 + t * 1.1, 0.0, TAU, 24, Color(0.45, 1.0, 0.6, fade), 2.0)
+				cv.draw_arc(s, 5.0 + t * 1.8, 0.0, TAU, 28, Color(1, 1, 1, fade), 2.0)
+				cv.draw_arc(s, 3.0 + t * 1.1, 0.0, TAU, 24, Color(0.45, 1.0, 0.6, fade), 2.0)
 				if t < 5:
-					draw_circle(s, 6.0 - t, Color.WHITE)
+					cv.draw_circle(s, 6.0 - t, Color.WHITE)
 			"block":
 				var r := 4.0 + t * 1.6
 				var col := Color(0.5, 0.9, 1.0, 1.0 - t / 10.0)
 				var pts := PackedVector2Array([s + Vector2(0, -r), s + Vector2(r, 0), s + Vector2(0, r),
 					s + Vector2(-r, 0), s + Vector2(0, -r)])
-				draw_polyline(pts, col, 2.0)
+				cv.draw_polyline(pts, col, 2.0)
 				if t < 3:
-					draw_circle(s, 4.0, Color.WHITE)
+					cv.draw_circle(s, 4.0, Color.WHITE)
 			"dust":
 				var a := 1.0 - t / 18.0
 				for side in 2:
 					var dx := (side * 2 - 1) * (4.0 + t * 1.2)
-					draw_circle((s + Vector2(dx, -2.0 - t * 0.3)).round(), maxf(1.0, 4.0 - t * 0.2), Color(0.85, 0.78, 0.7, a * 0.8))
+					cv.draw_circle((s + Vector2(dx, -2.0 - t * 0.3)).round(), maxf(1.0, 4.0 - t * 0.2), Color(0.85, 0.78, 0.7, a * 0.8))
 			"burst":
 				var col: Color = e["c"]
 				col.a = 1.0 - t / 12.0
-				draw_arc(s, 3.0 + t * 1.5, 0.0, TAU, 16, col, 2.0)
+				cv.draw_arc(s, 3.0 + t * 1.5, 0.0, TAU, 16, col, 2.0)
 			"ring":
 				var r := 6.0 + t * 3.0
-				draw_arc(s, r, 0.0, TAU, 32, Color(1, 1, 0.8, 1.0 - t / 40.0), 3.0)
-				draw_arc(s, r * 0.6, 0.0, TAU, 24, Color(1, 0.7, 0.3, 1.0 - t / 40.0), 2.0)
+				cv.draw_arc(s, r, 0.0, TAU, 32, Color(1, 1, 0.8, 1.0 - t / 40.0), 3.0)
+				cv.draw_arc(s, r * 0.6, 0.0, TAU, 24, Color(1, 0.7, 0.3, 1.0 - t / 40.0), 2.0)
 
 
-func _draw_petals() -> void:
+func _draw_petals(cv: CanvasItem) -> void:
 	for p in petals:
 		var c: Color = p["c"]
 		var x := _snap(float(p["x"]))
 		var y := _snap(float(p["y"]))
 		var wide := sin(float(p["ph"]) * 2.0) > 0.0
-		draw_rect(Rect2(x, y, 1.5 if wide else 1.0, 1.0 if wide else 1.5), c)
-		draw_rect(Rect2(x, y, 0.5, 0.5), c.lightened(0.4))
+		cv.draw_rect(Rect2(x, y, 1.5 if wide else 1.0, 1.0 if wide else 1.5), c)
+		cv.draw_rect(Rect2(x, y, 0.5, 0.5), c.lightened(0.4))
 
 
 func _draw_hud() -> void:

@@ -124,6 +124,8 @@ func _build_sounds() -> void:
 	sounds["block"] = _wav(_mix(_tone(0.07, 1400, 1000, "sq", 0.25, 2.0, 0.25), _tone(0.04, 15000, 8000, "noise", 0.25)))
 	sounds["just"] = _wav(_mix(_tone(0.22, 1760, 2640, "sq", 0.2, 1.8, 0.25), _tone(0.05, 15000, 9000, "noise", 0.3)))
 	sounds["subrev"] = _wav(_mix(_tone(0.32, 140, 900, "sq", 0.25, 0.9, 0.25, 0.03), _tone(0.3, 9000, 1500, "noise", 0.2, 1.2)))
+	# RESET STRIKE slow-in: a tape-stop style drop in pitch with a soft wind
+	sounds["slowin"] = _wav(_mix(_tone(0.5, 620, 55, "sq", 0.2, 0.7, 0.5, 0.015), _tone(0.5, 2600, 250, "noise", 0.1, 0.9)))
 	sounds["special"] = _wav(_tone(0.2, 300, 700, "sq", 0.22, 1.2, 0.25, 0.04))
 	sounds["fireball"] = _wav(_mix(_tone(0.35, 180, 520, "sq", 0.22, 1.0, 0.125, 0.06), _tone(0.35, 4000, 800, "noise", 0.18, 1.0)))
 	sounds["super"] = _wav(_mix(_tone(0.7, 120, 1100, "sq", 0.28, 0.8, 0.5, 0.05), _tone(0.7, 2000, 9000, "noise", 0.15, 0.8)))

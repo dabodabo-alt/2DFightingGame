@@ -157,6 +157,7 @@ const JG_PUSH := 0.5       # slides back this fraction of a normal guard
 const SUB_STOCK := 100.0 / 3.0
 const SUB_BUF := 10
 const WAKE_SUB := 4
+var anim_slow := 1.0   # set by main: pose blending is slowed during the RESET STRIKE slow motion
 
 ## Air reset (like SF4 / SFV / SF6): a normal that hits an airborne opponent (anti-air or air-to-air) does not
 ## knock down. The victim flips in the air, is invincible until landing, and lands on its feet with
@@ -680,6 +681,7 @@ func _animate() -> void:
 		k = 0.7
 	elif state == "walk":
 		k = 0.3
+	k *= anim_slow
 	for i in target.size():
 		draw_pose[i] = draw_pose[i].lerp(target[i], k)
 
@@ -910,6 +912,8 @@ func _attack_step(special: String) -> void:
 			vel = Vector2(v.x * facing, v.y)
 			airborne = true
 			events.append({"type": "sound", "name": "swing"})
+		elif move_name == "sub_rev":
+			events.append({"type": "sound", "name": "subrev"})   # the blow, back at normal speed
 		else:
 			events.append({"type": "sound", "name": "swing", "pitch": _swing_pitch()})
 	if airborne:
