@@ -30,6 +30,8 @@ const MAX_SEP := W / Z_MIN - EDGE * 2.0
 const MIN_SEP := 24.0
 const DOWN_PUSH_RATE := 0.45   # pushing a downed fighter moves at 45% of the pusher's walk speed
 const LINK_LENIENCY := 1       # extra hitstun frames on grounded normals (makes links 1 frame easier on hit)
+const CROSS_DRIFT := 0.0      # jumper's forward speed kept after a cross-up connects
+const CROSS_PUSH := 0.5       # push multiplier for a cross-up (hit and block)
 const HIT_PUSH_SCALE := 0.6    # hit pushback distance multiplier (block pushback stays 1.0)
 ## Counter hits (on hit only). "nc" = normal counter: the victim was in the startup or active frames of an attack.
 ## "sc" = special counter: the victim was in recovery (attack recovery, landing lag after an attack, a caught roll).
@@ -1105,6 +1107,11 @@ func _apply_attack(a, v, m: Dictionary, center: Vector2, dir: int, from_proj: bo
 	var lvl: String = m.get("lvl", "mid")
 	var push: float = m["push"]
 	super_hitter = a if bool(m.get("super", false)) else null
+	# cross-up: a jump attack that connects while the jumper is already flying away from the opponent
+	# (hit from behind) stops the jump's forward drift and halves the push, so they land close enough for a combo
+	if not from_proj and a.airborne and a.state == "attack" and a.vel.x * dir < 0.0:
+		a.vel.x *= CROSS_DRIFT
+		push *= CROSS_PUSH
 	if training and v == p2:
 		tr.last_lvl = lvl
 	if v.can_block(lvl, dir) and v.is_just_guard():
