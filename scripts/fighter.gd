@@ -85,7 +85,7 @@ const MOVES := {
 	# then an elbow / palm blow. No damage. Startup 3F, strike invincible to the end of its active frames
 	# (throws and supers still beat it). Hits grounded opponents only. Block: -6 (one more than the 5F throw).
 	# Hit: blows them away into a hard knockdown, timed so that after one forward dash the user is slightly minus.
-	"sub_rev": {"s": 1, "a": 3, "r": 18, "p1": "sr1", "p2": "sr2", "p3": "sr3", "box": [10, -62, 32, 30],
+	"sub_rev": {"s": 1, "a": 3, "r": 18, "p1": "sr1", "p2": "sr2", "p3": "sr3", "box": [10, -62, 44, 30],
 		"dmg": 0, "hs": 20, "bs": 14, "push": 3.5, "lvl": "mid", "stop": 12, "kd": true, "hard": true,
 		"blow": [2.3, -4.6], "hit_r": 36, "ground_only": true},
 	# --- throw (LP+LK): no hitbox, main checks THROW_RANGE during the active frames
@@ -900,7 +900,7 @@ func _attack_step(special: String) -> void:
 		if (_punch_buffered() or _kick_buffered() or special != "") and _try_special(special):
 			return
 	if move_name == "sub_rev" and move_t == s:
-		vel.x = 3.5 * facing   # lunge with the blow
+		vel.x = 5.5 * facing   # lunge with the blow (about 27 units in all)
 	if move_name == "ov_mp" and move_t == s - 1:
 		vel.x = 2.4 * facing   # small step in with the chop
 	if move_t == s + 1:
