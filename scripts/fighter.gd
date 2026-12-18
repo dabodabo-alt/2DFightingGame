@@ -78,7 +78,7 @@ const MOVES := {
 	"super": {"s": 2, "a": 2, "r": 61, "p1": "fb1", "p2": "fb2", "p3": "fb2", "inv": 8},
 	# level 1 super (236236K, 1 stock): a powered-up invincible uppercut (temporary design)
 	"upper_s": {"s": 1, "a": 16, "r": 0, "p1": "crouch", "p2": "up2", "box": [4, -90, 40, 76],
-		"dmg": 20, "hs": 30, "bs": 16, "push": 2.0, "lvl": "mid", "stop": 14, "kd": true, "hard": true, "inv": 14, "chip": 3.0},
+		"dmg": 20, "hs": 30, "bs": 16, "push": 2.0, "lvl": "mid", "stop": 14, "kd": true, "hard": true, "inv": 14, "chip": 3.0, "super": true},
 	# --- throw (LP+LK): no hitbox, main checks THROW_RANGE during the active frames
 	"throw": {"s": 3, "a": 3, "r": 20, "p1": "grab1", "p2": "grab2", "p3": "grab_miss"},
 }
