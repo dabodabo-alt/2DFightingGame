@@ -85,10 +85,10 @@ const BASIC_ROWS := [
 		"상단은 둘 다, 중단은 뒤(서서), 하단은 뒤아래로 막는다",
 		"上段皆可，中段用后（站立），下段用后下防御"]],
 	[["4 / 1 JUST IN TIME", "直前に 4 / 1", "직전에 4 / 1", "命中前 4 / 1"], ["JUST GUARD", "ジャストガード", "저스트 가드", "精准防御"], [
-		"Press back within 5F before impact: no chip, SUB gauge +15",
-		"当たる直前5F以内に後ろを入れる。削りなし・硬直短い・SUB+15",
-		"맞기 직전 5F 안에 뒤를 입력. 깎임 없음·경직 짧음·SUB+15",
-		"命中前5帧内按后。无削血·硬直短·SUB+15"]],
+		"Press back within 5F before impact: no chip, SUB gauge +12",
+		"当たる直前5F以内に後ろを入れる。削りなし・硬直短い・SUB+12",
+		"맞기 직전 5F 안에 뒤를 입력. 깎임 없음·경직 짧음·SUB+12",
+		"命中前5帧内按后。无削血·硬直短·SUB+12"]],
 	["6+MP", ["OVERHEAD", "中段攻撃", "중단 공격", "中段攻击"], [
 		"Beats crouching guard. Slow (20F), can't be cancelled",
 		"しゃがみガードを崩す。発生20Fと遅く、キャンセル不可",
@@ -132,6 +132,11 @@ const BASIC_ROWS := [
 ]
 
 const ADV_ROWS := [
+	["HP+HK", ["RESET STRIKE", "リセットストライク", "리셋 스트라이크", "重置冲击"], [
+		"SUB x1, in block stun / on wakeup. Strike-invincible, no damage, KD",
+		"SUB1本。ガード中・起き上がりに。打撃無敵、ダメージなしでダウン",
+		"SUB 1개. 가드 중·기상 시. 타격 무적, 데미지 없이 다운",
+		"SUB 1格。防御中·起身时。打击无敌，无伤害击倒"]],
 	[["5/2 + TWO BTNS", "5 / 2 + ボタン２つ", "5 / 2 + 버튼 두 개", "5 / 2 + 两个键"], ["QUICK RISE", "その場受け身", "제자리 낙법", "原地受身"], [
 		"Any 2 of P/K together, 16F before to 14F after landing",
 		"P・Kのどれか2つ同時押し。着地の16F前〜着地後14F",
@@ -202,8 +207,22 @@ func _pick(arr: Array) -> String:
 	return str(arr[clampi(Loc.lang, 0, arr.size() - 1)])
 
 
+const PAGE_ROWS := 10   # rows that fit on one page; longer system lists continue on the next page
+
+
+## [title key, rows, part] for each system page (long lists are split over several pages).
+func _sys_pages() -> Array:
+	var out: Array = []
+	for src in [["basic", BASIC_ROWS], ["adv", ADV_ROWS]]:
+		var rows: Array = src[1]
+		var parts := int(ceil(rows.size() / float(PAGE_ROWS)))
+		for k in parts:
+			out.append([src[0], rows.slice(k * PAGE_ROWS, (k + 1) * PAGE_ROWS), k, parts])
+	return out
+
+
 func page_count() -> int:
-	return 4
+	return 2 + _sys_pages().size()
 
 
 # ---------------------------------------------------------------- input
@@ -238,12 +257,12 @@ func draw(ci: CanvasItem, W: float, H: float, p1_data: Dictionary, dummy_data: D
 		1:
 			sub = _ui("moves_of") % str(dummy_data.get("name", "DUMMY"))
 			rows = _char_rows(dummy_data)
-		2:
-			sub = _ui("basic")
-			rows = _sys_rows(BASIC_ROWS)
-		3:
-			sub = _ui("adv")
-			rows = _sys_rows(ADV_ROWS)
+		_:
+			var sp: Array = _sys_pages()[page - 2]
+			sub = _ui(str(sp[0]))
+			if int(sp[3]) > 1:
+				sub += " (%d/%d)" % [int(sp[2]) + 1, int(sp[3])]
+			rows = _sys_rows(sp[1])
 	Loc.draw_centered(ci, W / 2.0, 30, "< %s  (%d/%d) >" % [sub, page + 1, page_count()], 1, Color(1, 0.85, 0.4), OUTLINE)
 	# columns
 	var x_cmd := box.position.x + 8

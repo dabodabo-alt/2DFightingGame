@@ -81,6 +81,13 @@ const MOVES := {
 	# level 1 super (236236K, 1 stock): a powered-up invincible uppercut (temporary design)
 	"upper_s": {"s": 1, "a": 16, "r": 0, "p1": "crouch", "p2": "up2", "box": [4, -90, 40, 76],
 		"dmg": 20, "hs": 30, "bs": 16, "push": 2.0, "lvl": "mid", "stop": 14, "kd": true, "hard": true, "inv": 14, "chip": 3.0, "super": true},
+	# --- RESET STRIKE (SUB gauge, 1 stock; HP+HK in block stun or right after getting up): a crouching pull-back
+	# then an elbow / palm blow. No damage. Startup 3F, strike invincible to the end of its active frames
+	# (throws and supers still beat it). Hits grounded opponents only. Block: -6 (one more than the 5F throw).
+	# Hit: blows them away into a hard knockdown, timed so that after one forward dash the user is slightly minus.
+	"sub_rev": {"s": 1, "a": 3, "r": 18, "p1": "sr1", "p2": "sr2", "p3": "sr3", "box": [10, -62, 32, 30],
+		"dmg": 0, "hs": 20, "bs": 14, "push": 3.5, "lvl": "mid", "stop": 12, "kd": true, "hard": true,
+		"blow": [2.3, -4.6], "hit_r": 36, "ground_only": true},
 	# --- throw (LP+LK): no hitbox, main checks THROW_RANGE during the active frames
 	"throw": {"s": 3, "a": 3, "r": 20, "p1": "grab1", "p2": "grab2", "p3": "grab_miss"},
 }
@@ -145,6 +152,12 @@ const JG_LOCK := 15
 const JG_STUN := 4         # block stun is this much shorter than a normal guard
 const JG_PUSH := 0.5       # slides back this fraction of a normal guard
 
+## RESET STRIKE (SUB gauge): HP+HK within RISE_PAIR frames, kept SUB_BUF frames. Allowed in block stun and in
+## the first WAKE_SUB free frames after a getup (press it during the getup).
+const SUB_STOCK := 100.0 / 3.0
+const SUB_BUF := 6
+const WAKE_SUB := 4
+
 ## Air reset (like SF4 / SFV / SF6): a normal that hits an airborne opponent (anti-air or air-to-air) does not
 ## knock down. The victim flips in the air, is invincible until landing, and lands on its feet with
 ## AIR_RESET_LAND frames of landing recovery. Special moves, supers, throws and knockdown normals still knock down.
@@ -184,6 +197,10 @@ var air_attacked := false
 var airborne := false
 var crouching := false
 var guarding := false
+var sub_buf := 0      # RESET STRIKE input (HP+HK) buffered for this many frames
+var wake_free := 0    # frames left in which a just-risen fighter may use RESET STRIKE
+var extra_r := 0       # recovery added to the current move (RESET STRIKE on hit)
+var strike_inv := 0   # invincible to strikes / projectiles but not to throws or supers
 var jg_x := 0                       # horizontal direction (screen) held last frame
 var jg_age := {-1: 99, 1: 99}       # frames since each direction was last pressed
 var jg_ok := {-1: false, 1: false}  # that press counts for a just guard (not mashed)
@@ -244,6 +261,9 @@ func reset_round(x: float, face: int) -> void:
 	history.clear()
 	jg_x = 0
 	jg_cpu = -1
+	sub_buf = 0
+	wake_free = 0
+	strike_inv = 0
 	_jg_reset()
 	buf_btn = ""
 	buf_t = 0
@@ -290,6 +310,10 @@ func step(inp: Dictionary, opp) -> void:
 	guarding = false
 	if invuln > 0:
 		invuln -= 1
+	if strike_inv > 0:
+		strike_inv -= 1
+	if wake_free > 0:
+		wake_free -= 1
 	if absf(pushback) > 0.05:
 		pos.x += pushback
 		pushback *= 0.8
@@ -309,6 +333,9 @@ func step(inp: Dictionary, opp) -> void:
 	if special != "":
 		move_str = inp.get("str", "m")
 	inp_dash = inp.get("dash", "")   # CPU shortcut for 66 / 44
+	if state == "blockstun" or (wake_free > 0 and is_actionable()):
+		if _try_sub_rev():
+			move_t = -1   # the "attack" step below makes this frame move frame 0, as for any other move
 
 	match state:
 		"idle", "walk", "crouch":
@@ -391,6 +418,7 @@ func step(inp: Dictionary, opp) -> void:
 			if state_t >= GETUP_FRAMES:
 				_face(opp)
 				set_state("idle")
+				wake_free = WAKE_SUB + 1
 				combo = 0
 				throw_protect = 4
 				rise_kind = ""
@@ -457,6 +485,11 @@ func feed_input(inp: Dictionary, decay: bool) -> void:
 			rise_buf_x = int(inp["x"])
 	elif decay and rise_buf > 0:
 		rise_buf -= 1
+	# RESET STRIKE = HP + HK within RISE_PAIR frames of each other
+	if newly and int(btn_age["hp"]) <= RISE_PAIR and int(btn_age["hk"]) <= RISE_PAIR:
+		sub_buf = SUB_BUF
+	elif decay and sub_buf > 0:
+		sub_buf -= 1
 	# throw = light punch + light kick within 2 frames of each other
 	lp_age = 0 if inp.get("lp", false) else mini(lp_age + 1, 99)
 	lk_age = 0 if inp.get("lk", false) else mini(lk_age + 1, 99)
@@ -793,11 +826,27 @@ func _try_special(special: String) -> bool:
 	return true
 
 
+func _try_sub_rev() -> bool:
+	if sub_buf <= 0 or meter2 < SUB_STOCK - 0.01:
+		return false
+	meter2 = maxf(0.0, meter2 - SUB_STOCK)
+	sub_buf = 0
+	buf_btn = ""
+	buf_t = 0
+	wake_free = 0
+	stun = 0
+	_start_move("sub_rev")
+	strike_inv = int(move["s"]) + int(move["a"]) + 2
+	events.append({"type": "subrev"})
+	return true
+
+
 func _start_move(mname: String) -> void:
 	move = MOVES[mname]
 	move_name = mname
 	move_t = 0
 	move_hit = false
+	extra_r = 0
 	move_serial += 1
 	if mname != "throw":
 		throw_input = 0
@@ -824,6 +873,7 @@ func _attack_step(special: String) -> void:
 	var r: int = move["r"]
 	if move_name == "fireball":
 		r = int(FIREBALL_RECOVERY[move_str])
+	r += extra_r
 	# a light normal started a frame or two before LP+LK completed becomes a throw
 	if throw_input > 0 and move_t <= 2 and move_name in ["st_lp", "st_lk"]:
 		_start_throw(history[history.size() - 1])
@@ -837,6 +887,8 @@ func _attack_step(special: String) -> void:
 	if _is_normal() and move_hit and move_t <= s + a + 8:
 		if (_punch_buffered() or _kick_buffered() or special != "") and _try_special(special):
 			return
+	if move_name == "sub_rev" and move_t == s:
+		vel.x = 3.5 * facing   # lunge with the blow
 	if move_name == "ov_mp" and move_t == s - 1:
 		vel.x = 2.4 * facing   # small step in with the chop
 	if move_t == s + 1:

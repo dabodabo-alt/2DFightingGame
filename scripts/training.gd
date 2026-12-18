@@ -18,10 +18,11 @@ const REVERSAL := [
 	["UPPER L", "upper", 0, "l"], ["UPPER M", "upper", 0, "m"], ["UPPER H", "upper", 0, "h"],
 	["SUPER", "super", 0, "m"],
 	["SUPER LV1", "super2", 0, "s"],
+	["RESET STRIKE", "sub", 0, ""],
 ]
 const REVERSAL_LABELS := ["ST.LP", "ST.MP", "ST.HP", "ST.LK", "ST.MK", "ST.HK",
 	"CR.LP", "CR.MP", "CR.HP", "CR.LK", "CR.MK", "CR.HK",
-	"FIREBALL L", "FIREBALL M", "FIREBALL H", "UPPER L", "UPPER M", "UPPER H", "SUPER", "SUPER LV1"]
+	"FIREBALL L", "FIREBALL M", "FIREBALL H", "UPPER L", "UPPER M", "UPPER H", "SUPER", "SUPER LV1", "RESET STRIKE"]
 
 ## [label, setting key, choices]  (empty key = action item)
 const ITEMS := [
@@ -283,7 +284,10 @@ func _reversal(me, inp: Dictionary) -> bool:
 	var r: Array = REVERSAL[int(settings["rev_move"])]
 	inp["y"] = int(r[2])
 	var what: String = r[1]
-	if what in ["fireball", "upper", "super", "super2"]:
+	if what == "sub":
+		inp["hp"] = true
+		inp["hk"] = true
+	elif what in ["fireball", "upper", "super", "super2"]:
 		inp["special"] = what
 		inp["str"] = r[3]
 		inp["lp"] = true

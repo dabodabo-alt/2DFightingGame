@@ -2,6 +2,7 @@ extends RefCounted
 ## Simple CPU opponent. Produces the same input dictionary a human player would
 ## (six attack buttons: lp mp hp lk mk hk, plus "special" / "str" shortcuts for special moves).
 
+const SUB_RATE := 0.02     # chance per block-stun frame to use RESET STRIKE when it has a stock (times skill)
 const JG_RATE := 0.25      # share of its guards that are just guards (times skill)
 
 var skill := 0.65          # 0.0 (easy) .. 1.0 (hard)
@@ -69,6 +70,13 @@ func think(me, opp, projectiles: Array) -> Dictionary:
 			_special(inp, "upper" if (me.projectile_out or randf() < 0.4) else "fireball")
 		return inp
 
+	# RESET STRIKE (HP+HK) from block stun, or as a wakeup reversal
+	if me.meter2 >= 33.3:
+		var wake: bool = me.state == "getup" and int(me.state_t) == 12
+		if (me.state == "blockstun" and randf() < SUB_RATE * skill) or (wake and randf() < 0.25 * skill):
+			inp["hp"] = true
+			inp["hk"] = true
+			return inp
 	if not me.is_actionable():
 		hold = 0
 		return inp

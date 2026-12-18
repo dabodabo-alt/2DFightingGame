@@ -40,7 +40,7 @@ const COUNTER_HS := {"nc": 2, "sc": 4}
 const COUNTER_STOP := {"nc": 2, "sc": 4}       # extra hitstop (feel only; both sides freeze)
 const COUNTER_DMG := 1.2
 const COUNTER_METER := {"nc": 0.0, "sc": 5.0}  # extra power gauge for the attacker
-const COUNTER_TEXT := {"nc": "COUNTER", "sc": "SPECIAL COUNTER", "catch": "ROLL CATCH", "jg": "JUST GUARD"}
+const COUNTER_TEXT := {"nc": "COUNTER", "sc": "SPECIAL COUNTER", "catch": "ROLL CATCH", "jg": "JUST GUARD", "sr": "RESET STRIKE"}
 const OUTLINE := Color(0.1, 0.06, 0.13)
 
 ## Key bindings live in config.gd (editable in the key config, F3).
@@ -82,6 +82,9 @@ var Z := Z_MAX      # current world zoom (changes with the distance between figh
 var VIS_W := W / Z_MAX   # current visible world width
 var shake := 0.0
 var hitstop := 0
+var slowmo := 0   # RESET STRIKE slow motion: real frames left; the game steps once every SLOW_STEP of them
+const SUB_SLOW := 18
+const SLOW_STEP := 3
 var super_hitter = null   # set while a super resolves: _gain() gives its user nothing
 var freeze := 0
 var mode_t := 0
@@ -587,6 +590,7 @@ func _start_round() -> void:
 	cam_y = 0.0
 	hitstop = 0
 	freeze = 0
+	slowmo = 0
 	round_winner = null
 	combo_disp = [{"n": 0, "t": 0}, {"n": 0, "t": 0}]
 	counter_disp = [{"k": "", "t": 0}, {"k": "", "t": 0}]
@@ -618,10 +622,10 @@ func _training_reset() -> void:
 ## SUB gauge: a defensive gauge (meant for escaping long pressure; its moves come later).
 ## It fills from defending and from taking damage, never from attacking.
 ## Order: taking a hit < guard < throw tech < just guard.
-const SUB_HURT := 1.5      # each hit taken (strikes, projectiles, throws)
-const SUB_GUARD := 3.0     # each blocked hit (strikes and projectiles)
-const SUB_TECH := 8.0      # breaking a throw (not when both throw at once)
-const SUB_JUST := 15.0     # just guard (instead of SUB_GUARD)
+const SUB_HURT := 1.0      # each hit taken (strikes, projectiles, throws)
+const SUB_GUARD := 2.5     # each blocked hit (strikes and projectiles)
+const SUB_TECH := 6.0      # breaking a throw (not when both throw at once)
+const SUB_JUST := 12.0     # just guard (instead of SUB_GUARD)
 const SUB_SEGMENTS := 3    # the gauge is split into this many stocks
 
 
@@ -720,7 +724,14 @@ func _update_game() -> void:
 			c["t"] = int(c["t"]) - 1
 	if announce_t > 0:
 		announce_t -= 1
-	if freeze > 0 or hitstop > 0:
+	var slow_skip := false
+	if freeze <= 0 and hitstop <= 0 and slowmo > 0:
+		slowmo -= 1
+		slow_skip = slowmo % SLOW_STEP != 0
+		if slow_skip:
+			for f in fighters:
+				f._animate()   # keep the slow-motion movement smooth between game frames
+	if freeze > 0 or hitstop > 0 or slow_skip:
 		# keep reading human input during the pause so cancels / throws typed now still count
 		if mode == "fight":
 			for i in 2:
@@ -731,7 +742,7 @@ func _update_game() -> void:
 				tr.rec_hitstop(inputs[0])
 		if freeze > 0:
 			freeze -= 1
-		else:
+		elif hitstop > 0:
 			hitstop -= 1
 		return
 	if mode == "ko" and mode_t < 80 and mode_t % 3 != 0:
@@ -817,6 +828,11 @@ func _handle_events(f) -> void:
 						"chip": 4.0 if sup else 1.5, "kd": sup, "hard": sup, "stop": 14 if sup else 9, "super": sup},
 				})
 				sfx.play("fireball")
+			"subrev":
+				slowmo = SUB_SLOW
+				sfx.play("subrev")
+				_add_effect("ring", f.pos + Vector2(0, -36), f.pal["fx"])
+				counter_disp[f.idx] = {"k": "sr", "t": 60}
 			"super":
 				freeze = 45
 				sfx.play("super")
@@ -1066,6 +1082,10 @@ func _check_hits() -> void:
 		var hb: Rect2 = a.hitbox()
 		if hb.size.x <= 0.0:
 			continue
+		if v.strike_inv > 0 and not bool(a.move.get("super", false)):
+			continue   # RESET STRIKE: strike invincible (supers still hit)
+		if bool(a.move.get("ground_only", false)) and v.airborne:
+			continue
 		var hu: Rect2 = v.hurtbox()
 		if hu.size.x <= 0.0:
 			continue
@@ -1159,6 +1179,13 @@ func _apply_attack(a, v, m: Dictionary, center: Vector2, dir: int, from_proj: bo
 			and (a._is_normal() or a.move_name.begins_with("j_") or a.move_name == "ov_mp") \
 			and not (v.state == "attack" and str(v.move_name).begins_with("upper"))
 		v.apply_hit(dir, dmg, hs, hit_push, kd, air_reset)
+		if m.has("blow") and v.state == "juggle":
+			# RESET STRIKE: blown away, can't be juggled on the way down
+			var bl: Array = m["blow"]
+			v.vel = Vector2(dir * float(bl[0]), float(bl[1]))
+			v.invuln = maxi(int(v.invuln), int(ceil(-2.0 * float(bl[1]) / Fighter.GRAVITY)) + 2)
+			# the user stays in the follow-through so that after one forward dash they are slightly minus
+			a.extra_r = int(m.get("hit_r", 0))
 		# hard knockdown (no rise input): supers, and knockdown normals (sweep) landing as a special counter
 		if kd and (bool(m.get("hard", false)) or (counter == "sc" and not from_proj and a._is_normal())):
 			v.no_tech = true
@@ -1224,6 +1251,11 @@ func _update_projectiles() -> void:
 		var victim = p2 if owner == p1 else p1
 		var hu: Rect2 = victim.hurtbox()
 		if hu.size.x <= 0.0:
+			continue
+		if bool(pr.get("passed", false)):
+			continue
+		if victim.strike_inv > 0 and not bool(pr["super"]):
+			pr["passed"] = true   # went through an invincible RESET STRIKE: it no longer hits that fighter
 			continue
 		var r: float = pr["r"]
 		var rect := Rect2(float(pr["x"]) - r, float(pr["y"]) - r, r * 2.0, r * 2.0)
