@@ -85,6 +85,8 @@ const MOVES := {
 	# then an elbow / palm blow. No damage. Startup 3F, strike invincible to the end of its active frames
 	# (throws and supers still beat it). Hits grounded opponents only. Block: -6 (one more than the 5F throw).
 	# Hit: blows them away into a hard knockdown, timed so that after one forward dash the user is slightly minus.
+	# TIME STOP (SUB x3): a short pose; main freezes the opponent (see main.TS_FRAMES). No hitbox.
+	"tstop": {"s": 2, "a": 1, "r": 8, "p1": "fb1", "p2": "fb2", "p3": "fb2"},
 	"sub_rev": {"s": 1, "a": 3, "r": 18, "p1": "sr1", "p2": "sr2", "p3": "sr3", "box": [10, -62, 44, 30],
 		"dmg": 0, "hs": 20, "bs": 14, "push": 3.5, "lvl": "mid", "stop": 12, "kd": true, "hard": true,
 		"blow": [2.3, -4.6], "hit_r": 36, "ground_only": true},
@@ -156,6 +158,9 @@ const JG_PUSH := 0.5       # slides back this fraction of a normal guard
 ## is kept until the getup), or both held. Allowed in block stun and in the first WAKE_SUB free frames after a getup.
 const SUB_STOCK := 100.0 / 3.0
 const SUB_BUF := 10
+## TIME STOP (SUB x3): HP+HK with any direction but forward, in neutral (standing / crouching) or as a cancel of a
+## grounded normal or special that connected (hit or block, same window as special cancels).
+const TS_STOCK := 100.0
 const WAKE_SUB := 4
 ## PHANTOM STEP (SUB x2): MP+MK in neutral (standing or crouching); back (4 / 1 / 7) steps backward, otherwise
 ## forward. A short windup (frames 1..STEP_STARTUP-1, not invincible: can be hit and thrown), then fully invincible
@@ -213,6 +218,8 @@ var crouching := false
 var guarding := false
 var sub_buf := 0      # RESET STRIKE input (HP+HK) buffered for this many frames
 var sub_hold := false # HP and HK both held down (human players; CPUs press instead)
+var sub_fwd := false  # forward (3 / 6 / 9) was held when HP+HK was pressed: RESET STRIKE; otherwise TIME STOP
+var frozen := false   # stopped by the opponent's TIME STOP (main skips this fighter's step)
 var wake_free := 0    # frames left in which a just-risen fighter may use RESET STRIKE
 var extra_r := 0       # recovery added to the current move (RESET STRIKE on hit)
 var strike_inv := 0   # invincible to strikes / projectiles but not to throws or supers
@@ -278,6 +285,8 @@ func reset_round(x: float, face: int) -> void:
 	jg_cpu = -1
 	sub_buf = 0
 	sub_hold = false
+	sub_fwd = false
+	frozen = false
 	step_buf = 0
 	ghosts.clear()
 	wake_free = 0
@@ -515,8 +524,9 @@ func feed_input(inp: Dictionary, decay: bool) -> void:
 	sub_hold = bool(inp.get("srhold", false))
 	if newly and int(btn_age["hp"]) <= RISE_PAIR and int(btn_age["hk"]) <= RISE_PAIR:
 		sub_buf = SUB_BUF
-	elif decay and sub_buf > 0 and not (state in ["juggle", "down", "getup"]):
-		sub_buf -= 1   # a press while knocked down is kept until the getup
+		sub_fwd = fx > 0
+	elif decay and sub_buf > 0 and not (sub_fwd and state in ["juggle", "down", "getup"]):
+		sub_buf -= 1   # a forward press while knocked down is kept until the getup
 	# PHANTOM STEP = MP + MK within RISE_PAIR frames of each other
 	if newly and int(btn_age["mp"]) <= RISE_PAIR and int(btn_age["mk"]) <= RISE_PAIR:
 		step_buf = STEP_BUF
@@ -554,6 +564,21 @@ func _start_dash(forward: bool) -> void:
 		throw_protect = BACKSTEP_FRAMES
 	events.append({"type": "dust", "x": pos.x})
 	events.append({"type": "sound", "name": "swing", "pitch": 0.7})
+
+
+## HP+HK pressed (within the buffer) without forward, and forward not held now.
+func _ts_input() -> bool:
+	return sub_buf > 0 and not sub_fwd and not _fwd_now()
+
+
+func _start_tstop() -> void:
+	meter2 = maxf(0.0, meter2 - TS_STOCK)
+	sub_buf = 0
+	sub_hold = false
+	buf_btn = ""
+	buf_t = 0
+	_start_move("tstop")
+	events.append({"type": "tstop"})
 
 
 func _start_qstep(back: bool) -> void:
@@ -720,7 +745,7 @@ func _throw_step(victim) -> void:
 
 
 func throwable() -> bool:
-	if airborne or invuln > 0 or throw_protect > 0:
+	if frozen or airborne or invuln > 0 or throw_protect > 0:
 		return false
 	return state in ["idle", "walk", "crouch", "attack", "land", "prejump", "roll_caught", "qstep"]
 
@@ -768,8 +793,11 @@ func _ground_control(dir: int, special: String, opp) -> void:
 	if throw_input > 0 and not crouching:
 		_start_throw(dir)
 		return
-	if sub_buf >= SUB_BUF and (buf_btn == "hp" or buf_btn == "hk"):
-		# HP+HK pressed together in neutral is an early RESET STRIKE input, not st.HP: it stays buffered
+	if _ts_input() and meter2 >= TS_STOCK - 0.01:
+		_start_tstop()
+		return
+	if sub_buf >= SUB_BUF and (sub_fwd or _fwd_now()) and (buf_btn == "hp" or buf_btn == "hk"):
+		# forward + HP+HK pressed together in neutral is an early RESET STRIKE input, not st.HP: it stays buffered
 		# (SUB_BUF frames) and fires if a block stun starts in time; meanwhile the fighter keeps guarding
 		buf_btn = ""
 		buf_t = 0
@@ -909,8 +937,18 @@ func _try_special(special: String) -> bool:
 	return true
 
 
+## Forward (3 / 6 / 9) held now.
+func _fwd_now() -> bool:
+	if history.is_empty():
+		return false
+	var d: int = history[history.size() - 1]
+	return d == 3 or d == 6 or d == 9
+
+
+## RESET STRIKE needs forward: held at the HP+HK press (the hold version too), or held now.
 func _try_sub_rev() -> bool:
-	if (sub_buf <= 0 and not sub_hold) or meter2 < SUB_STOCK - 0.01:
+	var fwd := _fwd_now()
+	if not ((sub_buf > 0 and (sub_fwd or fwd)) or (sub_hold and (sub_fwd or fwd))) or meter2 < SUB_STOCK - 0.01:
 		return false
 	meter2 = maxf(0.0, meter2 - SUB_STOCK)
 	sub_buf = 0
@@ -961,6 +999,15 @@ func _attack_step(special: String) -> void:
 	if throw_input > 0 and move_t <= 2 and move_name in ["st_lp", "st_lk"]:
 		_start_throw(history[history.size() - 1])
 		return
+	# HP+HK (not forward) a frame or two apart: the heavy normal that the first button started becomes TIME STOP
+	if _ts_input() and move_t <= 2 and move_name in ["st_hp", "cr_hp", "st_hk", "cr_hk"] and meter2 >= TS_STOCK - 0.01:
+		_start_tstop()
+		return
+	# TIME STOP cancel: a grounded normal / special that connected, in the special-cancel window
+	if _ts_input() and move_hit and move_t <= s + a + 8 and not airborne and meter2 >= TS_STOCK - 0.01 \
+			and (_is_normal() or move_name == "ov_mp" or move_name == "fireball" or move_name in ["upper_l", "upper_m", "upper_h", "upper"]):
+		_start_tstop()
+		return
 	# MP+MK a frame or two apart: the medium normal that the first button started becomes PHANTOM STEP
 	if step_buf > 0 and move_t <= 2 and move_name in ["st_mp", "cr_mp", "st_mk", "cr_mk", "ov_mp"] \
 			and meter2 >= STEP_STOCK - 0.01:
@@ -991,6 +1038,8 @@ func _attack_step(special: String) -> void:
 			events.append({"type": "sound", "name": "swing"})
 		elif move_name == "sub_rev":
 			events.append({"type": "sound", "name": "subrev"})   # the blow, back at normal speed
+		elif move_name == "tstop":
+			pass
 		else:
 			events.append({"type": "sound", "name": "swing", "pitch": _swing_pitch()})
 	if airborne:
@@ -1033,7 +1082,7 @@ func _to_world(r: Rect2) -> Rect2:
 
 
 func hitbox() -> Rect2:
-	if state != "attack" or move_hit or not move.has("box"):
+	if frozen or state != "attack" or move_hit or not move.has("box"):
 		return Rect2()
 	var s: int = move["s"]
 	var a: int = move["a"]
@@ -1073,6 +1122,8 @@ func hurtbox() -> Rect2:
 ## holding that way, judged on the stick as it is now, not on `facing`: a cross-up switches sides at the last
 ## moment, so "back" is suddenly the other way (as in Street Fighter). away = 0: use facing (older callers).
 func can_block(level: String, away: int = 0) -> bool:
+	if frozen:
+		return false   # stopped in time: every hit lands
 	if not (state == "idle" or state == "walk" or state == "crouch" or state == "blockstun"):
 		return false
 	if airborne or history.is_empty():
@@ -1261,6 +1312,11 @@ func _colors(white: bool) -> Dictionary:
 	var c := {}
 	for k in keys:
 		c[k] = Color(0.97, 0.97, 1.0) if white else pal[k]
+		if frozen and not white:
+			# stopped in time: drained to a cold blue-grey
+			var col: Color = c[k]
+			var g := col.r * 0.299 + col.g * 0.587 + col.b * 0.114
+			c[k] = Color(g * 0.78, g * 0.88, minf(1.0, g * 1.18 + 0.06))
 	return c
 
 

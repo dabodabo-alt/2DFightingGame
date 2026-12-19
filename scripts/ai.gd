@@ -3,6 +3,7 @@ extends RefCounted
 ## (six attack buttons: lp mp hp lk mk hk, plus "special" / "str" shortcuts for special moves).
 
 const STEP_RATE := 0.3     # chance to PHANTOM STEP through an incoming fireball when it has two stocks (times skill)
+const TS_RATE := 0.15      # chance to cancel a landed normal into TIME STOP with three stocks (times skill)
 const SUB_RATE := 0.02     # chance per block-stun frame to use RESET STRIKE when it has a stock (times skill)
 const JG_RATE := 0.25      # share of its guards that are just guards (times skill)
 
@@ -67,6 +68,11 @@ func think(me, opp, projectiles: Array) -> Dictionary:
 
 	# confirm a landed normal into a special
 	if me.state == "attack" and me.move_hit and (me.move_name.begins_with("st_") or me.move_name.begins_with("cr_")):
+		if me.meter2 >= 99.9 and randf() < TS_RATE * skill:
+			inp["hp"] = true   # TIME STOP cancel (HP+HK, no forward)
+			inp["hk"] = true
+			inp["x"] = 0
+			return inp
 		if randf() < 0.3 * skill:
 			_special(inp, "upper" if (me.projectile_out or randf() < 0.4) else "fireball")
 		return inp
@@ -77,6 +83,7 @@ func think(me, opp, projectiles: Array) -> Dictionary:
 		if (me.state == "blockstun" and randf() < SUB_RATE * skill) or (wake and randf() < 0.25 * skill):
 			inp["hp"] = true
 			inp["hk"] = true
+			inp["x"] = int(me.facing)   # RESET STRIKE is forward + HP+HK
 			return inp
 	if not me.is_actionable():
 		hold = 0

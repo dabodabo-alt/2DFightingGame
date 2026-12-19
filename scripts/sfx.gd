@@ -127,6 +127,9 @@ func _build_sounds() -> void:
 	# RESET STRIKE slow-in: a tape-stop style drop in pitch with a soft wind
 	sounds["slowin"] = _wav(_mix(_tone(0.5, 620, 55, "sq", 0.2, 0.7, 0.5, 0.015), _tone(0.5, 2600, 250, "noise", 0.1, 0.9)))
 	sounds["qstep"] = _wav(_mix(_tone(0.2, 4000, 13000, "noise", 0.24, 1.6), _tone(0.18, 700, 2100, "sine", 0.12, 1.3)))
+	# TIME STOP: a deep bell with a glassy shimmer; release: a quick rising sweep
+	sounds["tstop"] = _wav(_mix(_mix(_tone(1.1, 220, 200, "sine", 0.3, 1.4), _tone(1.1, 660, 600, "sine", 0.14, 2.0)), _tone(0.5, 6000, 2000, "noise", 0.08, 1.5)))
+	sounds["tresume"] = _wav(_mix(_tone(0.3, 300, 1400, "sq", 0.14, 1.2, 0.5, 0.02), _tone(0.25, 2000, 8000, "noise", 0.1, 1.3)))
 	sounds["special"] = _wav(_tone(0.2, 300, 700, "sq", 0.22, 1.2, 0.25, 0.04))
 	sounds["fireball"] = _wav(_mix(_tone(0.35, 180, 520, "sq", 0.22, 1.0, 0.125, 0.06), _tone(0.35, 4000, 800, "noise", 0.18, 1.0)))
 	sounds["super"] = _wav(_mix(_tone(0.7, 120, 1100, "sq", 0.28, 0.8, 0.5, 0.05), _tone(0.7, 2000, 9000, "noise", 0.15, 0.8)))

@@ -83,6 +83,11 @@ var VIS_W := W / Z_MAX   # current visible world width
 var shake := 0.0
 var hitstop := 0
 var slowmo := 0   # RESET STRIKE slow motion: real frames left; the game steps once every SLOW_STEP of them
+const TS_FRAMES := 60   # TIME STOP: the opponent is frozen this many game frames (after the activation flash)
+const TS_FLASH := 30
+const TS_DMG := 0.8     # damage multiplier on a frozen opponent
+var tstop := 0
+var tstop_victim = null
 const SUB_SLOW := 24    # the windup (2 game frames) is shown over 24 real frames; the blow itself is at normal speed
 const SLOW_STEP := 12
 const SLOW_ANIM := 0.12 # pose blending speed during the slow motion (1 = normal)
@@ -623,6 +628,8 @@ func _start_round() -> void:
 	hitstop = 0
 	freeze = 0
 	slowmo = 0
+	tstop = 0
+	tstop_victim = null
 	gray = 0.0
 	gray_rect.visible = false
 	for f in fighters:
@@ -818,6 +825,10 @@ func _update_game() -> void:
 					_to_title()
 				return
 
+	if tstop > 0:
+		tstop -= 1
+		if tstop == 0 or mode != "fight" or not tstop_victim.frozen:
+			_end_tstop()
 	var i0 := _neutral()
 	var i1 := _neutral()
 	if mode == "fight":
@@ -832,8 +843,11 @@ func _update_game() -> void:
 			else:
 				i1 = tr.dummy_input(p2, p1)
 	var prev_x := [p1.pos.x, p2.pos.x]
-	p1.step(i0, p2)
-	p2.step(i1, p1)
+	# TIME STOP: the frozen fighter does not step at all (its timers, motion and hit / block stun wait)
+	if not p1.frozen:
+		p1.step(i0, p2)
+	if not p2.frozen:
+		p2.step(i1, p1)
 	_check_tech()
 	_check_roll_catch()
 	_handle_events(p1)
@@ -842,6 +856,8 @@ func _update_game() -> void:
 	_update_projectiles()
 	_check_throws()
 	_check_hits()
+	if tstop > 0 and tstop_victim.hp <= 0.0:
+		_end_tstop()   # KO: let them fall
 	_constrain(prev_x)
 	_update_camera()
 	if training:
@@ -877,6 +893,15 @@ func _handle_events(f) -> void:
 				sfx.play("qstep")
 				_add_effect("dust", Vector2(f.pos.x, 0.0))
 				counter_disp[f.idx] = {"k": "ps", "t": 50}
+			"tstop":
+				freeze = TS_FLASH
+				tstop = TS_FRAMES
+				tstop_victim = p2 if f == p1 else p1
+				tstop_victim.frozen = true
+				sfx.play("tstop")
+				_announce("TIME STOP", TS_FLASH + 10, 2, 70.0)
+				_add_effect("ring", f.pos + Vector2(0, -40), Color(0.6, 0.85, 1.0))
+				stage.cheer(1.5)
 			"subrev":
 				slowmo = SUB_SLOW
 				sfx.play("slowin")   # the blow itself sounds "subrev" (fighter, first active frame)
@@ -893,6 +918,15 @@ func _handle_events(f) -> void:
 	f.events.clear()
 
 
+func _end_tstop() -> void:
+	if tstop_victim != null and tstop_victim.frozen:
+		tstop_victim.frozen = false
+		sfx.play("tresume")
+		_add_effect("ring", tstop_victim.pos + Vector2(0, -40), Color(0.6, 0.85, 1.0))
+	tstop = 0
+	tstop_victim = null
+
+
 # ------------------------------------------------------------------ throws
 
 func _in_throw_range(a, v) -> bool:
@@ -901,7 +935,7 @@ func _in_throw_range(a, v) -> bool:
 
 
 func _throw_active(f) -> bool:
-	if f.state != "attack" or f.move_name != "throw" or f.move_hit:
+	if f.frozen or f.state != "attack" or f.move_name != "throw" or f.move_hit:
 		return false
 	var s: int = f.move["s"]
 	var a: int = f.move["a"]
@@ -1056,6 +1090,10 @@ func _push_apart(prev_x: Array) -> void:
 		var carry := minf(ov, float(p1.data["walk"]) * DOWN_PUSH_RATE)
 		p2.pos.x += s * carry
 		p1.pos.x -= s * (ov - carry)
+	elif p1.frozen:
+		p2.pos.x += s * ov   # a fighter stopped in time can't be shoved
+	elif p2.frozen:
+		p1.pos.x -= s * ov
 	else:
 		p1.pos.x -= s * ov * 0.5
 		p2.pos.x += s * ov * 0.5
@@ -1210,6 +1248,8 @@ func _apply_attack(a, v, m: Dictionary, center: Vector2, dir: int, from_proj: bo
 			counter = tr.forced_counter(counter)
 		var scaling := maxf(0.4, 1.0 - 0.1 * v.combo)
 		var dmg: float = float(m["dmg"]) * float(a.data["power"]) * scaling
+		if v.frozen:
+			dmg *= TS_DMG
 		if counter != "":
 			dmg *= COUNTER_DMG
 		# Combo assists (on hit only; block stun / block pushback are untouched):
@@ -1270,6 +1310,8 @@ func _apply_attack(a, v, m: Dictionary, center: Vector2, dir: int, from_proj: bo
 
 func _update_projectiles() -> void:
 	for pr in projectiles:
+		if pr["owner"].frozen:
+			continue   # stopped in time with its owner
 		pr["x"] = float(pr["x"]) + float(pr["vx"])
 		pr["t"] = int(pr["t"]) + 1
 		var x: float = pr["x"]
@@ -1297,6 +1339,8 @@ func _update_projectiles() -> void:
 		if pr["dead"]:
 			continue
 		var owner = pr["owner"]
+		if owner.frozen:
+			continue
 		var victim = p2 if owner == p1 else p1
 		var hu: Rect2 = victim.hurtbox()
 		if hu.size.x <= 0.0:
@@ -1604,6 +1648,12 @@ func _draw_hud() -> void:
 	var bw := 180.0
 	_draw_bar(Vector2(16, 10), bw, p1, false)
 	_draw_bar(Vector2(W - 16 - bw, 10), bw, p2, true)
+	if tstop > 0 and freeze <= 0:
+		# TIME STOP: remaining time under the round timer
+		var k := float(tstop) / float(TS_FRAMES)
+		Loc.draw_centered(self, W * 0.5, 40, "TIME STOP", 1, Color(0.7, 0.9, 1.0), OUTLINE)
+		draw_rect(Rect2(W * 0.5 - 30, 50, 60, 4), OUTLINE)
+		draw_rect(Rect2(W * 0.5 - 29, 51, 58 * k, 2), Color(0.6, 0.85, 1.0))
 	var n1: String = p1.data["name"]
 	var n2: String = p2.data["name"]
 	Loc.draw_text(self, Vector2(16, 24), n1, 1, Color.WHITE, OUTLINE)

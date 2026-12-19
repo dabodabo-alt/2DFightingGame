@@ -287,6 +287,7 @@ func _reversal(me, inp: Dictionary) -> bool:
 	if what == "sub":
 		inp["hp"] = true
 		inp["hk"] = true
+		inp["x"] = int(me.facing)   # forward + HP+HK
 	elif what in ["fireball", "upper", "super", "super2"]:
 		inp["special"] = what
 		inp["str"] = r[3]
