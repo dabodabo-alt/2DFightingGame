@@ -137,11 +137,11 @@ const ADV_ROWS := [
 		"同時押しか長押し。SUB1本。ガード中・ダウン中に。打撃無敵、ダメージなしでダウン",
 		"동시 또는 길게. SUB 1개. 가드 중·다운 중. 타격 무적, 데미지 없이 다운",
 		"同按或长按。SUB 1格。防御中·倒地中。打击无敌，无伤害击倒"]],
-	["MP+MK", ["PHANTOM STEP", "ファントムステップ", "팬텀 스텝", "幻影步"], [
-		"SUB x2, neutral. Back = backward. 4F startup, invincible while moving, passes through",
-		"SUB2本。通常時に。後ろ入れで後退。発生4F、移動中は完全無敵で相手をすり抜ける",
-		"SUB 2개. 평상시. 뒤로 입력 시 후퇴. 발생 4F, 이동 중 완전 무적, 상대를 통과",
-		"SUB 2格。通常时。后+为后退。发生4帧，移动中完全无敌，可穿过对手"]],
+	[["4 / 6 + MP+MK", "4 / 6 + 中P+中K", "4 / 6 + 중P+중K", "4 / 6 + 中拳+中脚"], ["PHANTOM STEP", "ファントムステップ", "팬텀 스텝", "幻影步"], [
+		"SUB x2, neutral. 6 = forward, 4 = back. 4F startup, invincible while moving, passes through",
+		"SUB2本。通常時に。6で前、4で後ろ。発生4F、移動中は完全無敵で相手をすり抜ける",
+		"SUB 2개. 평상시. 6은 앞, 4는 뒤. 발생 4F, 이동 중 완전 무적, 상대를 통과",
+		"SUB 2格。通常时。6前进，4后退。发生4帧，移动中完全无敌，可穿过对手"]],
 	[["5/4/2 + HP+HK", "5 / 4 / 2 + 強P+強K", "5 / 4 / 2 + 강P+강K", "5 / 4 / 2 + 重拳+重脚"], ["TIME STOP", "タイムストップ", "타임 스톱", "时间停止"], [
 		"SUB x3. Any dir. but forward. Neutral / cancel on contact. Stops foe 1 sec",
 		"SUB3本。前以外の方向で。通常時・技が当たった後のキャンセルで。相手を1秒止める",

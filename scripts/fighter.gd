@@ -162,8 +162,8 @@ const SUB_BUF := 10
 ## grounded normal or special that connected (hit or block, same window as special cancels).
 const TS_STOCK := 100.0
 const WAKE_SUB := 4
-## PHANTOM STEP (SUB x2): MP+MK in neutral (standing or crouching); back (4 / 1 / 7) steps backward, otherwise
-## forward. A short windup (frames 1..STEP_STARTUP-1, not invincible: can be hit and thrown), then fully invincible
+## PHANTOM STEP (SUB x2): 4 or 6 + MP+MK in neutral (4 = backward, 6 = forward; no other direction, so 5 / 2 /
+## diagonals + MP+MK stay normals). A short windup (frames 1..STEP_STARTUP-1, not invincible: can be hit and thrown), then fully invincible
 ## (strikes, projectiles and throws) while moving, passing through the opponent, then STEP_RECOVERY frames in which
 ## it can be hit and thrown. MP+MK within RISE_PAIR frames, kept STEP_BUF frames.
 const STEP_STOCK := 200.0 / 3.0
@@ -786,8 +786,8 @@ func _ground_control(dir: int, special: String, opp) -> void:
 		facing = 1 if opp.pos.x > pos.x else -1
 	if (_punch_buffered() or _kick_buffered() or special != "") and _try_special(special):
 		return
-	if step_buf > 0 and meter2 >= STEP_STOCK - 0.01:
-		_start_qstep(dir == 4 or dir == 1 or dir == 7)
+	if step_buf > 0 and (dir == 4 or dir == 6) and meter2 >= STEP_STOCK - 0.01:
+		_start_qstep(dir == 4)
 		return
 	crouching = dir <= 3
 	if throw_input > 0 and not crouching:
@@ -1012,8 +1012,9 @@ func _attack_step(special: String) -> void:
 	if step_buf > 0 and move_t <= 2 and move_name in ["st_mp", "cr_mp", "st_mk", "cr_mk", "ov_mp"] \
 			and meter2 >= STEP_STOCK - 0.01:
 		var d: int = history[history.size() - 1]
-		_start_qstep(d == 4 or d == 1 or d == 7)
-		return
+		if d == 4 or d == 6:
+			_start_qstep(d == 4)
+			return
 	# special chain: crouching light kick -> crouching light punch (on hit or block)
 	if move_name == "cr_lk" and move_hit and move_t > s and buf_btn == "lp" and history[history.size() - 1] <= 3:
 		_take_button()
