@@ -158,9 +158,11 @@ const SUB_STOCK := 100.0 / 3.0
 const SUB_BUF := 10
 const WAKE_SUB := 4
 ## PHANTOM STEP (SUB x2): MP+MK in neutral (standing or crouching); back (4 / 1 / 7) steps backward, otherwise
-## forward. Fully invincible (strikes, projectiles and throws) while moving, passes through the opponent, then
-## STEP_RECOVERY frames in which it can be hit and thrown. MP+MK within RISE_PAIR frames, kept STEP_BUF frames.
+## forward. A short windup (frames 1..STEP_STARTUP-1, not invincible: can be hit and thrown), then fully invincible
+## (strikes, projectiles and throws) while moving, passing through the opponent, then STEP_RECOVERY frames in which
+## it can be hit and thrown. MP+MK within RISE_PAIR frames, kept STEP_BUF frames.
 const STEP_STOCK := 200.0 / 3.0
+const STEP_STARTUP := 4       # SF count: frames 1-3 windup, moving (and invincible) from frame 4
 const STEP_FRAMES := 14
 const STEP_SPEED := 11.0      # speed falls off linearly: about 82 units in all
 const STEP_RECOVERY := 10
@@ -564,24 +566,35 @@ func _start_qstep(back: bool) -> void:
 	move = {}
 	crouching = false
 	vel.x = 0.0
-	invuln = STEP_FRAMES + 1     # counts down at the start of each step: invincible on every moving frame
-	events.append({"type": "qstep"})
+	events.append({"type": "qstep_start"})
 
 
 ## PHANTOM STEP: moving frames (invincible, no push box, afterimages), then the recovery.
 func passing_through() -> bool:
-	return state == "qstep" and state_t <= STEP_FRAMES
+	var mv := _qstep_mv()
+	return state == "qstep" and mv >= 1 and mv <= STEP_FRAMES
+
+
+## Moving-frame number of PHANTOM STEP: <= 0 during the windup, 1..STEP_FRAMES while moving.
+func _qstep_mv() -> int:
+	return state_t - (STEP_STARTUP - 2)
 
 
 func _qstep_step(opp) -> void:
-	if state_t <= STEP_FRAMES:
-		var k := 1.0 - float(state_t - 1) / float(STEP_FRAMES)
+	var mv := _qstep_mv()
+	if mv < 1:
+		return   # windup: standing still, not invincible
+	if mv <= STEP_FRAMES:
+		if mv == 1:
+			invuln = STEP_FRAMES   # counts down at the start of each step: invincible on every moving frame
+			events.append({"type": "qstep"})
+		var k := 1.0 - float(mv - 1) / float(STEP_FRAMES)
 		pos.x += (-1.0 if step_back else 1.0) * facing * STEP_SPEED * maxf(k, 0.0)
-		if state_t % 2 == 1:
+		if mv % 2 == 1:
 			ghosts.push_front({"x": pos.x, "y": pos.y, "pose": draw_pose.duplicate(), "f": facing, "t": 0})
-		if state_t == STEP_FRAMES:
+		if mv == STEP_FRAMES:
 			_face(opp)   # turn round at once after passing through
-	elif state_t >= STEP_FRAMES + STEP_RECOVERY:
+	elif mv >= STEP_FRAMES + STEP_RECOVERY:
 		set_state("idle")
 
 
@@ -1228,7 +1241,10 @@ func pose_name() -> String:
 		"dash_f", "dash_b":
 			return state
 		"qstep":
-			if state_t <= STEP_FRAMES:
+			var mv := _qstep_mv()
+			if mv < 1:
+				return "crouch"   # windup: sinks low before the burst
+			if mv <= STEP_FRAMES:
 				return "dash_b" if step_back else "dash_f"
 			return "idle"
 	return "idle"

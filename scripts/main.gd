@@ -871,6 +871,8 @@ func _handle_events(f) -> void:
 						"chip": 4.0 if sup else 1.5, "kd": sup, "hard": sup, "stop": 14 if sup else 9, "super": sup},
 				})
 				sfx.play("fireball")
+			"qstep_start":
+				pass   # PHANTOM STEP windup (the burst below is "qstep")
 			"qstep":
 				sfx.play("qstep")
 				_add_effect("dust", Vector2(f.pos.x, 0.0))
