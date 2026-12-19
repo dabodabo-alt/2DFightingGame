@@ -16,7 +16,7 @@ func _go(k: int, a: Dictionary = {}) -> void:
 		main.inputs = [a if not a.is_empty() else _n(), _n()]
 		main._update_game()
 	main.queue_redraw()
-	main.world.queue_redraw()
+	main._redraw_world()
 func _process(_d: float) -> bool:
 	n += 1
 	if n == 5:

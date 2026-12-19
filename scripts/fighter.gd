@@ -1313,11 +1313,7 @@ func _colors(white: bool) -> Dictionary:
 	var c := {}
 	for k in keys:
 		c[k] = Color(0.97, 0.97, 1.0) if white else pal[k]
-		if frozen and not white:
-			# stopped in time: drained to a cold blue-grey
-			var col: Color = c[k]
-			var g := col.r * 0.299 + col.g * 0.587 + col.b * 0.114
-			c[k] = Color(g * 0.78, g * 0.88, minf(1.0, g * 1.18 + 0.06))
+		# (TIME STOP: the frozen fighter keeps its colours; main greys the background instead)
 	return c
 
 

@@ -91,7 +91,9 @@ var tstop_victim = null
 const SUB_SLOW := 24    # the windup (2 game frames) is shown over 24 real frames; the blow itself is at normal speed
 const SLOW_STEP := 12
 const SLOW_ANIM := 0.12 # pose blending speed during the slow motion (1 = normal)
-var gray := 0.0         # 0..1: how grey the world layer is (RESET STRIKE slow motion); the HUD keeps its colours
+var gray := 0.0         # 0..1: how grey the world layer is (RESET STRIKE slow motion, TIME STOP); the HUD keeps its colours
+var world_shake := Vector2.ZERO
+var fg: Node2D          # TIME STOP only: fighters, projectiles and effects drawn above `gray_rect` so they keep their colours
 var world: Node2D       # draws the stage, fighters and effects (below main's own HUD drawing)
 var gray_rect: ColorRect
 const GRAY_SHADER := """shader_type canvas_item;
@@ -157,6 +159,10 @@ func _ready() -> void:
 	gray_rect.material = mat
 	gray_rect.visible = false
 	add_child(gray_rect)
+	fg = Node2D.new()
+	fg.z_index = -1
+	fg.draw.connect(_draw_fg)
+	add_child(fg)
 	for i in 36:
 		petals.append(_new_petal(true))
 	var args := OS.get_cmdline_user_args()
@@ -345,7 +351,7 @@ func _physics_process(_delta: float) -> void:
 		else:
 			kc_hold -= 1
 		queue_redraw()
-		world.queue_redraw()
+		_redraw_world()
 		return
 	if frame == 3 and music_on:
 		sfx.play_music()
@@ -371,7 +377,7 @@ func _physics_process(_delta: float) -> void:
 			_update_game()
 	_update_petals()
 	queue_redraw()
-	world.queue_redraw()
+	_redraw_world()
 	_debug_shots()
 
 
@@ -776,8 +782,9 @@ func _update_game() -> void:
 		if slow_skip:
 			for f in fighters:
 				f._animate()   # keep the slow-motion movement smooth between game frames
-	# grey world while slowed (fades in over 4 frames, back to colour the moment the blow comes out)
-	gray = minf(1.0, gray + 0.25) if slowmo > 0 else 0.0
+	# grey world while slowed (fades in over 4 frames, back to colour the moment the blow comes out).
+	# TIME STOP greys only the background: the fighters move to `fg`, above the filter (see _split_fg)
+	gray = minf(1.0, gray + 0.25) if slowmo > 0 or tstop > 0 else 0.0
 	gray_rect.visible = gray > 0.0
 	if gray > 0.0:
 		(gray_rect.material as ShaderMaterial).set_shader_parameter("amount", gray)
@@ -1476,13 +1483,25 @@ func _draw() -> void:
 		kc.draw(self, W, H, frame)
 
 
+func _redraw_world() -> void:
+	world.queue_redraw()
+	fg.queue_redraw()
+
+
+## TIME STOP (flash included): fighters / projectiles / effects go on `fg` above the grey filter, so only the background is grey.
+func _split_fg() -> bool:
+	return tstop > 0 and mode == "fight"
+
+
 ## World layer (the `world` node's draw signal): stage, fighters, projectiles and effects. During the RESET STRIKE
 ## slow motion `gray_rect` turns all of this grey; main's own _draw (the HUD) comes after it and keeps its colours.
+## During TIME STOP the fighters, projectiles and effects are drawn by `_draw_fg` instead (above the filter).
 func _draw_world() -> void:
 	var cv: CanvasItem = world
 	var sh := Vector2.ZERO
 	if shake > 0.0:
 		sh = Vector2(randf_range(-shake, shake), randf_range(-shake, shake)).round()
+	world_shake = sh   # _draw_fg (drawn right after) uses the same shake
 	var cx := _snap(cam.x)
 	var cy := _snap(cam_y)
 	stage.draw(cv, cx * Z - sh.x, -cy * Z + sh.y, frame)
@@ -1495,6 +1514,25 @@ func _draw_world() -> void:
 	cv.draw_set_transform(Vector2(sh.x, GROUND_SCREEN - cy * Z - Z * GROUND_Y + sh.y), 0.0, Vector2(Z, Z))
 	for f in fighters:
 		_draw_shadow(cv, f, cx, 0.0)
+	if not _split_fg():
+		_draw_battle(cv, cx)
+	cv.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	_draw_petals(cv)
+
+
+## TIME STOP foreground (the `fg` node, above `gray_rect`): the same transform as _draw_world.
+func _draw_fg() -> void:
+	if not _split_fg():
+		return
+	var sh := world_shake
+	var cy := _snap(cam_y)
+	fg.draw_set_transform(Vector2(sh.x, GROUND_SCREEN - cy * Z - Z * GROUND_Y + sh.y), 0.0, Vector2(Z, Z))
+	_draw_battle(fg, _snap(cam.x))
+	fg.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## Fighters (with afterimages), projectiles, effects and the training hitboxes, in the zoomed world transform.
+func _draw_battle(cv: CanvasItem, cx: float) -> void:
 	for f in fighters:
 		for g in f.ghosts:
 			f.draw_ghost(cv, Vector2(_snap(float(g["x"]) - cx), _snap(GROUND_Y + float(g["y"]))), g)
@@ -1507,8 +1545,6 @@ func _draw_world() -> void:
 	_draw_effects(cv, cx, 0.0)
 	if training and int(tr.settings["boxes"]) == 1:
 		tr.draw_boxes(cv, fighters, projectiles, cx, GROUND_Y, 1.0 / (RS * Z))
-	cv.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	_draw_petals(cv)
 
 
 func _draw_scene() -> void:
