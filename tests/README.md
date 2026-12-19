@@ -1,0 +1,69 @@
+# テスト用スクリプト
+
+ゲームの動き（フレーム・入力・システム）を自動で確かめるための Godot スクリプトです。
+このフォルダには `.gdignore` があるので、ゲーム本体（エディタ・書き出し）には含まれません。
+
+## 実行のしかた
+
+プロジェクトのフォルダ（`C:\2D格ゲー`）で、Godot のコンソール版を使って実行します。
+
+```
+Godot_v4.7.2-stable_win64_console.exe --headless --path . -s tests/test_ts.gd
+```
+
+- このPCの Godot（winget で入れたもの）:
+  `%LOCALAPPDATA%\Microsoft\WinGet\Packages\GodotEngine.GodotEngine_Microsoft.Winget.Source_8wekyb3d8bbwe\Godot_v4.7.2-stable_win64_console.exe`
+- 結果は `大文字の見出し: ...` の形で出ます（例 `TS neutral 5+HP+HK, ...`）。
+  `grep -E '^[A-Z][A-Z0-9]+:? |SCRIPT ERROR'` で結果の行とエラーだけを取り出せます。
+- 1本あたり数秒〜2分ほどかかります。重いので、同時に何本も動かさないでください。
+- 終了時の `WARNING: ... ObjectDB instances were leaked` はエンジンのメッセージで、問題ありません。
+
+### 変更前と変更後の比較（回帰テスト）
+
+ライト版（`C:\1323`）は本体の1つ前の状態のことが多いので、比較の相手に使えます。
+同じテストを両方で動かし、出力の差を見ます。
+
+```
+G=".../Godot_v4.7.2-stable_win64_console.exe"
+run(){ (cd "$1"; timeout 170 "$G" --headless --path . -s "C:/2D格ゲー/tests/$2.gd" 2>&1 </dev/null | tr -d '\r' | grep -E '^[A-Z][A-Z0-9]+:? |SCRIPT ERROR' | grep -v '^WARNING'); }
+diff <(run /c/1323 test_guard) <(run /c/2D格ゲー test_guard)
+```
+
+CPU の行動回数を数える行（`SRCPU`、`CPU vs fireball` など）は乱数で毎回変わるので、差が出ても問題ありません。
+
+### スクリーンショット（shot_*.gd）
+
+`shot_` で始まるものは画面を撮るので、`--headless` を付けずに（ウィンドウを出して）動かします。
+ウィンドウが最小化されていると何も描かれません。画像は `tests/shots/` に保存されます（Git には入りません）。
+
+## 一覧
+
+| ファイル | 確かめること |
+|---|---|
+| test_frames / test_frames_mirror | 全通常技・必殺技の発生・ヒット/ガード時の有利不利（左右反転版も） |
+| test_link / test_link_input / test_juggle | 目押しの猶予（実際のボタン入力で）、空中コンボ |
+| test_priA | 4Fのジャンプ移行、カウンター、受け身・前転・後転、ロールキャッチ、記録 |
+| test_priB | リバーサル、開始位置、ラウンド・時間の設定、キー設定、CPUレベル |
+| test_sep | 最大距離の制限とカメラ |
+| test_carry | ゲージの持ち越し（ラウンド間・トレーニング） |
+| test_guard / test_jg / test_level / test_cross / test_crosscombo | ガード、ジャストガード、上中下段、めくり、めくり後のコンボ |
+| test_risewin / test_throwtech / test_airhit | 受け身の入力猶予、投げ抜け、空中ヒット（エアリセット） |
+| test_subgauge / test_super2 / test_supergain | SUB ゲージ、Lv1 超必殺技、超必殺技のゲージ回収なし |
+| test_subrev / test_srhold / test_srreach / test_srcpu | リセットストライク（フレーム・入力・リーチ・CPU） |
+| test_qstep / test_qsframes | ファントムステップ（入力・無敵・すり抜け・1Fごとのフレーム） |
+| test_ts | タイムストップ（入力・停止時間・キャンセル・ダメージ・投げ） |
+| test_repeat / test_poll / test_revlabel | メニューの長押し、入力の読み取り、リバーサル表示 |
+| test_vp | SubViewport への描き込み（画素を読むので、shot_* と同じく `--headless` なしで動かす） |
+| shot_* | 各機能の画面確認（言語別メニュー、受け身、リセットストライク、タイムストップなど） |
+
+## テストを書くときの注意
+
+- 技は必ず実際のボタン入力（`main.inputs = [...]` → `main._update_game()`）で出す。
+  `fighter._start_move()` を直接呼ぶと押した瞬間のフレームが抜け、目押しが1F簡単に見える
+  （2026-12-04 に `stun <= 0` と誤って直す原因になった。正しいのは `stun < 0`）。
+- 発生はストリートファイター式（押した瞬間が1F目）で、`MOVES` の `s` ＋2。トレーニングのフレームメーターと同じ数え方。
+- 「動けるようになるまでのフレーム」は、攻撃側より受けた側が1F遅れて読める。これは正常。
+- `--quit-after N` は描画フレーム数。重いときは1描画で物理を何回も回すので、長い N は終わらないように見える。
+  N は1200程度にして `timeout` を付ける。
+- ベンチマークとスクリーンショットは、ウィンドウが最小化されていると描画されない。
+- `Config.save_all` は呼ばない（実際の設定ファイルを上書きしてしまう）。
