@@ -1737,6 +1737,8 @@ func _draw_combo_counters() -> void:
 		if i == 1:
 			x = W - 12.0 - w
 		var y := 92.0
+		if i == 1 and training:
+			y = maxf(y, tr.right_panel_bottom() + 12.0)   # below the top-right damage panel
 		var rows: Array = []
 		for col in gold_rows:
 			var cc: Color = col
@@ -1771,7 +1773,10 @@ func _draw_combo_counters() -> void:
 			x = W - 12.0 - w
 		var ol := OUTLINE
 		ol.a = a
-		Loc.draw_text(self, Vector2(x, 80.0), txt, 1, col, ol)
+		var cy := 80.0
+		if i == 1 and training:
+			cy = maxf(cy, tr.right_panel_bottom())
+		Loc.draw_text(self, Vector2(x, cy), txt, 1, col, ol)
 
 
 func _draw_bar(pos: Vector2, w: float, f, flip: bool) -> void:

@@ -57,6 +57,9 @@ const LEVEL_INFO := {
 	"throw": ["THROW", Color(1, 0.6, 0.95)],
 }
 const FM_CELLS := 70
+const FM_PITCH := 4.0   # cell spacing; 4 keeps all 70 frames left of the top-right damage panel
+const DMG_W := 132.0
+const DMG_H := 66.0
 const FM_COLORS := [
 	Color(0.22, 0.2, 0.28),    # 0 neutral
 	Color(0.2, 0.85, 0.6),     # 1 startup
@@ -67,7 +70,7 @@ const FM_COLORS := [
 	Color(0.6, 0.42, 0.75),    # 6 knockdown
 ]
 
-var settings := {"dummy": 0, "guard": 0, "tech": 0, "wake": 0, "rev_move": 15, "counter": 0, "start_pos": 0, "play_mode": 0, "recover": 1, "meter": 0, "dmg_pos": 0, "history": 1, "frames": 1, "boxes": 0}
+var settings := {"dummy": 0, "guard": 0, "tech": 0, "wake": 0, "rev_move": 15, "counter": 0, "start_pos": 0, "play_mode": 0, "recover": 1, "meter": 0, "dmg_pos": 2, "history": 1, "frames": 1, "boxes": 0}
 var menu_idx := 0
 var dummy_data: Dictionary = {}   # the dummy's character (move names for the REVERSAL MOVE list)
 
@@ -532,26 +535,33 @@ func draw_menu(ci: CanvasItem, W: float, H: float, frame: int) -> void:
 
 func draw_hud(ci: CanvasItem, W: float, frame: int) -> void:
 	var top := 36.0
+	var below := top   # first free y under the frame meter
 	if int(settings["frames"]) == 1:
-		_draw_frame_meter(ci, W, top)
-		top += 30.0
-	var hist_top := top
+		below = top + _draw_frame_meter(ci, top) + 4.0
+	var hist_top := below
 	var pos := int(settings["dmg_pos"])
 	if pos != 3:
-		var pw := 132.0
+		var pw := DMG_W
 		var x := W / 2.0 - pw / 2.0
+		var y := below
 		if pos == 1:
 			x = 12.0
 		elif pos == 2:
 			x = W - 12.0 - pw
-		_draw_damage(ci, Vector2(x, top), pw)
+			y = top   # top right sits beside the (left-aligned) frame meter
+		_draw_damage(ci, Vector2(x, y), pw)
 		if pos == 1:
-			hist_top = top + 72.0
+			hist_top = y + 72.0
 	if int(settings["history"]) == 1:
 		_draw_history(ci, Vector2(12, hist_top))
 	var hint := Loc.t("ESC: SETTINGS   R: RESET   F1: REC   F2: PLAY   F3: KEYS")
 	Loc.draw_text(ci, Vector2(W - 12 - Loc.text_width(hint), 262), hint, 1, Color(0.85, 0.85, 0.85), OUTLINE)
 	_draw_rec_status(ci, W, frame)
+
+
+## Bottom of the damage panel when it is drawn top right (main moves P2's callouts below it).
+func right_panel_bottom() -> float:
+	return 36.0 + DMG_H + 4.0 if int(settings["dmg_pos"]) == 2 else 0.0
 
 
 func _draw_rec_status(ci: CanvasItem, W: float, frame: int) -> void:
@@ -577,7 +587,7 @@ func _panel(ci: CanvasItem, r: Rect2) -> void:
 
 
 func _draw_damage(ci: CanvasItem, p: Vector2, w: float) -> void:
-	_panel(ci, Rect2(p, Vector2(w, 66)))
+	_panel(ci, Rect2(p, Vector2(w, DMG_H)))
 	var rows := [
 		["DAMAGE", "%.1f" % dmg_last],
 		["COMBO DAMAGE", "%.1f" % dmg_combo],
@@ -631,10 +641,24 @@ func _draw_arrow(ci: CanvasItem, c: Vector2, dir: int) -> void:
 	ci.draw_line(tip, tip - d * 2.2 - side * 2.0, col, 1.0)
 
 
-func _draw_frame_meter(ci: CanvasItem, W: float, y: float) -> void:
-	var pitch := 5.0
-	var x0 := W / 2.0 - FM_CELLS * pitch / 2.0
-	_panel(ci, Rect2(x0 - 18, y - 2, FM_CELLS * pitch + 22, 28))
+## Draws the meter at the left edge and returns the panel height.
+func _draw_frame_meter(ci: CanvasItem, y: float) -> float:
+	var pitch := FM_PITCH
+	var x0 := 30.0
+	var mw := FM_CELLS * pitch
+	var adv := "--"
+	if fm_has_adv:
+		adv = ("+" if fm_adv > 0 else "") + str(fm_adv)
+	var st := str(fm_startup) + "F" if fm_startup > 0 else "--"
+	var info := Loc.t("STARTUP %s  TOTAL %dF  ADV %s") % [st, fm_total, adv]
+	var legend := [["START", 1], ["ACTIVE", 2], ["RECOV", 3], ["STUN", 4]]
+	var lw := 0.0
+	for e in legend:
+		lw += Loc.text_width(Loc.t(e[0])) + 8.0
+	# the legend shares the info line when both fit, otherwise it gets its own line
+	var wrap := Loc.text_width(info) + 10.0 + lw > mw
+	var h := 37.0 if wrap else 28.0
+	_panel(ci, Rect2(x0 - 18, y - 2, mw + 22, h))
 	for r in 2:
 		var row: Array = fm_rows[r]
 		var ry := y + r * 8.0
@@ -645,20 +669,15 @@ func _draw_frame_meter(ci: CanvasItem, W: float, y: float) -> void:
 			if i < row.size():
 				col = FM_COLORS[int(row[i])]
 			ci.draw_rect(Rect2(cx, ry, pitch - 1.0, 7.0), col)
-	var adv := "--"
-	if fm_has_adv:
-		adv = ("+" if fm_adv > 0 else "") + str(fm_adv)
-	var st := str(fm_startup) + "F" if fm_startup > 0 else "--"
-	var info := Loc.t("STARTUP %s  TOTAL %dF  ADV %s") % [st, fm_total, adv]
 	Loc.draw_text(ci, Vector2(x0, y + 17), info, 1, Color(0.95, 0.95, 0.95), OUTLINE)
-	# legend
-	var legend := [["START", 1], ["ACTIVE", 2], ["RECOV", 3], ["STUN", 4]]
-	var lx := x0 + FM_CELLS * pitch - 4.0
+	var ly := y + 26.0 if wrap else y + 17.0
+	var lx := x0 + mw - 4.0
 	for i in range(legend.size() - 1, -1, -1):
 		var label: String = Loc.t(legend[i][0])
 		lx -= Loc.text_width(label) + 8.0
-		ci.draw_rect(Rect2(lx, y + 18, 4, 5), FM_COLORS[int(legend[i][1])])
-		Loc.draw_text(ci, Vector2(lx + 6, y + 17), label, 1, Color(0.8, 0.8, 0.85), OUTLINE)
+		ci.draw_rect(Rect2(lx, ly + 1, 4, 5), FM_COLORS[int(legend[i][1])])
+		Loc.draw_text(ci, Vector2(lx + 6, ly), label, 1, Color(0.8, 0.8, 0.85), OUTLINE)
+	return h
 
 
 ## Hitbox overlay, drawn inside main's zoomed world transform.
