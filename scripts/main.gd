@@ -13,6 +13,7 @@ const Training = preload("res://scripts/training.gd")
 const CmdList = preload("res://scripts/cmdlist.gd")
 const Replay = preload("res://scripts/replay.gd")
 const Snapshot = preload("res://scripts/snapshot.gd")
+const Netplay = preload("res://scripts/netplay.gd")
 
 const W := 480          # logical screen size (game units)
 const H := 270
@@ -69,7 +70,7 @@ const END_ITEMS := ["REMATCH", "CHARACTER SELECT", "TITLE"]
 const END_MENU_T := 90   # frames after "matchend" before the menu takes input
 var end_idx := 0
 # replays (scripts/replay.gd): every VS CPU / VS 2P / CPU VS CPU match is recorded and saved when it ends
-const TITLE_ITEMS := ["VS CPU", "VS 2P", "TRAINING", "CPU VS CPU", "REPLAY", "OPTIONS"]
+const TITLE_ITEMS := ["VS CPU", "VS 2P", "LAN", "TRAINING", "CPU VS CPU", "REPLAY", "OPTIONS"]
 const RP_END_T := 180      # playback returns to the list this many frames after "matchend"
 var rp_recording := false  # the current match is being recorded
 var rp_head := {}          # settings of the match being recorded / played
@@ -81,6 +82,27 @@ var rp_fast := false
 var rp_list: Array = []    # the replay list screen (newest first)
 var rp_idx := 0
 var rp_cfg: Array = []     # ROUNDS / TIME LIMIT to put back when the playback ends
+# LAN play (scripts/netplay.gd): lobby modes "lan" / "lan_host" / "lan_join" / "lan_ip" / "lan_select", then a
+# rollback match with net_on. The host is player 1 and its ROUNDS / TIME LIMIT are used.
+const LAN_ITEMS := ["HOST GAME", "JOIN GAME", "BACK"]
+const END_NET_ITEMS := ["REMATCH", "CHARACTER SELECT", "LEAVE"]
+var net = Netplay.new()
+var net_on := false        # a LAN match is running (main loop: _update_net_match)
+var net_idx := 0           # cursor on the LAN screens
+var net_msg := ""          # status line on the LAN screens (already translated text or a Loc key)
+var net_ip_text := ""      # the IP address being typed
+var net_sel := {"c": 0, "col": 0, "ready": false}   # my character select
+var net_peer_sel := {}                               # the peer's (as last received)
+var net_id := 0            # match number: both sides play match net_id
+var net_start_msg := {}    # host: the start message, sent again until the joiner's inputs arrive
+var net_cfg: Array = []    # my ROUNDS / TIME LIMIT while the host's are used
+var net_end := -1          # my choice after the match (END_NET_ITEMS), -1 = none yet
+var net_peer_end := -1
+var net_quit_t := 0        # ESC pressed once: press again within this many frames to leave
+var net_bot := false       # tests: this side plays by itself (--net-bot)
+var net_bot_rng := RandomNumberGenerator.new()
+var net_bot_bits := 0
+var net_bot_done := 0
 var sel: Array = [0, 1]
 var sel_done: Array = [false, false]
 ## Character select steps per player (2026-12-20): 0 character, 1 colour, 2 button check (OK / BUTTON SETTINGS).
@@ -236,6 +258,27 @@ func _ready() -> void:
 		_start_match(0, 1)
 	elif "--select" in args:
 		mode = "select"
+	# tests: --net-host / --net-join=IP start LAN play; --net-bot plays by itself (and quits after one match),
+	# --net-lag=N holds outgoing packets N frames, --net-drop=0.2 drops that share of them, --net-quick: 1 round, 30 s
+	net_bot = "--net-bot" in args
+	for a in args:
+		if a.begins_with("--net-lag="):
+			net.lag_frames = int(a.substr(10))
+		if a.begins_with("--net-drop="):
+			net.drop_rate = float(a.substr(11))
+	if "--net-quick" in args:
+		Config.rounds_idx = 0
+		Config.time_idx = 0
+	if "--net-host" in args:
+		mode = "lan_host"
+		net.host()
+	for a in args:
+		if a.begins_with("--net-join="):
+			mode = "lan_join"
+			net.listen_rooms()
+			if a.substr(11) != "auto":   # auto: join the first room found (bot)
+				net.join(a.substr(11))
+	net_bot_rng.seed = 1 if "--net-host" in args else 2
 	_poll()
 
 
@@ -410,6 +453,12 @@ func _input(e: InputEvent) -> void:
 			sfx.play("select")
 		get_viewport().set_input_as_handled()
 		return
+	if mode == "lan_ip" and e is InputEventKey and e.pressed:
+		var ch := String.chr(e.unicode) if e.unicode > 0 else ""
+		if ch in ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "."] and net_ip_text.length() < 15:
+			net_ip_text += ch
+		elif e.physical_keycode == KEY_BACKSPACE and net_ip_text.length() > 0:
+			net_ip_text = net_ip_text.substr(0, net_ip_text.length() - 1)
 	var open: bool = (e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_F3) \
 		or (e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_BACK)
 	if open:
@@ -457,8 +506,12 @@ func _physics_process(_delta: float) -> void:
 			_update_select()
 		"replays":
 			_update_replays()
+		"lan", "lan_host", "lan_join", "lan_ip", "lan_select":
+			_update_lan()
 		_:
-			if rp_on:
+			if net_on:
+				_update_net_match()
+			elif rp_on:
 				_update_replay_play()
 			else:
 				_update_game()
@@ -501,9 +554,14 @@ func _update_title() -> void:
 		if TITLE_ITEMS[menu_idx] == "REPLAY":
 			_open_replays()
 			return
-		vs_cpu = menu_idx != 1
-		training = menu_idx == 2
-		demo = menu_idx == 3
+		if TITLE_ITEMS[menu_idx] == "LAN":
+			mode = "lan"
+			net_idx = 0
+			net_msg = ""
+			return
+		vs_cpu = TITLE_ITEMS[menu_idx] != "VS 2P"
+		training = TITLE_ITEMS[menu_idx] == "TRAINING"
+		demo = TITLE_ITEMS[menu_idx] == "CPU VS CPU"
 		if demo:
 			_start_match(randi() % 2, randi() % 2)
 		else:
@@ -799,6 +857,11 @@ func save_state() -> Dictionary:
 	}
 
 
+## Checksum of a save_state() result (LAN play compares these to catch a desync).
+func state_hash(s: Dictionary) -> int:
+	return var_to_str(Snapshot.plain(s, [p1, p2])).hash()
+
+
 ## Puts the match back to a save_state() result (the same match: same fighter objects). The saved copy
 ## stays untouched, so one state can be loaded again and again.
 func load_state(s: Dictionary) -> void:
@@ -813,6 +876,380 @@ func load_state(s: Dictionary) -> void:
 	sim_rng.state = int(s["rng"])
 	stage.excite = float(s.get("crowd", stage.excite))
 	gray_rect.visible = gray > 0.0
+
+
+# ------------------------------------------------------------------ LAN play
+
+func _update_lan() -> void:
+	mode_t += 1
+	stage.update()
+	var ev: String = net.poll()
+	if ev == "lost" or ev == "bye":
+		_net_abort("CONNECTION LOST" if ev == "lost" else "THE OPPONENT LEFT")
+		return
+	var ok: bool = gk["enter"] or inputs[0]["p"] or inputs[1]["p"]
+	var back: bool = gk["esc"] or gk["padback"]
+	var up: bool = inputs[0]["up"] or inputs[1]["up"]
+	var dn: bool = inputs[0]["down"] or inputs[1]["down"]
+	match mode:
+		"lan":
+			if up or dn:
+				net_idx = (net_idx + (LAN_ITEMS.size() - 1 if up else 1)) % LAN_ITEMS.size()
+				sfx.play("select")
+			if back or (ok and LAN_ITEMS[net_idx] == "BACK"):
+				sfx.play("select")
+				mode = "title"
+			elif ok and LAN_ITEMS[net_idx] == "HOST GAME":
+				sfx.play("confirm")
+				if net.host():
+					mode = "lan_host"
+					net_msg = ""
+				else:
+					net_msg = "COULD NOT OPEN THE PORT"
+			elif ok and LAN_ITEMS[net_idx] == "JOIN GAME":
+				sfx.play("confirm")
+				net.listen_rooms()
+				mode = "lan_join"
+				net_idx = 0
+				net_msg = ""
+		"lan_host":
+			if ev == "joined":
+				sfx.play("confirm")
+				_net_to_select()
+			elif back:
+				net.close()
+				mode = "lan"
+		"lan_join":
+			if ev == "joined":
+				sfx.play("confirm")
+				_net_to_select()
+				return
+			var rows: Array = net.rooms.keys()
+			rows.sort()
+			var n := rows.size() + 2   # rooms, ENTER IP ADDRESS, BACK
+			if net_bot and net.peer_ip == "" and not rows.is_empty():
+				print("NET found room %s (%s)" % [rows[0], net.rooms[rows[0]]["name"]])
+				net.join(str(rows[0]))
+			net_idx = clampi(net_idx, 0, n - 1)
+			if up or dn:
+				net_idx = (net_idx + (n - 1 if up else 1)) % n
+				sfx.play("select")
+			if back or (ok and net_idx == n - 1):
+				sfx.play("select")
+				if net.peer_ip != "" and not net.connected:
+					net.listen_rooms()   # stop knocking; back to the list
+					net_msg = ""
+				else:
+					net.close()
+					mode = "lan"
+			elif ok and net_idx == n - 2:
+				sfx.play("confirm")
+				mode = "lan_ip"
+				net_ip_text = ""
+			elif ok:
+				sfx.play("confirm")
+				net.join(str(rows[net_idx]))
+				net_msg = Loc.t("CONNECTING TO %s...") % rows[net_idx]
+		"lan_ip":
+			if gk["esc"] or gk["padback"]:
+				mode = "lan_join"
+			elif gk["confirm"] and net_ip_text.count(".") == 3:
+				sfx.play("confirm")
+				net.join(net_ip_text)
+				net_msg = Loc.t("CONNECTING TO %s...") % net_ip_text
+				mode = "lan_join"
+		"lan_select":
+			_update_net_select(ok, back)
+
+
+func _net_to_select() -> void:
+	mode = "lan_select"
+	mode_t = 0
+	net_sel["ready"] = false
+	net_sel["c"] = clampi(int(net_sel["c"]), 0, chars.size() - 1)
+	net_peer_sel = {}
+	net_msg = ""
+	if net_bot:
+		net_sel["c"] = net.side
+
+
+func _update_net_select(ok: bool, back: bool) -> void:
+	var inp: Dictionary = inputs[0]
+	if not net_sel["ready"]:
+		if inp["left"] or inp["right"] or inputs[1]["left"] or inputs[1]["right"]:
+			net_sel["c"] = (int(net_sel["c"]) + 1) % chars.size()
+			sfx.play("select")
+		if inp["up"] or inp["down"] or inputs[1]["up"] or inputs[1]["down"]:
+			var d := -1 if (inp["up"] or inputs[1]["up"]) else 1
+			net_sel["col"] = (int(net_sel["col"]) + d + COLORS) % COLORS
+			sfx.play("select")
+		if ok or (net_bot and mode_t == 30):
+			net_sel["ready"] = true
+			sfx.play("confirm")
+	elif back:
+		net_sel["ready"] = false
+		sfx.play("select")
+		back = false
+	if back:
+		net.close()
+		mode = "lan"
+		net_msg = ""
+		return
+	if mode_t % 10 == 0:
+		net.send({"t": "sel", "c": net_sel["c"], "col": net_sel["col"], "ready": net_sel["ready"]})
+	for d in net.inbox:
+		match str(d.get("t", "")):
+			"sel":
+				net_peer_sel = d
+			"start":
+				if net.side == 1 and int(d.get("id", 0)) > net_id:
+					_net_start(d)
+					net.inbox.clear()
+					return
+	net.inbox.clear()
+	# the host starts once both are ready
+	if net.side == 0 and net_sel["ready"] and bool(net_peer_sel.get("ready", false)):
+		var c := [int(net_sel["c"]), int(net_peer_sel["c"])]
+		var col := [int(net_sel["col"]), int(net_peer_sel["col"])]
+		if c[0] == c[1] and col[0] == col[1]:
+			col[1] = (col[1] + 1) % COLORS   # same character and colour: player 2 takes the next colour
+		_net_start({"t": "start", "id": net_id + 1, "seed": randi(), "c": c, "col": col,
+			"rounds_idx": Config.rounds_idx, "time_idx": Config.time_idx})
+
+
+## Both sides: start match d["id"] with the host's characters, colours, settings and seed.
+func _net_start(d: Dictionary) -> void:
+	net_id = int(d["id"])
+	net.match_id = net_id
+	if net.side == 0:
+		net_start_msg = d
+		net.send(d)
+	if net_cfg.is_empty():
+		net_cfg = [Config.rounds_idx, Config.time_idx]
+	Config.rounds_idx = int(d["rounds_idx"])
+	Config.time_idx = int(d["time_idx"])
+	demo = false
+	training = false
+	vs_cpu = true   # both keyboard halves control my fighter
+	paused = false
+	next_seed = int(d["seed"])
+	var c: Array = d["c"]
+	var col: Array = d["col"]
+	_start_match(int(c[0]), int(c[1]), int(col[0]), int(col[1]))
+	ai = [null, null]
+	rp_recording = false
+	net_on = true
+	net_end = -1
+	net_peer_end = -1
+	net_quit_t = 0
+	net_bot_done = 0
+	net.begin_match()
+
+
+func _net_abort(msg: String) -> void:
+	net.close()
+	_net_leave_match()
+	mode = "lan"
+	net_idx = 0
+	net_msg = msg
+	sfx.play("select")
+
+
+func _net_leave_match() -> void:
+	net_on = false
+	if net_cfg.size() == 2:
+		Config.rounds_idx = int(net_cfg[0])
+		Config.time_idx = int(net_cfg[1])
+	net_cfg = []
+	projectiles.clear()
+	effects.clear()
+	paused = false
+	demo = false
+	training = false
+	vs_cpu = true
+
+
+## One real frame of a LAN match: messages, ESC, the end menu, then net.tick (which plays game frames).
+func _update_net_match() -> void:
+	var ev: String = net.poll()
+	if ev == "lost" or ev == "bye":
+		_net_abort("CONNECTION LOST" if ev == "lost" else "THE OPPONENT LEFT")
+		return
+	if net.side == 0 and net.remote_max < Netplay.DELAY and frame % 10 == 0:
+		net.send(net_start_msg)   # until the joiner's first inputs arrive
+	for d in net.inbox:
+		match str(d.get("t", "")):
+			"end":
+				if int(d.get("id", -1)) == net_id:
+					net_peer_end = int(d.get("c", -1))
+			"start":
+				if net.side == 1 and int(d.get("id", 0)) > net_id:
+					net.inbox.clear()
+					_net_start(d)
+					return
+	net.inbox.clear()
+	if net_quit_t > 0:
+		net_quit_t -= 1
+	if gk["esc"] or gk["padback"]:
+		if net_quit_t > 0 and not (mode == "matchend" and mode_t > END_MENU_T):
+			_net_abort("")
+			return
+		net_quit_t = 120
+	if mode == "matchend" and mode_t > END_MENU_T and _net_end_menu():
+		return
+	var bits: int = in_bits[0]
+	if net_bot:
+		bits = _net_bot_input()
+	net.tick(self, bits)
+
+
+## The menu after a LAN match. Returns true when the match was left.
+func _net_end_menu() -> bool:
+	var n := END_NET_ITEMS.size()
+	if net_end < 0:
+		if inputs[0]["up"] or inputs[1]["up"]:
+			end_idx = (end_idx + n - 1) % n
+			sfx.play("select")
+		if inputs[0]["down"] or inputs[1]["down"]:
+			end_idx = (end_idx + 1) % n
+			sfx.play("select")
+		if gk["enter"] or inputs[0]["p"] or inputs[1]["p"] or (net_bot and mode_t > END_MENU_T + 30):
+			net_end = end_idx
+			if net_bot:   # tests: --net-rematch plays a second match, then both leave
+				net_end = 0 if (OS.get_cmdline_user_args().has("--net-rematch") and net_id == 1) else 2
+			sfx.play("confirm")
+	if net_end >= 0 and frame % 10 == 0:
+		net.send({"t": "end", "id": net_id, "c": net_end})
+	if net_bot and net_bot_done == 0 and mode_t > END_MENU_T + 20:
+		print("NET match %d seed %d" % [net_id, match_seed])
+		net_bot_done = 1
+		print("NET RESULT side %d: %d frames, %s %d-%d %s, hp %.1f / %.1f, rollbacks %d (%d frames, max %d), waits %d, checks ok %d, desync at %d, ping %d ms" % [
+			net.side, net.cur, p1.data["name"], p1.wins, p2.wins, p2.data["name"], p1.hp, p2.hp,
+			net.rollbacks, net.rolled_frames, net.max_roll, net.waits, net.checks_ok, net.desync_at, net.ping_ms])
+	if net_end == 2 or net_peer_end == 2:
+		if net_bot:
+			get_tree().quit()
+		_net_abort("" if net_end == 2 else "THE OPPONENT LEFT")
+		return true
+	if net_end < 0 or net_peer_end < 0:
+		return false
+	if net_end == 1 or net_peer_end == 1:
+		_net_leave_match()
+		_net_to_select()
+		return true
+	# both chose REMATCH: the host starts the next match (same characters)
+	if net.side == 0:
+		var d := net_start_msg.duplicate()
+		d["id"] = net_id + 1
+		d["seed"] = randi()
+		_net_start(d)
+		return true
+	return false
+
+
+## Tests (--net-bot): a player that holds a direction for a while and taps buttons now and then.
+func _net_bot_input() -> int:
+	var r := net_bot_rng
+	if r.randf() < 0.08:
+		net_bot_bits &= ~0xF
+		net_bot_bits |= [0, 1, 2, 4, 8, 9, 10, 0][r.randi_range(0, 7)]
+	net_bot_bits &= 0xF
+	for k in 6:
+		if r.randf() < 0.04:
+			net_bot_bits |= 1 << (4 + k)
+	return net_bot_bits
+
+
+## Plays one game frame with both sides' 10-bit input (called by net.tick, also again after a rollback).
+func net_play(b0: int, p0: int, b1: int, p1b: int) -> void:
+	var real_gk := gk
+	gk = {}
+	for k in real_gk:
+		gk[k] = false
+	var keep := inputs
+	inputs = [_idle_input(), _idle_input()]
+	inputs[0].merge(unpack_input(b0, p0), true)
+	inputs[1].merge(unpack_input(b1, p1b), true)
+	_update_game()
+	gk = real_gk
+	inputs = keep
+
+
+func _draw_lan() -> void:
+	draw_rect(Rect2(0, 0, W, H), Color(0.05, 0.02, 0.1, 0.55))
+	Loc.draw_centered(self, W / 2.0, 20, Loc.t("LAN"), 4, Color.WHITE, OUTLINE, gold_rows)
+	var dim := Color(0.8, 0.78, 0.9)
+	var hi := Color(1, 0.9, 0.3)
+	match mode:
+		"lan":
+			for i in LAN_ITEMS.size():
+				Loc.draw_centered(self, W / 2.0, 80 + i * 20, Loc.t(LAN_ITEMS[i]), 2, hi if i == net_idx else dim, OUTLINE)
+			Loc.draw_centered(self, W / 2.0, 160, Loc.t("BOTH PCS MUST BE ON THE SAME NETWORK"), 1, dim, OUTLINE)
+		"lan_host":
+			Loc.draw_centered(self, W / 2.0, 80, Loc.t("WAITING FOR A PLAYER..."), 2, hi if frame % 60 < 45 else dim, OUTLINE)
+			Loc.draw_centered(self, W / 2.0, 110, Loc.t("YOUR IP: %s") % ", ".join(Netplay.local_ips()), 1, Color.WHITE, OUTLINE)
+			Loc.draw_centered(self, W / 2.0, 124, Loc.t("ROOM NAME: %s") % net.my_name, 1, dim, OUTLINE)
+			Loc.draw_centered(self, W / 2.0, 222, Loc.t("ESC: BACK"), 1, Color.WHITE, OUTLINE)
+		"lan_join":
+			var rows: Array = net.rooms.keys()
+			rows.sort()
+			Loc.draw_centered(self, W / 2.0, 56, Loc.t("SEARCHING FOR ROOMS...") if rows.is_empty() else Loc.t("ROOMS"), 1, dim, OUTLINE)
+			for i in rows.size() + 2:
+				var label := ""
+				if i < rows.size():
+					label = "%s  (%s)" % [str(net.rooms[rows[i]]["name"]), rows[i]]
+				else:
+					label = Loc.t("ENTER IP ADDRESS") if i == rows.size() else Loc.t("BACK")
+				Loc.draw_centered(self, W / 2.0, 72 + i * 15, label, 1 if i < rows.size() else 1, hi if i == net_idx else dim, OUTLINE)
+		"lan_ip":
+			Loc.draw_centered(self, W / 2.0, 80, Loc.t("TYPE THE HOST'S IP ADDRESS"), 1, dim, OUTLINE)
+			Loc.draw_centered(self, W / 2.0, 100, net_ip_text + ("_" if frame % 40 < 20 else " "), 3, hi, OUTLINE)
+			Loc.draw_centered(self, W / 2.0, 222, Loc.t("ENTER: CONNECT    ESC: BACK"), 1, Color.WHITE, OUTLINE)
+		"lan_select":
+			_draw_net_select()
+	if net_msg != "":
+		Loc.draw_centered(self, W / 2.0, 200, Loc.t(net_msg), 1, Color(1, 0.6, 0.5), OUTLINE)
+
+
+func _draw_net_select() -> void:
+	var sides := [net_sel, net_peer_sel] if net.side == 0 else [net_peer_sel, net_sel]
+	for i in 2:
+		var d: Dictionary = sides[i]
+		var x := W * (0.28 if i == 0 else 0.72)
+		var mine: bool = i == net.side
+		Loc.draw_centered(self, x, 60, Loc.t("YOU") if mine else Loc.t("OPPONENT"), 1, Color(1, 0.7, 0.85) if mine else Color(0.6, 0.85, 1), OUTLINE)
+		Loc.draw_centered(self, x, 74, "P%d" % (i + 1), 1, Color.WHITE, OUTLINE)
+		if d.is_empty():
+			Loc.draw_centered(self, x, 110, "...", 2, Color(0.7, 0.7, 0.8), OUTLINE)
+			continue
+		var ch: Dictionary = chars[clampi(int(d.get("c", 0)), 0, chars.size() - 1)]
+		var pal: Dictionary = ch["pals"][clampi(int(d.get("col", 0)), 0, COLORS - 1)]
+		Loc.draw_centered(self, x, 100, str(ch["name"]), 3, Color.WHITE, OUTLINE, gold_rows)
+		draw_rect(Rect2(x - 30, 130, 60, 10), pal["gi"])
+		draw_rect(Rect2(x - 30, 140, 60, 4), pal["belt"])
+		var ready: bool = d.get("ready", false)
+		Loc.draw_centered(self, x, 156, Loc.t("READY") if ready else Loc.t("SELECTING"), 2, Color(0.5, 1, 0.6) if ready else Color(0.75, 0.75, 0.8), OUTLINE)
+	Loc.draw_centered(self, W / 2.0, 222, Loc.t("A/D: CHARACTER   W/S: COLOR   J: READY   ESC: BACK"), 1, Color.WHITE, OUTLINE)
+
+
+func _draw_net_hud() -> void:
+	var col := Color(0.8, 0.9, 1.0)
+	Loc.draw_centered(self, W / 2.0, 40, Loc.t("PING %d MS") % net.ping_ms, 1, col, OUTLINE)
+	if net.in_match and net.cur - net.remote_max > Netplay.MAX_AHEAD:
+		Loc.draw_centered(self, W / 2.0, 52, Loc.t("WAITING FOR THE OPPONENT..."), 1, Color(1, 0.8, 0.4), OUTLINE)
+	if net.desync_at >= 0:
+		Loc.draw_centered(self, W / 2.0, 64, "DESYNC (%d)" % net.desync_at, 1, Color(1, 0.3, 0.3), OUTLINE)
+	if net_quit_t > 0:
+		Loc.draw_centered(self, W / 2.0, 200, Loc.t("PRESS ESC AGAIN TO LEAVE"), 1, Color(1, 0.6, 0.5), OUTLINE)
+	if mode == "matchend" and mode_t > END_MENU_T:
+		for i in END_NET_ITEMS.size():
+			var on := i == (net_end if net_end >= 0 else end_idx)
+			var label := Loc.t(END_NET_ITEMS[i])
+			if on:
+				label = "> " + label + " <"
+			Loc.draw_centered(self, W / 2.0, 178 + i * 14, label, 1, Color(1, 0.9, 0.4) if on else Color(0.75, 0.75, 0.8), OUTLINE)
+		var them := Loc.t("WAITING FOR THE OPPONENT...") if net_peer_end < 0 else Loc.t(END_NET_ITEMS[net_peer_end])
+		Loc.draw_centered(self, W / 2.0, 222, Loc.t("OPPONENT: %s") % them, 1, Color(0.6, 0.85, 1), OUTLINE)
 
 
 # ------------------------------------------------------------------ replays
@@ -1940,7 +2377,7 @@ func _draw_world() -> void:
 	var cx := _snap(cam.x)
 	var cy := _snap(cam_y)
 	stage.draw(cv, cx * Z - sh.x, -cy * Z + sh.y, frame)
-	if mode in ["title", "options", "select", "replays"]:
+	if mode in ["title", "options", "select", "replays"] or mode.begins_with("lan"):
 		_draw_petals(cv)
 		return
 	if freeze > 0:
@@ -1995,6 +2432,9 @@ func _draw_scene() -> void:
 	if mode == "replays":
 		_draw_replays()
 		return
+	if mode.begins_with("lan"):
+		_draw_lan()
+		return
 	_draw_hud()
 	_draw_announce()
 	if mode == "matchend":
@@ -2012,6 +2452,8 @@ func _draw_scene() -> void:
 		Loc.draw_centered(self, W * 0.5, 228, Loc.t("DEMO - PRESS ENTER"), 1, Color(1, 1, 1), OUTLINE)
 	if rp_on:
 		_draw_replay_hud()
+	if net_on:
+		_draw_net_hud()
 
 
 ## Round to the nearest screen pixel in the zoomed world (a quarter of a world unit).
@@ -2322,7 +2764,7 @@ func _draw_announce() -> void:
 
 
 func _draw_matchend() -> void:
-	var menu := not demo and not rp_on and mode_t > END_MENU_T
+	var menu := not demo and not rp_on and not net_on and mode_t > END_MENU_T
 	draw_rect(Rect2(0, 120, W, 106 if menu else 70), Color(0, 0, 0, 0.55))
 	var winner = null
 	if p1.wins > p2.wins:
@@ -2357,7 +2799,7 @@ func _draw_title() -> void:
 	Loc.draw_centered(self, W / 2.0, 88, Loc.t("- PIXEL FIGHTING ACTION -"), 1, Color(1, 0.7, 0.85), OUTLINE)
 	var items := TITLE_ITEMS
 	for i in items.size():
-		var y := 99.0 + i * 15.0
+		var y := 97.0 + i * 14.0
 		var on := i == menu_idx
 		var col := Color(1, 0.9, 0.3) if on else Color(0.75, 0.7, 0.85)
 		var label: String = Loc.t(items[i])
@@ -2365,7 +2807,7 @@ func _draw_title() -> void:
 		if on and frame % 30 < 20:
 			var tw := Loc.text_width(label, 2)
 			Loc.draw_text(self, Vector2(W / 2.0 - tw / 2.0 - 18, y), ">", 2, col, OUTLINE)
-	Loc.draw_centered(self, W / 2.0, 194, Loc.t("W/S: SELECT    J OR ENTER: START"), 1, Color.WHITE, OUTLINE)
+	Loc.draw_centered(self, W / 2.0, 198, Loc.t("W/S: SELECT    J OR ENTER: START"), 1, Color.WHITE, OUTLINE)
 
 
 func _draw_options() -> void:

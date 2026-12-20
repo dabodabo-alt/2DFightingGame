@@ -38,3 +38,18 @@ static func copy(v, shared: bool):
 			or v is PackedStringArray or v is PackedInt64Array or v is PackedFloat64Array:
 		return v.duplicate()
 	return v
+
+
+## A copy of v with objects replaced by their index in `known` (so it can be printed or hashed).
+static func plain(v, known: Array):
+	if v is Object:
+		var i := known.find(v)
+		return "<obj%d>" % i
+	if v is Array:
+		return v.map(func(x): return plain(x, known))
+	if v is Dictionary:
+		var d := {}
+		for k in v:
+			d[k] = plain(v[k], known)
+		return d
+	return v

@@ -1,0 +1,368 @@
+extends RefCounted
+## LAN play over UDP: finding rooms, the connection, and the rollback match.
+##
+## Rooms: the host sends a small "beacon" to the whole network (broadcast, DISC_PORT) twice a second;
+## a joining player listens on DISC_PORT and lists them. Joining by IP address also works.
+## Messages are var_to_bytes dictionaries ("t" = type). The lobby / select / end messages describe the
+## sender's current state and are simply sent again every few frames, so a lost packet does no harm.
+##
+## Rollback match: each side sends its 10-bit input (main.pack_input) for frame f + DELAY, together with
+## the last INPUT_RESEND frames (a lost packet is covered by the next one). The other side's input is
+## guessed (its last known one) until it arrives; when it differs from the guess, the match goes back to
+## that frame (main.load_state) and plays the frames up to now again. Every CHECK_EVERY frames both sides
+## compare a checksum of a frame whose inputs are final, to catch a desync.
+
+const DISC_PORT := 47700
+const GAME_PORT := 47701
+const PROTO := 1
+const DELAY := 2            # local input delay (frames)
+const MAX_AHEAD := 8        # how far the match may run on guessed input before it waits
+const INPUT_RESEND := 12    # inputs sent in every packet (frames)
+const CHECK_EVERY := 120
+const TIMEOUT_MS := 3000
+
+var sock: PacketPeerUDP = null   # game messages
+var disc: PacketPeerUDP = null   # beacons (host sends, joiner listens)
+var role := ""                   # "", "host", "join"
+var connected := false
+var peer_ip := ""
+var peer_port := 0
+var rooms := {}                  # ip -> {"name": String, "ms": last seen}
+var inbox: Array = []            # lobby / select / end messages for main, oldest first
+var last_recv_ms := 0
+var ping_ms := 0
+var _ts_in := 0                  # newest "ts" from the peer, echoed back for the round trip time
+var my_name := "DOT FIST"
+
+# test helpers: hold outgoing packets for lag_frames and drop some of them
+var lag_frames := 0
+var drop_rate := 0.0
+var _outq: Array = []
+var _tick := 0
+var _rng := RandomNumberGenerator.new()
+
+# ---- the rollback match
+var side := 0                 # 0 = player 1 (host), 1 = player 2 (joiner)
+var in_match := false
+var cur := 0                  # next game frame to play
+var local_bits := {}          # frame -> my input
+var remote_bits := {}         # frame -> the peer's input (received)
+var remote_max := -1          # every frame up to this one has the peer's input
+var used := {}                # frame -> the peer input the frame was played with (guess or real)
+var states := {}              # frame -> main.save_state() taken just before that frame
+var remote_cur := 0           # the peer's cur (as last reported)
+var their_adv := 0
+var rollbacks := 0
+var rolled_frames := 0
+var max_roll := 0
+var waits := 0
+var my_checks := {}           # frame -> checksum
+var checked := {}             # frames whose checksum was already sent
+var peer_checks := {}
+var checks_ok := 0
+var desync_at := -1
+
+
+func _init() -> void:
+	_rng.randomize()
+	var n := OS.get_environment("COMPUTERNAME")
+	if n == "":
+		n = OS.get_environment("HOSTNAME")
+	if n != "":
+		my_name = n.substr(0, 16)
+
+
+# ------------------------------------------------------------------ connection
+
+func host() -> bool:
+	close()
+	sock = PacketPeerUDP.new()
+	if sock.bind(GAME_PORT) != OK:
+		sock = null
+		return false
+	disc = PacketPeerUDP.new()
+	disc.set_broadcast_enabled(true)
+	disc.set_dest_address("255.255.255.255", DISC_PORT)
+	role = "host"
+	side = 0
+	return true
+
+
+## Start listening for rooms (the JOIN screen).
+func listen_rooms() -> void:
+	close()
+	rooms.clear()
+	disc = PacketPeerUDP.new()
+	disc.bind(DISC_PORT)
+	role = "join"
+
+
+## Ask the room at `ip` to let us in (sent again by poll until it answers).
+func join(ip: String) -> bool:
+	if sock != null:
+		sock.close()
+	sock = PacketPeerUDP.new()
+	if sock.bind(0) != OK:
+		sock = null
+		return false
+	peer_ip = ip
+	peer_port = GAME_PORT
+	sock.set_dest_address(ip, GAME_PORT)
+	role = "join"
+	side = 1
+	connected = false
+	return true
+
+
+func close() -> void:
+	if connected:
+		for i in 3:
+			send({"t": "bye"})
+		_flush(true)
+	if sock != null:
+		sock.close()
+	if disc != null:
+		disc.close()
+	sock = null
+	disc = null
+	role = ""
+	connected = false
+	in_match = false
+	inbox.clear()
+	_outq.clear()
+
+
+static func local_ips() -> Array:
+	var out := []
+	for a in IP.get_local_addresses():
+		if a.count(".") == 3 and not a.begins_with("127.") and not a.begins_with("169.254."):
+			out.append(a)
+	return out
+
+
+func send(d: Dictionary) -> void:
+	if sock == null or peer_ip == "":
+		return
+	d["ts"] = Time.get_ticks_msec()
+	d["ets"] = _ts_in
+	_outq.append({"at": _tick + lag_frames, "b": var_to_bytes(d)})
+	_flush(lag_frames == 0)
+
+
+func _flush(all: bool) -> void:
+	var keep := []
+	for q in _outq:
+		if all or int(q["at"]) <= _tick:
+			if drop_rate <= 0.0 or _rng.randf() >= drop_rate:
+				sock.put_packet(q["b"])
+		else:
+			keep.append(q)
+	_outq = keep
+
+
+## Call once per real frame: beacons, incoming packets, the connection timeout.
+## Returns "" or an event for main: "joined" (a player came / we got in), "lost", "bye".
+func poll() -> String:
+	_tick += 1
+	var ev := ""
+	if role == "host" and not connected and disc != null and _tick % 30 == 0:
+		disc.put_packet(var_to_bytes({"t": "room", "p": PROTO, "name": my_name}))
+	if role == "join" and disc != null:
+		while disc.get_available_packet_count() > 0:
+			var d = bytes_to_var(disc.get_packet())
+			var ip := disc.get_packet_ip()
+			if d is Dictionary and d.get("t") == "room" and int(d.get("p", 0)) == PROTO:
+				rooms[ip] = {"name": str(d.get("name", "")), "ms": Time.get_ticks_msec()}
+		for ip in rooms.keys():
+			if Time.get_ticks_msec() - int(rooms[ip]["ms"]) > 3000:
+				rooms.erase(ip)
+	if role == "join" and not connected and sock != null and peer_ip != "" and _tick % 15 == 0:
+		send({"t": "hello", "p": PROTO, "name": my_name})
+	if sock == null:
+		return ev
+	_flush(false)
+	while sock.get_available_packet_count() > 0:
+		var raw := sock.get_packet()
+		var ip := sock.get_packet_ip()
+		var port := sock.get_packet_port()
+		var d = bytes_to_var(raw)
+		if not (d is Dictionary):
+			continue
+		var t := str(d.get("t", ""))
+		if role == "host" and t == "hello":
+			if int(d.get("p", 0)) != PROTO:
+				continue
+			if not connected:
+				peer_ip = ip
+				peer_port = port
+				sock.set_dest_address(ip, port)
+				connected = true
+				ev = "joined"
+			if ip == peer_ip and port == peer_port:
+				send({"t": "welcome", "name": my_name})
+		if connected and (ip != peer_ip or port != peer_port):
+			continue
+		last_recv_ms = Time.get_ticks_msec()
+		_ts_in = int(d.get("ts", 0))
+		if int(d.get("ets", 0)) > 0:
+			ping_ms = Time.get_ticks_msec() - int(d["ets"])
+		match t:
+			"welcome":
+				if role == "join" and not connected:
+					connected = true
+					ev = "joined"
+			"in":
+				_take_inputs(d)
+			"chk":
+				peer_checks[int(d["f"])] = int(d["h"])
+				_compare_checks()
+			"bye":
+				connected = false
+				in_match = false
+				return "bye"
+			"hello":
+				pass
+			_:
+				inbox.append(d)
+	if connected and Time.get_ticks_msec() - last_recv_ms > TIMEOUT_MS:
+		connected = false
+		in_match = false
+		return "lost"
+	return ev
+
+
+# ------------------------------------------------------------------ rollback match
+
+func begin_match() -> void:
+	in_match = true
+	cur = 0
+	local_bits = {}
+	remote_bits = {}
+	used = {}
+	states = {}
+	for f in DELAY:
+		local_bits[f] = 0
+		remote_bits[f] = 0
+	remote_max = DELAY - 1
+	remote_cur = 0
+	their_adv = 0
+	rollbacks = 0
+	rolled_frames = 0
+	max_roll = 0
+	waits = 0
+	my_checks = {}
+	checked = {}
+	peer_checks = {}
+	checks_ok = 0
+	desync_at = -1
+
+
+func _take_inputs(d: Dictionary) -> void:
+	if not in_match or int(d.get("m", -1)) != match_id:
+		return
+	remote_cur = int(d.get("cur", remote_cur))
+	their_adv = int(d.get("adv", 0))
+	var s := int(d["s"])
+	var b: PackedInt32Array = d["b"]
+	for i in b.size():
+		var f := s + i
+		if f <= remote_max or remote_bits.has(f):
+			continue
+		remote_bits[f] = b[i]
+	while remote_bits.has(remote_max + 1):
+		remote_max += 1
+
+
+var match_id := 0   # set by main for every match: inputs of an older match are ignored
+
+
+## The peer's input for frame f: the real one if it arrived, otherwise the guess (its last known input).
+func _peer(f: int) -> int:
+	if remote_bits.has(f):
+		return remote_bits[f]
+	if f < 0:
+		return 0
+	return remote_bits.get(remote_max, 0)
+
+
+func _mine(f: int) -> int:
+	return int(local_bits.get(f, 0)) if f >= 0 else 0
+
+
+## One real frame of the match. `bits` = my input now (main.in_bits). main.net_play(f, b0, p0, b1, p1)
+## plays game frame f with both sides' input (this frame's and the previous frame's bits).
+func tick(main, bits: int) -> void:
+	if not local_bits.has(cur + DELAY):
+		local_bits[cur + DELAY] = bits
+	# send my newest inputs (with the last few again in case one got lost)
+	var top := cur + DELAY
+	var s := maxi(0, top - INPUT_RESEND + 1)
+	var arr := PackedInt32Array()
+	for f in range(s, top + 1):
+		arr.append(_mine(f))
+	send({"t": "in", "m": match_id, "s": s, "b": arr, "cur": cur, "adv": cur - remote_cur})
+	# the peer's real input differs from what a played frame guessed: go back and play again
+	var back := -1
+	for f in range(maxi(0, cur - MAX_AHEAD - 2), cur):
+		if used.has(f) and remote_bits.has(f) and int(used[f]) != int(remote_bits[f]):
+			back = f
+			break
+	if back >= 0 and states.has(back):
+		main.load_state(states[back])
+		rollbacks += 1
+		rolled_frames += cur - back
+		max_roll = maxi(max_roll, cur - back)
+		for f in range(back, cur):
+			if f > back:
+				states[f] = main.save_state()
+			_play(main, f)
+	# go on, unless too far ahead of the peer's input, or ahead of the peer's clock
+	var wait := cur - remote_max > MAX_AHEAD
+	var adv := cur - remote_cur
+	if not wait and _tick % 8 == 0 and (adv - their_adv) / 2.0 >= 1.0:
+		wait = true   # let the slower side catch up (both sides then run about the same frame)
+	if wait:
+		waits += 1
+	else:
+		states[cur] = main.save_state()
+		_play(main, cur)
+		cur += 1
+	_checks(main)
+	# forget what can no longer be needed
+	var old := mini(remote_max, cur) - MAX_AHEAD - 4
+	for k in states.keys():
+		if int(k) < old:
+			states.erase(k)
+	for dict in [used, local_bits, remote_bits]:
+		for k in dict.keys():
+			if int(k) < old - INPUT_RESEND - 2:
+				dict.erase(k)
+
+
+func _play(main, f: int) -> void:
+	used[f] = _peer(f)
+	var b := [_mine(f), _peer(f)] if side == 0 else [_peer(f), _mine(f)]
+	var p := [_mine(f - 1), _peer(f - 1)] if side == 0 else [_peer(f - 1), _mine(f - 1)]
+	main.net_play(b[0], p[0], b[1], p[1])
+
+
+## Frame k's state (taken just before frame k) is final once every input before k is real.
+func _checks(main) -> void:
+	var k := (mini(remote_max + 1, cur - 1) / CHECK_EVERY) * CHECK_EVERY
+	if k <= 0 or checked.has(k) or not states.has(k):
+		return
+	checked[k] = true
+	my_checks[k] = main.state_hash(states[k])
+	send({"t": "chk", "f": k, "h": my_checks[k]})
+	_compare_checks()
+
+
+func _compare_checks() -> void:
+	for k in my_checks.keys():
+		if peer_checks.has(k):
+			if int(peer_checks[k]) == int(my_checks[k]):
+				checks_ok += 1
+			elif desync_at < 0:
+				desync_at = int(k)
+			my_checks.erase(k)
+			peer_checks.erase(k)

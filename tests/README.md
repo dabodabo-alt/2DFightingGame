@@ -65,6 +65,22 @@ CPU の行動回数を数える行（`SRCPU`、`CPU vs fireball` など）は乱
 | shot_trhud | トレーニングの HUD（フレームメーター・ダメージ表示）の配置 |
 | shot_* | 各機能の画面確認（言語別メニュー、受け身、リセットストライク、タイムストップなど） |
 
+### LAN 対戦（2つ起動して自動で対戦させる）
+
+同じPCで Godot を2つ起動し、片方が部屋を作り、もう片方が参加して自動操作で1試合します。
+最後に両方が `NET RESULT` の行を出すので、試合結果・体力が同じで `desync at -1` なら成功です。
+
+```
+(timeout 200 "$G" --headless --path . -- --net-host --net-bot --net-quick > host.txt 2>&1 &); sleep 2
+timeout 200 "$G" --headless --path . -- --net-join=127.0.0.1 --net-bot > join.txt 2>&1
+grep NET host.txt join.txt
+```
+
+- `--net-lag=4 --net-drop=0.1` を両方に付けると、通信の遅れ（4F）とパケットの消失（10%）があるときの巻き戻しを試せる
+- `--net-join=auto` にすると、ブロードキャストで見つけた部屋に入る（部屋の発見の確認）
+- `--net-rematch` で再戦して2試合
+- 画面は `shot_lan.gd`
+
 ## テストを書くときの注意
 
 - 技は必ず実際のボタン入力（`main.inputs = [...]` → `main._update_game()`）で出す。
