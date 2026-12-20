@@ -140,6 +140,12 @@ var combo_disp: Array = [{"n": 0, "t": 0}, {"n": 0, "t": 0}]
 var counter_disp: Array = [{"k": "", "t": 0}, {"k": "", "t": 0}]
 var inputs: Array = [{}, {}]
 var prev_raw: Array = [{}, {}]
+## Fight input as 10 bits per player and frame (held directions and buttons, see IN_BITS). This is what a
+## replay records and what netplay will send; the fighter's input (x, y, button presses, srhold) is rebuilt
+## from this frame's and last frame's bits by unpack_input(), so the same bits always give the same fight.
+const IN_BITS := ["l", "r", "u", "d", "lp", "mp", "hp", "lk", "mk", "hk"]
+var in_bits: Array = [0, 0]
+var prev_bits: Array = [0, 0]
 # menu auto-repeat: holding up/down for 0.5 seconds keeps moving the cursor (every REPEAT_RATE frames)
 const REPEAT_DELAY := 30
 const REPEAT_RATE := 6
@@ -301,18 +307,47 @@ func _raw(pi: int) -> Dictionary:
 	return r
 
 
+## Held directions / buttons (a _raw() dictionary) -> 10-bit fight input.
+static func pack_input(raw: Dictionary) -> int:
+	var bits := 0
+	for n in IN_BITS.size():
+		if raw.get(IN_BITS[n], false):
+			bits |= 1 << n
+	return bits
+
+
+## 10-bit fight input of this frame and the last one -> the fighter's input: x / y from the held directions,
+## lp..hk true on the frame a button goes down, srhold while HP and HK are both held.
+static func unpack_input(bits: int, prev: int) -> Dictionary:
+	var r := {
+		"x": int(_held(bits, "r")) - int(_held(bits, "l")),
+		"y": int(_held(bits, "d")) - int(_held(bits, "u")),
+		"special": "",
+		"srhold": _held(bits, "hp") and _held(bits, "hk"),   # RESET STRIKE fires while both are held
+	}
+	for btn in ["lp", "mp", "hp", "lk", "mk", "hk"]:
+		r[btn] = _held(bits, btn) and not _held(prev, btn)
+	return r
+
+
+static func _held(bits: int, name: String) -> bool:
+	return (bits >> IN_BITS.find(name)) & 1 == 1
+
+
 func _poll() -> void:
 	for i in 2:
 		var raw := _raw(i)
+		prev_bits[i] = in_bits[i]
+		in_bits[i] = pack_input(raw)
 		var pr: Dictionary = prev_raw[i]
 		var rep := {}
 		for dk in ["u", "d"]:
 			hold_t[i][dk] = int(hold_t[i][dk]) + 1 if raw[dk] else 0
 			var t: int = hold_t[i][dk]
 			rep[dk] = t >= REPEAT_DELAY and (t - REPEAT_DELAY) % REPEAT_RATE == 0
-		inputs[i] = {
-			"x": int(raw["r"]) - int(raw["l"]),
-			"y": int(raw["d"]) - int(raw["u"]),
+		# fight fields (x, y, lp..hk, srhold, special) come from the 10 bits; the rest are for menus
+		inputs[i] = unpack_input(in_bits[i], prev_bits[i])
+		inputs[i].merge({
 			"p": raw["p"] and not pr.get("p", false),
 			"k": raw["k"] and not pr.get("k", false),
 			"b": raw["b"] and not pr.get("b", false),
@@ -323,11 +358,7 @@ func _poll() -> void:
 			"down_rep": rep["d"],
 			"left": raw["l"] and not pr.get("l", false),
 			"right": raw["r"] and not pr.get("r", false),
-			"special": "",
-		}
-		for b in ["lp", "mp", "hp", "lk", "mk", "hk"]:
-			inputs[i][b] = raw[b] and not pr.get(b, false)
-		inputs[i]["srhold"] = raw["hp"] and raw["hk"]   # RESET STRIKE fires while both are held
+		})
 		prev_raw[i] = raw
 	var e := {}
 	for k in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_ESCAPE, KEY_BACKSPACE, KEY_M, KEY_F11, KEY_R, KEY_F1, KEY_F2]:

@@ -55,6 +55,8 @@
 - 2026-12-20: A-1 済み。main に `sim_rng` / `match_seed` / `next_seed` を追加し、ai.gd・training.gd・投げ抜けの乱数を移した。
   見た目用の乱数を毎フレーム引いても試合がずれないこと、`match_seed` だけで試合が再現できることを `test_determinism` で確認
 
+- 2026-12-20: A-2 済み。`IN_BITS` / `pack_input()` / `unpack_input()` / `in_bits` / `prev_bits`。全1024通りで以前の `_poll` と同じ結果（`test_inputbits`）
+
 ## 次の一歩（提案）
 1. 試合用の乱数 `sim_rng` を作り、試合に影響する乱数をそれに移す（A-1）。→ `test_determinism` の「余分に乱数を引く」でもずれなくなることを確認する
 2. 入力を 10 ビットにする（A-2）
