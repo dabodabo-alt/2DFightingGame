@@ -26,7 +26,6 @@ func _process(_d: float) -> bool:
 		main.p2.pos.x = main.p1.pos.x + gap
 		main.p1.meter2 = 100.0
 		main.p1.sub_buf = 10
-		main.p1.sub_fwd = true
 		main.p1.wake_free = 3
 		var x0: float = main.p1.pos.x
 		var hit := false

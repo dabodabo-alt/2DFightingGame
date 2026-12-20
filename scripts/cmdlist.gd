@@ -132,21 +132,21 @@ const BASIC_ROWS := [
 ]
 
 const ADV_ROWS := [
-	[["6/3/9 + HP+HK", "6 / 3 / 9 + 強P+強K", "6 / 3 / 9 + 강P+강K", "6 / 3 / 9 + 重拳+重脚"], ["RESET STRIKE", "リセットストライク", "리셋 스트라이크", "重置冲击"], [
-		"Press or hold. SUB x1, in block stun / while down. Strike-inv., no dmg, KD",
-		"同時押しか長押し。SUB1本。ガード中・ダウン中に。打撃無敵、ダメージなしでダウン",
-		"동시 또는 길게. SUB 1개. 가드 중·다운 중. 타격 무적, 데미지 없이 다운",
-		"同按或长按。SUB 1格。防御中·倒地中。打击无敌，无伤害击倒"]],
+	[["HP+HK", "強P+強K", "강P+강K", "重拳+重脚"], ["RESET STRIKE", "リセットストライク", "리셋 스트라이크", "重置冲击"], [
+		"Any dir. Press or hold. SUB x1, in block stun / while down. Strike-inv., no dmg, KD",
+		"方向は自由。同時押しか長押し。SUB1本。ガード中・ダウン中に。打撃無敵、ダメージなしでダウン",
+		"방향 자유. 동시 또는 길게. SUB 1개. 가드 중·다운 중. 타격 무적, 데미지 없이 다운",
+		"方向任意。同按或长按。SUB 1格。防御中·倒地中。打击无敌，无伤害击倒"]],
 	[["4 / 6 + MP+MK", "4 / 6 + 中P+中K", "4 / 6 + 중P+중K", "4 / 6 + 中拳+中脚"], ["PHANTOM STEP", "ファントムステップ", "팬텀 스텝", "幻影步"], [
 		"SUB x2, neutral. 6 = forward, 4 = back. 4F startup, invincible while moving, passes through",
 		"SUB2本。通常時に。6で前、4で後ろ。発生4F、移動中は完全無敵で相手をすり抜ける",
 		"SUB 2개. 평상시. 6은 앞, 4는 뒤. 발생 4F, 이동 중 완전 무적, 상대를 통과",
 		"SUB 2格。通常时。6前进，4后退。发生4帧，移动中完全无敌，可穿过对手"]],
-	[["5/4/2 + HP+HK", "5 / 4 / 2 + 強P+強K", "5 / 4 / 2 + 강P+강K", "5 / 4 / 2 + 重拳+重脚"], ["TIME STOP", "タイムストップ", "타임 스톱", "时间停止"], [
-		"SUB x3. Any dir. but forward. Neutral / cancel on contact. Stops foe 1 sec",
-		"SUB3本。前以外の方向で。通常時・技が当たった後のキャンセルで。相手を1秒止める",
-		"SUB 3개. 앞 이외의 방향. 평상시·기 적중 후 캔슬. 상대를 1초 정지",
-		"SUB 3格。前以外方向。通常时·命中后取消。让对手停止1秒"]],
+	[["22 + HP+HK", "2 2 + 強P+強K", "2 2 + 강P+강K", "2 2 + 重拳+重脚"], ["TIME STOP", "タイムストップ", "타임 스톱", "时间停止"], [
+		"SUB x3. Down twice, then press. Neutral / cancel on contact. Stops foe 1 sec",
+		"SUB3本。下を2回入れて同時押し。通常時・技が当たった後のキャンセルで。相手を1秒止める",
+		"SUB 3개. 아래 2번 후 동시. 평상시·기 적중 후 캔슬. 상대를 1초 정지",
+		"SUB 3格。下两次后同按。通常时·命中后取消。让对手停止1秒"]],
 	[["5/2 + TWO BTNS", "5 / 2 + ボタン２つ", "5 / 2 + 버튼 두 개", "5 / 2 + 两个键"], ["QUICK RISE", "その場受け身", "제자리 낙법", "原地受身"], [
 		"Any 2 of P/K (not HP+HK), 16F before to 14F after landing",
 		"P・Kのどれか2つ同時押し（強P+強Kを除く）。着地の16F前〜着地後14F",

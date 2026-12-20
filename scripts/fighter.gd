@@ -158,9 +158,10 @@ const JG_PUSH := 0.5       # slides back this fraction of a normal guard
 ## is kept until the getup), or both held. Allowed in block stun and in the first WAKE_SUB free frames after a getup.
 const SUB_STOCK := 100.0 / 3.0
 const SUB_BUF := 10
-## TIME STOP (SUB x3): HP+HK with any direction but forward, in neutral (standing / crouching) or as a cancel of a
+## TIME STOP (SUB x3): 22 (down twice) + HP+HK, in neutral (standing / crouching) or as a cancel of a
 ## grounded normal or special that connected (hit or block, same window as special cancels).
 const TS_STOCK := 100.0
+const TS_MOTION := 20   # both downs of the 22 must be within this many frames up to the HP+HK press
 const WAKE_SUB := 4
 ## PHANTOM STEP (SUB x2): 4 or 6 + MP+MK in neutral (4 = backward, 6 = forward; no other direction, so 5 / 2 /
 ## diagonals + MP+MK stay normals). A short windup (frames 1..STEP_STARTUP-1, not invincible: can be hit and thrown), then fully invincible
@@ -218,7 +219,7 @@ var crouching := false
 var guarding := false
 var sub_buf := 0      # RESET STRIKE input (HP+HK) buffered for this many frames
 var sub_hold := false # HP and HK both held down (human players; CPUs press instead)
-var sub_fwd := false  # forward (3 / 6 / 9) was held when HP+HK was pressed: RESET STRIKE; otherwise TIME STOP
+var sub_ts := false   # HP+HK came right after a down, down (22) motion: TIME STOP; otherwise RESET STRIKE
 var frozen := false   # stopped by the opponent's TIME STOP (main skips this fighter's step)
 var wake_free := 0    # frames left in which a just-risen fighter may use RESET STRIKE
 var extra_r := 0       # recovery added to the current move (RESET STRIKE on hit)
@@ -285,7 +286,7 @@ func reset_round(x: float, face: int) -> void:
 	jg_cpu = -1
 	sub_buf = 0
 	sub_hold = false
-	sub_fwd = false
+	sub_ts = false
 	frozen = false
 	step_buf = 0
 	ghosts.clear()
@@ -524,9 +525,9 @@ func feed_input(inp: Dictionary, decay: bool) -> void:
 	sub_hold = bool(inp.get("srhold", false))
 	if newly and int(btn_age["hp"]) <= RISE_PAIR and int(btn_age["hk"]) <= RISE_PAIR:
 		sub_buf = SUB_BUF
-		sub_fwd = fx > 0
-	elif decay and sub_buf > 0 and not (sub_fwd and state in ["juggle", "down", "getup"]):
-		sub_buf -= 1   # a forward press while knocked down is kept until the getup
+		sub_ts = _down_down() or bool(inp.get("ts", false))   # the CPU asks for TIME STOP with inp["ts"]
+	elif decay and sub_buf > 0 and not state in ["juggle", "down", "getup"]:
+		sub_buf -= 1   # a press while knocked down is kept until the getup
 	# PHANTOM STEP = MP + MK within RISE_PAIR frames of each other
 	if newly and int(btn_age["mp"]) <= RISE_PAIR and int(btn_age["mk"]) <= RISE_PAIR:
 		step_buf = STEP_BUF
@@ -566,9 +567,19 @@ func _start_dash(forward: bool) -> void:
 	events.append({"type": "sound", "name": "swing", "pitch": 0.7})
 
 
-## HP+HK pressed (within the buffer) without forward, and forward not held now.
+## 22 + HP+HK pressed (within the buffer).
 func _ts_input() -> bool:
-	return sub_buf > 0 and not sub_fwd and not _fwd_now()
+	return sub_buf > 0 and sub_ts
+
+
+## Down pressed twice (two separate presses of 1 / 2 / 3) within the last TS_MOTION frames: the 22 of TIME STOP.
+func _down_down() -> bool:
+	var n := history.size()
+	var presses := 0
+	for i in range(n - 1, maxi(0, n - TS_MOTION) - 1, -1):
+		if history[i] <= 3 and (i == 0 or history[i - 1] > 3):
+			presses += 1
+	return presses >= 2
 
 
 func _start_tstop() -> void:
@@ -796,8 +807,8 @@ func _ground_control(dir: int, special: String, opp) -> void:
 	if _ts_input() and meter2 >= TS_STOCK - 0.01:
 		_start_tstop()
 		return
-	if sub_buf >= SUB_BUF and (sub_fwd or _fwd_now()) and (buf_btn == "hp" or buf_btn == "hk"):
-		# forward + HP+HK pressed together in neutral is an early RESET STRIKE input, not st.HP: it stays buffered
+	if sub_buf >= SUB_BUF and not sub_ts and (buf_btn == "hp" or buf_btn == "hk"):
+		# HP+HK pressed together in neutral is an early RESET STRIKE input, not st.HP: it stays buffered
 		# (SUB_BUF frames) and fires if a block stun starts in time; meanwhile the fighter keeps guarding
 		buf_btn = ""
 		buf_t = 0
@@ -937,18 +948,10 @@ func _try_special(special: String) -> bool:
 	return true
 
 
-## Forward (3 / 6 / 9) held now.
-func _fwd_now() -> bool:
-	if history.is_empty():
-		return false
-	var d: int = history[history.size() - 1]
-	return d == 3 or d == 6 or d == 9
-
-
-## RESET STRIKE needs forward: held at the HP+HK press (the hold version too), or held now.
+## RESET STRIKE: HP+HK in any direction (pressed within the buffer, or both held), in block stun or on waking up.
+## A 22 + HP+HK here is a RESET STRIKE too (TIME STOP cannot be used in these states).
 func _try_sub_rev() -> bool:
-	var fwd := _fwd_now()
-	if not ((sub_buf > 0 and (sub_fwd or fwd)) or (sub_hold and (sub_fwd or fwd))) or meter2 < SUB_STOCK - 0.01:
+	if not (sub_buf > 0 or sub_hold) or meter2 < SUB_STOCK - 0.01:
 		return false
 	meter2 = maxf(0.0, meter2 - SUB_STOCK)
 	sub_buf = 0
@@ -999,7 +1002,7 @@ func _attack_step(special: String) -> void:
 	if throw_input > 0 and move_t <= 2 and move_name in ["st_lp", "st_lk"]:
 		_start_throw(history[history.size() - 1])
 		return
-	# HP+HK (not forward) a frame or two apart: the heavy normal that the first button started becomes TIME STOP
+	# 22 + HP+HK a frame or two apart: the heavy normal that the first button started becomes TIME STOP
 	if _ts_input() and move_t <= 2 and move_name in ["st_hp", "cr_hp", "st_hk", "cr_hk"] and meter2 >= TS_STOCK - 0.01:
 		_start_tstop()
 		return
