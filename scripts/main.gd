@@ -186,7 +186,7 @@ func _ready() -> void:
 		if "--menu" in args:
 			paused = true
 		for a in args:
-			# debug: --cmdlist=PAGE opens the command list; --lang=N shows it in language N (not saved)
+			# debug: --cmdlist=PAGE (0-1) opens the command list; --lang=N shows it in language N (not saved)
 			if a.begins_with("--cmdlist="):
 				paused = true
 				cmdlist.open = true
