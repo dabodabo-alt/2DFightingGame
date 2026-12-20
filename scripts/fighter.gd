@@ -38,7 +38,7 @@ const MOVES := {
 		"dmg": 10, "hs": 27, "bs": 22, "push": 5.5, "lvl": "mid", "stop": 11},
 	# --- overhead (6+MP): slow enough to react to, beats crouching guard, cannot be cancelled into specials
 	"ov_mp": {"s": 18, "a": 3, "r": 17, "p1": "ov1", "p2": "ov2", "p3": "ov3", "box": [12, -62, 25, 34],
-		"dmg": 6, "hs": 21, "bs": 15, "push": 3.0, "lvl": "high", "stop": 9},
+		"dmg": 6, "hs": 24, "bs": 15, "push": 3.0, "lvl": "high", "stop": 9},
 	# --- crouching punches
 	"cr_lp": {"s": 2, "a": 2, "r": 7, "p1": "crouch", "p2": "clp2", "box": [12, -42, 19, 9],
 		"dmg": 3, "hs": 12, "bs": 10, "push": 2.5, "lvl": "mid", "stop": 6, "crouch": true},

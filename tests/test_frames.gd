@@ -30,7 +30,7 @@ func _process(_d: float) -> bool:
 	main.gk = {"enter": false, "confirm": false, "reset": false, "esc": false, "pause": false,
 		"back": false, "music": false, "fullscreen": false}
 	var moves := ["st_lp", "st_mp", "st_hp", "st_lk", "st_mk", "st_hk", "cr_lp", "cr_mp", "cr_hp",
-		"cr_lk", "cr_mk", "cr_hk", "upper_l", "upper_m", "upper_h", "fireball", "super"]
+		"cr_lk", "cr_mk", "cr_hk", "ov_mp", "upper_l", "upper_m", "upper_h", "fireball", "super"]
 	print("FRAMES move | startup(press=1) | hit | block")
 	for m in moves:
 		var hit := _measure(m, false)
