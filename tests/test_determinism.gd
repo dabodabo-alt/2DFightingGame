@@ -1,6 +1,7 @@
 extends SceneTree
 # 決定性の調査: 同じシードで CPU 同士の試合を2回動かし、毎フレームの状態が一致するかを見る。
-# さらに「見た目だけの乱数（画面揺れ・エフェクト）を1回余分に引いた」場合に、試合の中身がずれるかを見る。
+# さらに「見た目だけの乱数（画面揺れ・エフェクト）を余分に引いた」場合に、試合の中身がずれないか（2026-12-20 に sim_rng で分離）を見る。
+# 期待値: first diff frame はすべて -1（一致）。
 var main
 var n := 0
 const FRAMES := 3000
@@ -53,4 +54,18 @@ func _process(_d: float) -> bool:
 		main._update_game()
 		d.append(_state().hash())
 	print("DET effects cleared every frame: first diff frame = %d" % _first_diff(a, d))
+	# the match seed alone decides the match: same next_seed with a different global seed
+	var s0: int = main.match_seed
+	seed(12345)
+	main._start_match(0, 1)
+	var seed_a: int = main.match_seed
+	seed(999)
+	main.next_seed = seed_a
+	var e := []
+	main._start_match(0, 1)
+	for i in FRAMES:
+		randf()   # cosmetic rolls every frame (screen shake, petals...)
+		main._update_game()
+		e.append(_state().hash())
+	print("DET replay from match_seed with other global seed + cosmetic rolls: first diff frame = %d (seed used %s)" % [_first_diff(a, e), main.match_seed == seed_a])
 	return true

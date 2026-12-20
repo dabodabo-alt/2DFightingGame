@@ -87,6 +87,12 @@ var effects: Array = []
 var petals: Array = []
 var cam := Vector2.ZERO
 var cam_y := 0.0    # vertical camera offset in world units (negative = looking up)
+## Match RNG: every chance roll that changes the match (CPU, CPU / dummy throw breaks, dummy settings) uses this,
+## seeded at the start of each match, so the same seed and inputs replay the same match. Cosmetic randomness
+## (screen shake, effects, petals, sounds) keeps using the global randf() / randi() and never touches it.
+var sim_rng := RandomNumberGenerator.new()
+var match_seed := 0
+var next_seed := -1   # >= 0: the next match uses this seed (replays / tests); -1 = a fresh random seed
 var tech_at := -1   # frame at which a CPU / dummy breaks the current throw (-1 = never)
 var Z := Z_MAX      # current world zoom (changes with the distance between fighters)
 var VIS_W := W / Z_MAX   # current visible world width
@@ -726,6 +732,10 @@ func _start_match(c1: int, c2: int, col1: int = -1, col2: int = -1) -> void:
 	p1.setup(0, chars[c1], chars[c1]["pals"][col1])
 	p2.setup(1, chars[c2], chars[c2]["pals"][col2])
 	fighters = [p1, p2]
+	match_seed = next_seed if next_seed >= 0 else randi()
+	next_seed = -1
+	sim_rng.seed = match_seed
+	tr.rng = sim_rng
 	ai = [_new_ai() if demo else null, _new_ai() if (vs_cpu and not training) else null]
 	p1.no_ko = training
 	p2.no_ko = training
@@ -744,6 +754,7 @@ func _start_match(c1: int, c2: int, col1: int = -1, col2: int = -1) -> void:
 func _new_ai():
 	var a = AI.new()
 	a.skill = Config.cpu_skill()
+	a.rng = sim_rng
 	return a
 
 
@@ -1103,8 +1114,8 @@ func _check_throws() -> void:
 			tech_chance = 1.0 if int(tr.settings["tech"]) == 1 else 0.0
 		elif ai[v.idx] != null:
 			tech_chance = 0.45 * float(ai[v.idx].skill)
-		if randf() < tech_chance:
-			tech_at = randi_range(2, Fighter.TECH_WINDOW - 1)
+		if sim_rng.randf() < tech_chance:
+			tech_at = sim_rng.randi_range(2, Fighter.TECH_WINDOW - 1)
 		return
 
 

@@ -1,4 +1,7 @@
 extends RefCounted
+
+## dummy chance rolls (random counter / wakeup); main hands it the match RNG (`sim_rng`)
+var rng := RandomNumberGenerator.new()
 ## Training mode: dummy behaviour, HP recovery, damage info, input history, frame meter,
 ## hitbox display and the training settings menu.
 
@@ -156,7 +159,7 @@ func forced_counter(natural: String) -> String:
 		2:
 			return "sc"
 		3:
-			return ["", "nc", "sc"][randi() % 3]
+			return ["", "nc", "sc"][rng.randi() % 3]
 	return natural
 
 
@@ -175,7 +178,7 @@ func _wake_choice(me) -> String:
 			3:
 				wake_pick = "fwd"
 			4:
-				wake_pick = ["", "quick", "back", "fwd"][randi() % 4]
+				wake_pick = ["", "quick", "back", "fwd"][rng.randi() % 4]
 			5:
 				wake_pick = ""   # specific move: normal getup, then the reversal
 			_:
