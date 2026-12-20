@@ -62,6 +62,10 @@ var training := false
 var tr = Training.new()
 var cmdlist = CmdList.new()   # COMMAND LIST screen, opened from the training settings menu
 var menu_idx := 0
+# after a match (VS CPU / VS 2P): 0 REMATCH, 1 CHARACTER SELECT, 2 TITLE
+const END_ITEMS := ["REMATCH", "CHARACTER SELECT", "TITLE"]
+const END_MENU_T := 90   # frames after "matchend" before the menu takes input
+var end_idx := 0
 var sel: Array = [0, 1]
 var sel_done: Array = [false, false]
 var sel_row := 0   # VS CPU select: 0 characters, 1 CPU LEVEL, 2 KEY CONFIG (optional, reached with S)
@@ -579,6 +583,41 @@ func _select_settings() -> bool:
 	return false
 
 
+## Menu shown after a VS CPU / VS 2P match. Either player moves the cursor and confirms.
+## Returns true when the match was left (rematch, character select or title).
+func _update_end_menu() -> bool:
+	var n := END_ITEMS.size()
+	if inputs[0]["up"] or inputs[1]["up"]:
+		end_idx = (end_idx + n - 1) % n
+		sfx.play("select")
+	if inputs[0]["down"] or inputs[1]["down"]:
+		end_idx = (end_idx + 1) % n
+		sfx.play("select")
+	if gk["esc"] or gk["padback"]:
+		sfx.play("confirm")
+		_to_title()
+		return true
+	if not (gk["enter"] or inputs[0]["p"] or inputs[1]["p"]):
+		return false
+	sfx.play("confirm")
+	match end_idx:
+		0:
+			# same characters (the CPU keeps the one it drew); settings are read again
+			_start_match(int(sel[0]), int(sel[1]))
+		1:
+			# back to character select with the last picks under the cursors
+			_to_title()
+			mode = "select"
+			vs_cpu = ai[1] != null
+			mode_t = 0
+			sel_done = [false, false]
+			sel_row = 0
+			select_wait = 0
+		_:
+			_to_title()
+	return true
+
+
 func _to_title() -> void:
 	mode = "title"
 	demo = false
@@ -599,6 +638,7 @@ func _start_match(c1: int, c2: int) -> void:
 	p1.no_ko = training
 	p2.no_ko = training
 	round_num = 1
+	end_idx = 0
 	tr.reset_stats()
 	tr.dummy_data = chars[c2]
 	if training:
@@ -824,12 +864,12 @@ func _update_game() -> void:
 					timer_frames = 0
 					timer = maxi(0, timer - 1)
 		"matchend":
-			var go: bool = gk["enter"] or inputs[0]["p"] or inputs[1]["p"]
-			if (mode_t > 90 and go) or (demo and mode_t > 300):
-				if demo:
+			if demo:
+				var go: bool = gk["enter"] or inputs[0]["p"] or inputs[1]["p"]
+				if (mode_t > END_MENU_T and go) or mode_t > 300:
 					_start_match(randi() % 2, randi() % 2)
-				else:
-					_to_title()
+					return
+			elif mode_t > END_MENU_T and _update_end_menu():
 				return
 
 	if tstop > 0:
@@ -1882,7 +1922,8 @@ func _draw_announce() -> void:
 
 
 func _draw_matchend() -> void:
-	draw_rect(Rect2(0, 120, W, 70), Color(0, 0, 0, 0.55))
+	var menu := not demo and mode_t > END_MENU_T
+	draw_rect(Rect2(0, 120, W, 106 if menu else 70), Color(0, 0, 0, 0.55))
 	var winner = null
 	if p1.wins > p2.wins:
 		winner = p1
@@ -1894,8 +1935,13 @@ func _draw_matchend() -> void:
 		var who := "CPU" if ai[winner.idx] != null else ("P1" if winner.idx == 0 else "P2")
 		Loc.draw_centered(self, W / 2.0, 130, "%s WINS!" % str(winner.data["name"]), 3, Color.WHITE, OUTLINE, gold_rows)
 		Loc.draw_centered(self, W / 2.0, 158, "%s IS THE CHAMPION" % who, 1, Color(1, 0.8, 0.9), OUTLINE)
-	if mode_t > 90 and frame % 60 < 40 and not demo:
-		Loc.draw_centered(self, W / 2.0, 174, Loc.t("PRESS ENTER"), 1, Color.WHITE, OUTLINE)
+	if menu:
+		for i in END_ITEMS.size():
+			var on := i == end_idx
+			var label := Loc.t(END_ITEMS[i])
+			if on:
+				label = "> " + label + " <"
+			Loc.draw_centered(self, W / 2.0, 178 + i * 14, label, 1, Color(1, 0.9, 0.4) if on else Color(0.75, 0.75, 0.8), OUTLINE)
 
 
 func _draw_pause() -> void:

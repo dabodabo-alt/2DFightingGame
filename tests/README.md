@@ -53,6 +53,7 @@ CPU の行動回数を数える行（`SRCPU`、`CPU vs fireball` など）は乱
 | test_qstep / test_qsframes | ファントムステップ（入力・無敵・すり抜け・1Fごとのフレーム） |
 | test_ts | タイムストップ（入力・停止時間・キャンセル・ダメージ・投げ） |
 | test_repeat / test_poll / test_revlabel | メニューの長押し、入力の読み取り、リバーサル表示 |
+| test_rematch | 試合後の再戦メニュー（再戦・キャラ選択・タイトル、VS CPU / VS 2P） |
 | test_vp | SubViewport への描き込み（画素を読むので、shot_* と同じく `--headless` なしで動かす） |
 | shot_* | 各機能の画面確認（言語別メニュー、受け身、リセットストライク、タイムストップなど） |
 
