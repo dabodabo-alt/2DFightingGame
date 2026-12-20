@@ -1966,10 +1966,6 @@ func _draw_title() -> void:
 			var tw := Loc.text_width(label, 2)
 			Loc.draw_text(self, Vector2(W / 2.0 - tw / 2.0 - 18, y), ">", 2, col, OUTLINE)
 	Loc.draw_centered(self, W / 2.0, 186, Loc.t("W/S: SELECT    J OR ENTER: START"), 1, Color.WHITE, OUTLINE)
-	Loc.draw_centered(self, W / 2.0, 202, Loc.t("P1  MOVE: WASD   PUNCH L/M/H: U I O   KICK L/M/H: J K L"), 1, Color(1, 0.75, 0.75), OUTLINE)
-	Loc.draw_centered(self, W / 2.0, 213, Loc.t("P2  MOVE: ARROWS   PUNCH: NUM 4 5 6 (8 9 0)"), 1, Color(0.7, 0.85, 1), OUTLINE)
-	Loc.draw_centered(self, W / 2.0, 222, Loc.t("KICK: NUM 1 2 3 (, . /)     THROW: LP + LK"), 1, Color(0.7, 0.85, 1), OUTLINE)
-	Loc.draw_centered(self, W / 2.0, 234, Loc.t("ESC: PAUSE    M: MUSIC    F3: KEY CONFIG    F11: FULLSCREEN"), 1, Color(0.85, 0.85, 0.85), OUTLINE)
 
 
 func _draw_options() -> void:

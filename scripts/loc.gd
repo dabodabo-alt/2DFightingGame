@@ -25,20 +25,6 @@ const T := {
 	"OPTIONS": ["オプション", "옵션", "设置"],
 	"- PIXEL FIGHTING ACTION -": ["- ピクセル格闘アクション -", "- 픽셀 격투 액션 -", "- 像素格斗动作 -"],
 	"W/S: SELECT    J OR ENTER: START": ["W/S: 選択    J / ENTER: 決定", "W/S: 선택    J / ENTER: 결정", "W/S: 选择    J / ENTER: 确定"],
-	"P1  MOVE: WASD   PUNCH L/M/H: U I O   KICK L/M/H: J K L": [
-		"P1  移動: WASD   パンチ 弱/中/強: U I O   キック 弱/中/強: J K L",
-		"P1  이동: WASD   펀치 약/중/강: U I O   킥 약/중/강: J K L",
-		"P1  移动: WASD   拳 轻/中/重: U I O   脚 轻/中/重: J K L"],
-	"P2  MOVE: ARROWS   PUNCH: NUM 4 5 6 (8 9 0)": [
-		"P2  移動: 矢印キー   パンチ: テンキー 4 5 6 (8 9 0)",
-		"P2  이동: 방향키   펀치: 숫자패드 4 5 6 (8 9 0)",
-		"P2  移动: 方向键   拳: 小键盘 4 5 6 (8 9 0)"],
-	"KICK: NUM 1 2 3 (, . /)     THROW: LP + LK": [
-		"キック: テンキー 1 2 3 (, . /)     投げ: 弱P + 弱K",
-		"킥: 숫자패드 1 2 3 (, . /)     잡기: 약P + 약K",
-		"脚: 小键盘 1 2 3 (, . /)     投技: 轻拳 + 轻脚"],
-	"ESC: PAUSE    M: MUSIC    F3: KEY CONFIG    F11: FULLSCREEN": ["ESC: ポーズ    M: 音楽    F3: キー設定    F11: フルスクリーン",
-		"ESC: 일시정지    M: 음악    F3: 키 설정    F11: 전체화면", "ESC: 暂停    M: 音乐    F3: 按键设置    F11: 全屏"],
 	"DEMO - PRESS ENTER": ["デモ - ENTERで戻る", "데모 - ENTER로 돌아가기", "演示 - 按ENTER返回"],
 	# options
 	"LANGUAGE": ["言語", "언어", "语言"],
