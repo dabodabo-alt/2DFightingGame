@@ -106,6 +106,7 @@ var cam_y := 0.0    # vertical camera offset in world units (negative = looking 
 ## seeded at the start of each match, so the same seed and inputs replay the same match. Cosmetic randomness
 ## (screen shake, effects, petals, sounds) keeps using the global randf() / randi() and never touches it.
 var sim_rng := RandomNumberGenerator.new()
+var match_f := 0   # game frames simulated in this match (sounds use it to avoid playing twice after a rollback)
 var match_seed := 0
 var next_seed := -1   # >= 0: the next match uses this seed (replays / tests); -1 = a fresh random seed
 var tech_at := -1   # frame at which a CPU / dummy breaks the current throw (-1 = never)
@@ -774,7 +775,7 @@ func _update_end_menu() -> bool:
 ## main's variables that belong to the match itself (everything a game frame reads and changes, plus the
 ## on-screen effects of the match so a rollback looks right). Fighters and CPUs are copied whole (Snapshot).
 ## A new match variable in main must be added here, or rolling back will not restore it (test_rollback finds it).
-const SIM_VARS := ["mode", "mode_t", "round_num", "round_winner", "timer", "timer_frames", "projectiles", "proj_id",
+const SIM_VARS := ["match_f", "mode", "mode_t", "round_num", "round_winner", "timer", "timer_frames", "projectiles", "proj_id",
 	"tech_at", "hitstop", "freeze", "slowmo", "tstop", "tstop_victim", "super_hitter",
 	"cam", "cam_y", "Z", "VIS_W",   # the camera is part of the match: a fireball dies once it leaves the screen
 	"effects", "shake", "gray", "combo_disp", "counter_disp",
@@ -794,6 +795,7 @@ func save_state() -> Dictionary:
 		"ai": [Snapshot.capture(ai[0], AI_SKIP) if ai[0] != null else null,
 			Snapshot.capture(ai[1], AI_SKIP) if ai[1] != null else null],
 		"rng": sim_rng.state,
+		"crowd": stage.excite,   # the crowd's cheering (cosmetic, but a replayed frame cheers again)
 	}
 
 
@@ -809,6 +811,7 @@ func load_state(s: Dictionary) -> void:
 		if ai[i] != null and s["ai"][i] != null:
 			Snapshot.apply(ai[i], s["ai"][i])
 	sim_rng.state = int(s["rng"])
+	stage.excite = float(s.get("crowd", stage.excite))
 	gray_rect.visible = gray > 0.0
 
 
@@ -996,6 +999,8 @@ func _start_match(c1: int, c2: int, col1: int = -1, col2: int = -1) -> void:
 	p2.setup(1, chars[c2], chars[c2]["pals"][col2])
 	fighters = [p1, p2]
 	proj_id = 0
+	match_f = 0
+	sfx.reset_heard()
 	announce_t = 0
 	announce_text = ""
 	announce_total = 1
@@ -1117,7 +1122,14 @@ func _announce(text: String, dur: int, scale: int = 4, y: float = 96.0) -> void:
 	announce_y = y
 
 
+## One game frame (and the menus that can open over the match). Sounds asked for during the frame are
+## tied to match_f, so a frame played again after a rollback does not repeat them (see sfx.play).
 func _update_game() -> void:
+	_update_game_frame()
+	sfx.frame_key = -1
+
+
+func _update_game_frame() -> void:
 	if demo and gk["enter"]:
 		_to_title()
 		return
@@ -1179,6 +1191,8 @@ func _update_game() -> void:
 			var pm: String = tr.toggle_play()
 			if pm != "":
 				_announce(pm, 40, 2, 70.0)
+	match_f += 1
+	sfx.begin_frame(match_f)
 	_rp_frame()
 	mode_t += 1
 	stage.update()
@@ -1847,7 +1861,8 @@ func _check_round_end() -> void:
 # ------------------------------------------------------------------ effects
 
 func _add_effect(kind: String, p: Vector2, col: Color = Color.WHITE) -> void:
-	effects.append({"k": kind, "p": p, "t": 0, "c": col, "seed": randi() % 1000})
+	# the seed comes from the game frame (not randi) so a frame played again after a rollback draws the same sparks
+	effects.append({"k": kind, "p": p, "t": 0, "c": col, "seed": (match_f * 37 + effects.size() * 101 + kind.length() * 13) % 1000})
 
 
 func _effect_life(kind: String) -> int:

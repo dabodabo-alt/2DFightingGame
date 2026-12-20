@@ -32,9 +32,43 @@ func _vol_db(v: int) -> float:
 	return -80.0 if v <= 0 else linear_to_db(v / 10.0)
 
 
+## Rollback: while main simulates a game frame it sets frame_key to that frame's number (-1 otherwise).
+## A sound asked for again in the same game frame (the same name, the same n-th time) after main went back
+## and played the frame again is not played twice. A sound the corrected frames add still plays.
+var frame_key := -1
+var _heard := {}      # game frame -> {"name:n": true}
+var _count := {}      # name -> times asked for since the current game frame began
+var played := 0       # sounds actually started (tests)
+
+
+## Forget the game frames heard so far (a new match counts its frames from 1 again).
+func reset_heard() -> void:
+	_heard.clear()
+	_count.clear()
+
+
+## main calls this as each game frame begins (k = its number; the same k again when the frame is played again).
+func begin_frame(k: int) -> void:
+	frame_key = k
+	_count.clear()
+
+
 func play(sound_name: String, pitch: float = 1.0) -> void:
 	if not sounds.has(sound_name):
 		return
+	if frame_key >= 0:
+		var n: int = _count.get(sound_name, 0)
+		_count[sound_name] = n + 1
+		var key := "%s:%d" % [sound_name, n]
+		if not _heard.has(frame_key):
+			_heard[frame_key] = {}
+			for f in _heard.keys():
+				if int(f) < frame_key - 120:
+					_heard.erase(f)
+		if _heard[frame_key].has(key):
+			return
+		_heard[frame_key][key] = true
+	played += 1
 	var p := players[_next]
 	_next = (_next + 1) % players.size()
 	p.stream = sounds[sound_name]
