@@ -2044,9 +2044,6 @@ func _draw_select() -> void:
 		var c: Dictionary = chars[i]
 		Loc.draw_centered(self, cxp, 184, c["name"], 2, Color.WHITE, OUTLINE)
 		Loc.draw_centered(self, cxp, 201, Loc.t("STYLE: %s") % Loc.t(str(c["style"])), 1, Color(1, 0.85, 0.5), OUTLINE)
-		Loc.draw_text(self, Vector2(cxp - 62, 213), "236P  " + Loc.t(str(c["fb_name"])), 1, Color(0.85, 0.9, 1), OUTLINE)
-		Loc.draw_text(self, Vector2(cxp - 62, 223), "623P  " + Loc.t(str(c["up_name"])), 1, Color(0.85, 0.9, 1), OUTLINE)
-		Loc.draw_text(self, Vector2(cxp - 62, 233), Loc.t("SUPER 236236P / K"), 1, Color(1, 1, 0.6), OUTLINE)
 		if on1 and (frame % 30 < 22 or sel_done[0]):
 			Loc.draw_text(self, Vector2(panel.position.x + 3, 36), "P1", 1, Color(1, 0.5, 0.5), OUTLINE)
 		if on2:
@@ -2054,7 +2051,6 @@ func _draw_select() -> void:
 			if training:
 				tag = Loc.t("DUMMY")
 			Loc.draw_text(self, Vector2(panel.end.x - 3 - Loc.text_width(tag), 36), tag, 1, Color(0.5, 0.7, 1), OUTLINE)
-	Loc.draw_centered(self, W / 2.0, 248, Loc.t("236 = DOWN, DOWN-FWD, FWD     623 = FWD, DOWN, DOWN-FWD"), 1, Color(0.8, 0.8, 0.8), OUTLINE)
 	var cpu_opts: bool = vs_cpu and not training
 	if cpu_opts:
 		_draw_select_settings()
