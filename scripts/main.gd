@@ -70,7 +70,7 @@ const END_ITEMS := ["REMATCH", "CHARACTER SELECT", "TITLE"]
 const END_MENU_T := 90   # frames after "matchend" before the menu takes input
 var end_idx := 0
 # replays (scripts/replay.gd): every VS CPU / VS 2P / CPU VS CPU match is recorded and saved when it ends
-const TITLE_ITEMS := ["VS CPU", "VS 2P", "LAN", "TRAINING", "CPU VS CPU", "REPLAY", "OPTIONS"]
+const TITLE_ITEMS := ["VS CPU", "VS 2P", "ONLINE", "TRAINING", "CPU VS CPU", "REPLAY", "OPTIONS"]
 const RP_END_T := 180      # playback returns to the list this many frames after "matchend"
 var rp_recording := false  # the current match is being recorded
 var rp_head := {}          # settings of the match being recorded / played
@@ -84,13 +84,17 @@ var rp_idx := 0
 var rp_cfg: Array = []     # ROUNDS / TIME LIMIT to put back when the playback ends
 # LAN play (scripts/netplay.gd): lobby modes "lan" / "lan_host" / "lan_join" / "lan_ip" / "lan_select", then a
 # rollback match with net_on. The host is player 1 and its ROUNDS / TIME LIMIT are used.
-const LAN_ITEMS := ["HOST GAME", "JOIN GAME", "BACK"]
+# Internet play (net_inet): the host opens the router port by UPnP and shows a room code (net.make_code),
+# the joiner types or pastes it (mode "lan_ip" with net_inet).
+const LAN_ITEMS := ["LAN: HOST GAME", "LAN: JOIN GAME", "INTERNET: HOST GAME", "INTERNET: JOIN WITH CODE", "BACK"]
 const END_NET_ITEMS := ["REMATCH", "CHARACTER SELECT", "LEAVE"]
 var net = Netplay.new()
 var net_on := false        # a LAN match is running (main loop: _update_net_match)
 var net_idx := 0           # cursor on the LAN screens
 var net_msg := ""          # status line on the LAN screens (already translated text or a Loc key)
-var net_ip_text := ""      # the IP address being typed
+var net_ip_text := ""      # the IP address (LAN) or room code (internet) being typed
+var net_inet := false      # internet play (room code) instead of LAN
+var net_join_t := 0        # frames spent knocking on a room (internet join)
 var net_sel := {"c": 0, "col": 0, "ready": false}   # my character select
 var net_peer_sel := {}                               # the peer's (as last received)
 var net_id := 0            # match number: both sides play match net_id
@@ -271,13 +275,23 @@ func _ready() -> void:
 		Config.time_idx = 0
 	if "--net-host" in args:
 		mode = "lan_host"
-		net.host()
+		net_inet = "--net-inet" in args   # internet room: open the port by UPnP and show the room code
+		net.host(not net_inet)
+		if net_inet:
+			net.open_port()
 	for a in args:
 		if a.begins_with("--net-join="):
 			mode = "lan_join"
-			net.listen_rooms()
-			if a.substr(11) != "auto":   # auto: join the first room found (bot)
-				net.join(a.substr(11))
+			var target := a.substr(11)
+			if target == "auto":   # auto: join the first room found (bot)
+				net.listen_rooms()
+			else:                  # an address or a room code
+				var c := Netplay.parse_code(target)
+				net_inet = target.count(".") != 3
+				if not net_inet:
+					net.listen_rooms()
+				print("NET joining %s -> %s" % [target, c])
+				net.join(str(c["ip"]), int(c["port"]))
 	net_bot_rng.seed = 1 if "--net-host" in args else 2
 	_poll()
 
@@ -454,16 +468,33 @@ func _input(e: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if mode == "lan_ip" and e is InputEventKey and e.pressed:
-		var ch := String.chr(e.unicode) if e.unicode > 0 else ""
-		if ch in ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "."] and net_ip_text.length() < 15:
+		var ch := String.chr(e.unicode).to_upper() if e.unicode > 0 else ""
+		var allowed := "0123456789." + ("ABCDEFGHIJKLMNOPQRSTUVWXYZ-:" if net_inet else "")
+		if e.ctrl_pressed and e.physical_keycode == KEY_V:
+			for c in DisplayServer.clipboard_get().strip_edges().to_upper():
+				if c in allowed and net_ip_text.length() < 21:
+					net_ip_text += c
+		elif ch.length() == 1 and ch in allowed and net_ip_text.length() < (21 if net_inet else 15):
 			net_ip_text += ch
 		elif e.physical_keycode == KEY_BACKSPACE and net_ip_text.length() > 0:
 			net_ip_text = net_ip_text.substr(0, net_ip_text.length() - 1)
+	if mode == "lan_host" and net_inet and e is InputEventKey and e.pressed and not e.echo:
+		if e.physical_keycode == KEY_C and net.upnp_state == "ok":
+			DisplayServer.clipboard_set(Netplay.make_code(net.ext_ip))
+			net_msg = "THE CODE WAS COPIED"
+			sfx.play("confirm")
+		elif e.physical_keycode == KEY_R and net.upnp_state == "fail":
+			net.open_port()
+			net_msg = ""
 	var open: bool = (e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_F3) \
 		or (e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_BACK)
 	if open:
 		open_key_config()
 		get_viewport().set_input_as_handled()
+
+
+func _exit_tree() -> void:
+	net.close()   # gives the router port back (internet room)
 
 
 func open_key_config() -> void:
@@ -554,7 +585,7 @@ func _update_title() -> void:
 		if TITLE_ITEMS[menu_idx] == "REPLAY":
 			_open_replays()
 			return
-		if TITLE_ITEMS[menu_idx] == "LAN":
+		if TITLE_ITEMS[menu_idx] == "ONLINE":
 			mode = "lan"
 			net_idx = 0
 			net_msg = ""
@@ -899,30 +930,63 @@ func _update_lan() -> void:
 			if back or (ok and LAN_ITEMS[net_idx] == "BACK"):
 				sfx.play("select")
 				mode = "title"
-			elif ok and LAN_ITEMS[net_idx] == "HOST GAME":
+			elif ok and LAN_ITEMS[net_idx] == "INTERNET: HOST GAME":
 				sfx.play("confirm")
+				net_inet = true
+				if net.host(false):
+					net.open_port()
+					mode = "lan_host"
+					net_msg = ""
+				else:
+					net_msg = "COULD NOT OPEN THE PORT"
+			elif ok and LAN_ITEMS[net_idx] == "INTERNET: JOIN WITH CODE":
+				sfx.play("confirm")
+				net_inet = true
+				net.close()
+				mode = "lan_ip"
+				net_ip_text = ""
+				net_msg = ""
+			elif ok and LAN_ITEMS[net_idx] == "LAN: HOST GAME":
+				sfx.play("confirm")
+				net_inet = false
 				if net.host():
 					mode = "lan_host"
 					net_msg = ""
 				else:
 					net_msg = "COULD NOT OPEN THE PORT"
-			elif ok and LAN_ITEMS[net_idx] == "JOIN GAME":
+			elif ok and LAN_ITEMS[net_idx] == "LAN: JOIN GAME":
 				sfx.play("confirm")
+				net_inet = false
 				net.listen_rooms()
 				mode = "lan_join"
 				net_idx = 0
 				net_msg = ""
 		"lan_host":
+			net.poll_port()
+			if net_bot and net_inet and net.upnp_state != "working" and not net_bot_done:
+				net_bot_done = 1
+				print("NET upnp %s %s %s code %s" % [net.upnp_state, net.upnp_err, net.ext_ip, Netplay.make_code(net.ext_ip) if net.ext_ip != "" else "-"])
 			if ev == "joined":
 				sfx.play("confirm")
 				_net_to_select()
 			elif back:
 				net.close()
 				mode = "lan"
+				net_msg = ""
 		"lan_join":
 			if ev == "joined":
 				sfx.play("confirm")
 				_net_to_select()
+				return
+			if net_inet:
+				net_join_t += 1
+				if net_join_t == 600:
+					net_msg = "NO ANSWER YET - CHECK THE CODE"
+				if back:
+					sfx.play("select")
+					net.close()
+					mode = "lan_ip"
+					net_msg = ""
 				return
 			var rows: Array = net.rooms.keys()
 			rows.sort()
@@ -951,6 +1015,21 @@ func _update_lan() -> void:
 				net.join(str(rows[net_idx]))
 				net_msg = Loc.t("CONNECTING TO %s...") % rows[net_idx]
 		"lan_ip":
+			if net_inet:
+				if gk["esc"] or gk["padback"]:
+					mode = "lan"
+					net_msg = ""
+				elif gk["confirm"]:
+					var c := Netplay.parse_code(net_ip_text)
+					if c.is_empty():
+						net_msg = "THAT IS NOT A ROOM CODE"
+						sfx.play("select")
+					elif net.join(str(c["ip"]), int(c["port"])):
+						sfx.play("confirm")
+						net_msg = ""
+						net_join_t = 0
+						mode = "lan_join"
+				return
 			if gk["esc"] or gk["padback"]:
 				mode = "lan_join"
 			elif gk["confirm"] and net_ip_text.count(".") == 3:
@@ -1177,14 +1256,39 @@ func net_play(b0: int, p0: int, b1: int, p1b: int) -> void:
 
 func _draw_lan() -> void:
 	draw_rect(Rect2(0, 0, W, H), Color(0.05, 0.02, 0.1, 0.55))
-	Loc.draw_centered(self, W / 2.0, 20, Loc.t("LAN"), 4, Color.WHITE, OUTLINE, gold_rows)
+	Loc.draw_centered(self, W / 2.0, 20, Loc.t("ONLINE"), 4, Color.WHITE, OUTLINE, gold_rows)
 	var dim := Color(0.8, 0.78, 0.9)
 	var hi := Color(1, 0.9, 0.3)
 	match mode:
 		"lan":
 			for i in LAN_ITEMS.size():
-				Loc.draw_centered(self, W / 2.0, 80 + i * 20, Loc.t(LAN_ITEMS[i]), 2, hi if i == net_idx else dim, OUTLINE)
-			Loc.draw_centered(self, W / 2.0, 160, Loc.t("BOTH PCS MUST BE ON THE SAME NETWORK"), 1, dim, OUTLINE)
+				Loc.draw_centered(self, W / 2.0, 64 + i * 19, Loc.t(LAN_ITEMS[i]), 2, hi if i == net_idx else dim, OUTLINE)
+			var tip := "BOTH PCS MUST BE ON THE SAME NETWORK" if net_idx < 2 else ("PLAY OVER THE INTERNET WITH A ROOM CODE" if net_idx < 4 else "")
+			if tip != "":
+				Loc.draw_centered(self, W / 2.0, 170, Loc.t(tip), 1, dim, OUTLINE)
+		"lan_host" when net_inet:
+			Loc.draw_centered(self, W / 2.0, 62, Loc.t("WAITING FOR A PLAYER..."), 2, hi if frame % 60 < 45 else dim, OUTLINE)
+			match net.upnp_state:
+				"working":
+					Loc.draw_centered(self, W / 2.0, 100, Loc.t("OPENING THE ROUTER PORT (UPNP)..."), 1, Color.WHITE, OUTLINE)
+				"ok":
+					Loc.draw_centered(self, W / 2.0, 88, Loc.t("ROOM CODE"), 1, dim, OUTLINE)
+					Loc.draw_centered(self, W / 2.0, 102, Netplay.make_code(net.ext_ip), 3, hi, OUTLINE)
+					Loc.draw_centered(self, W / 2.0, 134, Loc.t("SEND THIS CODE TO YOUR OPPONENT"), 1, Color.WHITE, OUTLINE)
+					Loc.draw_centered(self, W / 2.0, 222, Loc.t("C: COPY THE CODE    ESC: BACK"), 1, Color.WHITE, OUTLINE)
+				"fail":
+					Loc.draw_centered(self, W / 2.0, 90, Loc.t("THE PORT COULD NOT BE OPENED AUTOMATICALLY"), 1, Color(1, 0.6, 0.5), OUTLINE)
+					Loc.draw_centered(self, W / 2.0, 103, Loc.t(net.upnp_err), 1, dim, OUTLINE)
+					Loc.draw_centered(self, W / 2.0, 124, Loc.t("FORWARD UDP %d TO THIS PC (%s) ON THE ROUTER,") % [Netplay.GAME_PORT, ", ".join(Netplay.local_ips())], 1, Color.WHITE, OUTLINE)
+					Loc.draw_centered(self, W / 2.0, 137, Loc.t("THEN YOUR OPPONENT TYPES YOUR INTERNET IP ADDRESS"), 1, Color.WHITE, OUTLINE)
+					Loc.draw_centered(self, W / 2.0, 222, Loc.t("R: TRY AGAIN    ESC: BACK"), 1, Color.WHITE, OUTLINE)
+		"lan_join" when net_inet:
+			Loc.draw_centered(self, W / 2.0, 90, Loc.t("CONNECTING..."), 2, hi if frame % 60 < 45 else dim, OUTLINE)
+			Loc.draw_centered(self, W / 2.0, 222, Loc.t("ESC: BACK"), 1, Color.WHITE, OUTLINE)
+		"lan_ip" when net_inet:
+			Loc.draw_centered(self, W / 2.0, 80, Loc.t("TYPE THE ROOM CODE"), 1, dim, OUTLINE)
+			Loc.draw_centered(self, W / 2.0, 100, net_ip_text + ("_" if frame % 40 < 20 else " "), 3, hi, OUTLINE)
+			Loc.draw_centered(self, W / 2.0, 222, Loc.t("CTRL+V: PASTE    ENTER: CONNECT    ESC: BACK"), 1, Color.WHITE, OUTLINE)
 		"lan_host":
 			Loc.draw_centered(self, W / 2.0, 80, Loc.t("WAITING FOR A PLAYER..."), 2, hi if frame % 60 < 45 else dim, OUTLINE)
 			Loc.draw_centered(self, W / 2.0, 110, Loc.t("YOUR IP: %s") % ", ".join(Netplay.local_ips()), 1, Color.WHITE, OUTLINE)

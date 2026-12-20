@@ -23,7 +23,7 @@
 - `scripts/sfx.gd` 効果音と BGM の合成
 - `scripts/replay.gd` リプレイの保存・読み込み（記録と再生の進行は main.gd）
 - `scripts/snapshot.gd` オブジェクトの変数をまとめて保存・復元（巻き戻し用）
-- `scripts/netplay.gd` LAN 対戦の通信とロールバックの進行
+- `scripts/netplay.gd` LAN・インターネット対戦の通信とロールバックの進行（UPnP・部屋コードも）
 - `scripts/pixel_font.gd` 5x7 ドットフォント（英数字のみ。ゲーム内の文字は英語）
 - `README.md` 遊び方（日本語）
 - `docs/online_determinism.md` オンライン対応に向けた決定性の調査（2026-12-20。乱数の共有が最大の問題、直す順番）
@@ -140,6 +140,10 @@
 - LAN 対戦（2026-12-20 ユーザー依頼）: scripts/netplay.gd（UDP、`PacketPeerUDP`）。部屋の発見はホストが `DISC_PORT` 47700 へ0.5秒ごとにブロードキャスト（"room"）、試合の通信は `GAME_PORT` 47701。参加は "hello"→"welcome"。ロビー・選択・試合後のメッセージ（"sel" "start" "end"）は今の状態を数フレームごとに送り直す方式（消えても問題ない）。3秒受信がなければ切断。
   main: タイトル `TITLE_ITEMS` の LAN → mode "lan"（HOST/JOIN）/ "lan_host" / "lan_join"（部屋一覧＋IP 入力）/ "lan_ip"（`_input` で数字と . を入力）/ "lan_select"（各自キャラと色、両方 READY でホストが "start"＝id・seed・キャラ・色・ROUNDS/TIME を送る）→ `_net_start`（`net_on`、ai なし、リプレイ記録なし、ホストの設定を `net_cfg` で一時的に使う）。試合は `_update_net_match` → `net.tick(self, in_bits[0])`：自分の入力を `DELAY`(2)F 先のフレームに登録して直近 `INPUT_RESEND`(12)F 分を毎フレーム送る、相手の入力は届くまで最後の入力で予測、違ったら `load_state` してやり直し（`net_play` が gk・入力を差し替えて `_update_game`）、予測が `MAX_AHEAD`(8)F を超えたら待つ、`adv` の差で速い側が時々1F待って速度を合わせる。`CHECK_EVERY`(120)F ごとに確定したフレームの `state_hash` を交換して不一致なら "DESYNC" 表示。試合後は `END_NET_ITEMS`（再戦／キャラ選択／やめる）。ESC 2回で退出。
   テスト用の起動オプション: `--net-host` / `--net-join=IP`（`auto` で最初に見つけた部屋）/ `--net-bot`（自動操作、1試合で終了）/ `--net-rematch` / `--net-lag=N` / `--net-drop=0.1` / `--net-quick`（1本・30秒）。2つ起動するやり方は tests/README.md
+- インターネット対戦（2026-12-20 ユーザー依頼「UPnP＋部屋コード」）: タイトルは "ONLINE"（`LAN_ITEMS` に LAN / INTERNET の部屋作成・参加）。`net_inet` のとき、ホストは `net.host(false)`（ブロードキャストなし）＋ `net.open_port()`（`UPNP` をスレッドで、`GAME_PORT` を UDP で開け外部 IP を取得、`poll_port()` で結果、`close_port()` は `net.close()` と `_exit_tree` で）。
+  部屋コード `Netplay.make_code(ip, port)`＝IPv4＋ポート48ビットを `CODE_MASK` で混ぜ2ビットのチェックを足して Crockford base32 の10文字（XXXXX-XXXXX）、`parse_code` は小文字・O/I/L・ハイフンなしと IP 直接入力（"1.2.3.4[:port]"）も受ける。
+  共有アドレス（100.64/10 など、`is_shared_address`）は失敗扱い。ホスト画面は C でコピー、失敗時は R で再試行。参加は mode "lan_ip"（net_inet、Ctrl+V 貼り付け）→ "lan_join"（接続中、600F で「応答なし」）。試合の通信は LAN と同じ。
+  テスト: `--net-join=<部屋コード>`、`--net-host --net-inet`（実際に UPnP でルーターのポートを開けるので、自動テストでは使わない）、tests/test_roomcode、tests/shot_online
 - VS CPU のキャラ選択: `sel_row`（0 キャラ / 1 CPU LEVEL / 2 KEY CONFIG）。S/W で移動する任意の項目で、中央のキャラの箱の下に描く（`_select_settings` / `_draw_select_settings`）
 - 全体設定（2026-12-10）: scripts/config.gd（static）。CPU LEVEL 1〜5 → `CPU_SKILL`（ai.skill。3 = 0.65 が以前の固定値）、ROUNDS（1/2/3本先取、最大 2N+1 ラウンド）、
   TIME LIMIT（30/60/99/なし=-1）、BGM/SE 音量 0〜10（`sfx.set_volumes`、10 = 元の音量）、キー割り当て `keys`（物理キーコード）と `pad`（攻撃ボタン、LT/RT は 100/101）、

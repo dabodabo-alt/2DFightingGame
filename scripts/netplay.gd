@@ -74,15 +74,16 @@ func _init() -> void:
 
 # ------------------------------------------------------------------ connection
 
-func host() -> bool:
+func host(broadcast := true) -> bool:
 	close()
 	sock = PacketPeerUDP.new()
 	if sock.bind(GAME_PORT) != OK:
 		sock = null
 		return false
-	disc = PacketPeerUDP.new()
-	disc.set_broadcast_enabled(true)
-	disc.set_dest_address("255.255.255.255", DISC_PORT)
+	if broadcast:
+		disc = PacketPeerUDP.new()
+		disc.set_broadcast_enabled(true)
+		disc.set_dest_address("255.255.255.255", DISC_PORT)
 	role = "host"
 	side = 0
 	return true
@@ -98,7 +99,7 @@ func listen_rooms() -> void:
 
 
 ## Ask the room at `ip` to let us in (sent again by poll until it answers).
-func join(ip: String) -> bool:
+func join(ip: String, port := GAME_PORT) -> bool:
 	if sock != null:
 		sock.close()
 	sock = PacketPeerUDP.new()
@@ -106,8 +107,8 @@ func join(ip: String) -> bool:
 		sock = null
 		return false
 	peer_ip = ip
-	peer_port = GAME_PORT
-	sock.set_dest_address(ip, GAME_PORT)
+	peer_port = port
+	sock.set_dest_address(ip, port)
 	role = "join"
 	side = 1
 	connected = false
@@ -115,6 +116,7 @@ func join(ip: String) -> bool:
 
 
 func close() -> void:
+	close_port()
 	if connected:
 		for i in 3:
 			send({"t": "bye"})
@@ -366,3 +368,140 @@ func _compare_checks() -> void:
 				desync_at = int(k)
 			my_checks.erase(k)
 			peer_checks.erase(k)
+
+
+# ------------------------------------------------------------------ internet: UPnP and room codes
+# The host asks its router (UPnP) to send UDP GAME_PORT from the internet to this PC, and learns its
+# internet (external) address from the router. That address and the port become the room code.
+# UPnP talks to the router for up to a few seconds, so it runs on a thread; poll_port() picks up the result.
+
+var upnp_state := ""    # "" / "working" / "ok" / "fail"
+var upnp_err := ""      # why it failed (a Loc key)
+var ext_ip := ""        # the internet address (when upnp_state == "ok")
+var _upnp: UPNP = null
+var _thread: Thread = null
+var _mapped := false
+
+
+func open_port() -> void:
+	if upnp_state == "working":
+		return
+	upnp_state = "working"
+	upnp_err = ""
+	ext_ip = ""
+	_thread = Thread.new()
+	_thread.start(_upnp_work)
+
+
+func _upnp_work() -> void:
+	var u := UPNP.new()
+	var r := u.discover(2000, 2, "InternetGatewayDevice")
+	if r != UPNP.UPNP_RESULT_SUCCESS or u.get_gateway() == null or not u.get_gateway().is_valid_gateway():
+		upnp_err = "NO UPNP ROUTER FOUND"
+		return
+	if u.add_port_mapping(GAME_PORT, GAME_PORT, "DOT FIST", "UDP", 0) != UPNP.UPNP_RESULT_SUCCESS:
+		upnp_err = "THE ROUTER REFUSED TO OPEN THE PORT"
+		return
+	_upnp = u
+	_mapped = true
+	ext_ip = u.query_external_address()
+	if ext_ip == "" or ext_ip.count(".") != 3:
+		upnp_err = "COULD NOT GET THE INTERNET ADDRESS"
+		ext_ip = ""
+
+
+## Call every frame while waiting: turns "working" into "ok" or "fail" once the thread is done.
+func poll_port() -> void:
+	if upnp_state != "working" or _thread == null or _thread.is_alive():
+		return
+	_thread.wait_to_finish()
+	_thread = null
+	upnp_state = "ok" if upnp_err == "" else "fail"
+	if upnp_state == "ok" and is_shared_address(ext_ip):
+		upnp_state = "fail"
+		upnp_err = "THE ROUTER IS BEHIND ANOTHER ROUTER (SHARED ADDRESS)"
+
+
+## Closes the port again (when leaving the room or the game).
+func close_port() -> void:
+	if _thread != null:
+		_thread.wait_to_finish()
+		_thread = null
+	if _mapped and _upnp != null:
+		_upnp.delete_port_mapping(GAME_PORT, "UDP")
+	_mapped = false
+	_upnp = null
+	upnp_state = ""
+
+
+## Addresses that can't be reached from the internet (private, shared by the provider, ...).
+static func is_shared_address(ip: String) -> bool:
+	var p := ip.split(".")
+	if p.size() != 4:
+		return true
+	var a := int(p[0])
+	var b := int(p[1])
+	return a == 10 or a == 127 or a == 0 or (a == 172 and b >= 16 and b <= 31) or (a == 192 and b == 168) \
+		or (a == 100 and b >= 64 and b <= 127) or (a == 169 and b == 254)
+
+
+# Room code: the IPv4 address and port (48 bits) and a 2-bit check, scrambled a little so the address
+# isn't readable at a glance, written as 10 letters/digits "XXXXX-XXXXX" (no I, L, O, U).
+const CODE_CHARS := "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+const CODE_MASK := 0x5A3C_96E1_7B2D
+
+
+static func make_code(ip: String, port := GAME_PORT) -> String:
+	var p := ip.split(".")
+	if p.size() != 4:
+		return ""
+	var v := 0
+	for x in p:
+		v = (v << 8) | (int(x) & 255)
+	v = ((v << 16) | (port & 0xFFFF)) ^ CODE_MASK
+	var chk := 0
+	for i in 24:
+		chk ^= (v >> (i * 2)) & 3
+	v = (v << 2) | chk
+	var out := ""
+	for i in 10:
+		out = CODE_CHARS[v & 31] + out
+		v >>= 5
+	return out.substr(0, 5) + "-" + out.substr(5)
+
+
+## A room code, or a plain address "1.2.3.4" / "1.2.3.4:47701" -> {"ip", "port"}; {} when it isn't valid.
+static func parse_code(text: String) -> Dictionary:
+	var t := text.strip_edges().to_upper()
+	if t.count(".") == 3:
+		var port := GAME_PORT
+		if ":" in t:
+			port = int(t.get_slice(":", 1))
+			t = t.get_slice(":", 0)
+		for x in t.split("."):
+			if not x.is_valid_int() or int(x) < 0 or int(x) > 255:
+				return {}
+		if port <= 0 or port > 65535:
+			return {}
+		return {"ip": t, "port": port}
+	t = t.replace("-", "").replace(" ", "").replace("O", "0").replace("I", "1").replace("L", "1")
+	if t.length() != 10:
+		return {}
+	var v := 0
+	for ch in t:
+		var k := CODE_CHARS.find(ch)
+		if k < 0:
+			return {}
+		v = (v << 5) | k
+	var chk := v & 3
+	v >>= 2
+	var c2 := 0
+	for i in 24:
+		c2 ^= (v >> (i * 2)) & 3
+	if c2 != chk:
+		return {}
+	v ^= CODE_MASK
+	var port2 := v & 0xFFFF
+	v >>= 16
+	var ip := "%d.%d.%d.%d" % [(v >> 24) & 255, (v >> 16) & 255, (v >> 8) & 255, v & 255]
+	return {"ip": ip, "port": port2}

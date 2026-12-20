@@ -80,6 +80,8 @@ grep NET host.txt join.txt
 - `--net-join=auto` にすると、ブロードキャストで見つけた部屋に入る（部屋の発見の確認）
 - `--net-rematch` で再戦して2試合
 - 画面は `shot_lan.gd`
+- インターネット対戦: `--net-join=<部屋コード>` でコードからつなぐ（127.0.0.1 のコードは `Netplay.make_code("127.0.0.1")`）。
+  `--net-host --net-inet` は実際にルーターのポートを UPnP で開けるので、ユーザーの了承なしに自動テストで使わない。部屋コードの往復は `test_roomcode.gd`、画面は `shot_online.gd`
 
 ## テストを書くときの注意
 
