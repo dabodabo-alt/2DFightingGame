@@ -12,6 +12,7 @@ const Stage = preload("res://scripts/stage.gd")
 const Training = preload("res://scripts/training.gd")
 const CmdList = preload("res://scripts/cmdlist.gd")
 const Replay = preload("res://scripts/replay.gd")
+const Snapshot = preload("res://scripts/snapshot.gd")
 
 const W := 480          # logical screen size (game units)
 const H := 270
@@ -768,6 +769,49 @@ func _update_end_menu() -> bool:
 	return true
 
 
+# ------------------------------------------------------------------ save / load state (rollback)
+
+## main's variables that belong to the match itself (everything a game frame reads and changes, plus the
+## on-screen effects of the match so a rollback looks right). Fighters and CPUs are copied whole (Snapshot).
+## A new match variable in main must be added here, or rolling back will not restore it (test_rollback finds it).
+const SIM_VARS := ["mode", "mode_t", "round_num", "round_winner", "timer", "timer_frames", "projectiles", "proj_id",
+	"tech_at", "hitstop", "freeze", "slowmo", "tstop", "tstop_victim", "super_hitter",
+	"cam", "cam_y", "Z", "VIS_W",   # the camera is part of the match: a fireball dies once it leaves the screen
+	"effects", "shake", "gray", "combo_disp", "counter_disp",
+	"announce_text", "announce_t", "announce_total", "announce_scale", "announce_y"]
+const FIGHTER_SHARED := ["data", "pal", "move"]   # never changed in place: kept by reference
+const AI_SKIP := ["rng", "skill"]                  # the CPUs share sim_rng (saved once); the level never changes
+
+
+## Everything needed to go back to this game frame later (VS matches; not training). About 10 KB, see test_rollback.
+func save_state() -> Dictionary:
+	var m := {}
+	for n in SIM_VARS:
+		m[n] = Snapshot.copy(get(n), false)
+	return {
+		"main": m,
+		"f": [Snapshot.capture(p1, [], FIGHTER_SHARED), Snapshot.capture(p2, [], FIGHTER_SHARED)],
+		"ai": [Snapshot.capture(ai[0], AI_SKIP) if ai[0] != null else null,
+			Snapshot.capture(ai[1], AI_SKIP) if ai[1] != null else null],
+		"rng": sim_rng.state,
+	}
+
+
+## Puts the match back to a save_state() result (the same match: same fighter objects). The saved copy
+## stays untouched, so one state can be loaded again and again.
+func load_state(s: Dictionary) -> void:
+	var m: Dictionary = s["main"]
+	for n in m:
+		set(n, Snapshot.copy(m[n], false))
+	Snapshot.apply(p1, s["f"][0], FIGHTER_SHARED)
+	Snapshot.apply(p2, s["f"][1], FIGHTER_SHARED)
+	for i in 2:
+		if ai[i] != null and s["ai"][i] != null:
+			Snapshot.apply(ai[i], s["ai"][i])
+	sim_rng.state = int(s["rng"])
+	gray_rect.visible = gray > 0.0
+
+
 # ------------------------------------------------------------------ replays
 
 ## Called once per game frame, right before the frame is simulated: records what each human fighter gets,
@@ -951,6 +995,11 @@ func _start_match(c1: int, c2: int, col1: int = -1, col2: int = -1) -> void:
 	p1.setup(0, chars[c1], chars[c1]["pals"][col1])
 	p2.setup(1, chars[c2], chars[c2]["pals"][col2])
 	fighters = [p1, p2]
+	proj_id = 0
+	announce_t = 0
+	announce_text = ""
+	announce_total = 1
+	announce_scale = 4
 	match_seed = next_seed if next_seed >= 0 else randi()
 	next_seed = -1
 	sim_rng.seed = match_seed
