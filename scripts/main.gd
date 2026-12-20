@@ -2020,14 +2020,14 @@ func _draw_select_settings() -> void:
 ## Character select layout (2026-12-20): the roster as slanted boxes in the middle of the screen,
 ## P1's character shown large at the bottom left, P2's (CPU / dummy) at the top right facing it.
 const SEL_BOX := Vector2(56, 64)   # roster box size (before the slant)
-const SEL_SLANT := 12.0            # horizontal shift of the top edge
+const SEL_SLANT := -12.0           # horizontal shift of the top edge (negative = leans left)
 const SEL_BOX_Y := 70.0            # top of the roster boxes
 const SEL_BIG := 2.0               # scale of the large characters
 const SEL_P1_FEET := Vector2(96, 250)
 const SEL_P2_FEET := Vector2(384, 174)
 
 
-## Parallelogram with its bottom-left corner at the given rect's bottom-left, top edge shifted right by slant.
+## Parallelogram with its bottom edge on the given rect's bottom edge, top edge shifted by slant (+ right, - left).
 func _slant_poly(r: Rect2, slant: float) -> PackedVector2Array:
 	return PackedVector2Array([
 		Vector2(r.position.x + slant, r.position.y), Vector2(r.end.x + slant, r.position.y),
@@ -2076,8 +2076,8 @@ func _draw_select() -> void:
 		title = "SELECT THE DUMMY" if sel_done[0] else "TRAINING: SELECT YOUR FIGHTER"
 	var show2: bool = not vs_cpu or sel_done[1] or (training and sel_done[0])
 	# side bands behind the large characters
-	_draw_slant(Rect2(-40, 150, 230, 112), 40.0, Color(0.9, 0.25, 0.25, 0.16))
-	_draw_slant(Rect2(270, 54, 230, 112), 40.0, Color(0.25, 0.45, 0.95, 0.16))
+	_draw_slant(Rect2(0, 150, 230, 112), -40.0, Color(0.9, 0.25, 0.25, 0.16))
+	_draw_slant(Rect2(290, 54, 230, 112), -40.0, Color(0.25, 0.45, 0.95, 0.16))
 	# large characters
 	for side in 2:
 		if side == 1 and not show2:
@@ -2100,8 +2100,8 @@ func _draw_select() -> void:
 	# roster
 	var n := chars.size()
 	var gap := 8.0
-	var total := n * SEL_BOX.x + (n - 1) * gap + SEL_SLANT
-	var x0 := W / 2.0 - total / 2.0
+	var total := n * SEL_BOX.x + (n - 1) * gap + absf(SEL_SLANT)
+	var x0 := W / 2.0 - total / 2.0 - minf(SEL_SLANT, 0.0)
 	for i in n:
 		var r := Rect2(x0 + i * (SEL_BOX.x + gap), SEL_BOX_Y, SEL_BOX.x, SEL_BOX.y)
 		var on1: bool = int(sel[0]) == i
@@ -2118,7 +2118,7 @@ func _draw_select() -> void:
 		var pf = previews[i]
 		pf.state = "idle"
 		_draw_fighter_at(pf, Vector2(r.get_center().x + SEL_SLANT / 2.0, r.end.y - 3), 0.75)
-		Loc.draw_centered(self, r.get_center().x, r.end.y + 4, chars[i]["name"], 1, Color.WHITE if (on1 or on2) else Color(0.7, 0.68, 0.78), OUTLINE)
+		Loc.draw_centered(self, r.get_center().x + SEL_SLANT / 2.0, r.end.y + 4, chars[i]["name"], 1, Color.WHITE if (on1 or on2) else Color(0.7, 0.68, 0.78), OUTLINE)
 		if on1 and (frame % 30 < 22 or sel_done[0]):
 			Loc.draw_text(self, Vector2(r.position.x + SEL_SLANT + 3, r.position.y + 2), "P1", 1, Color(1, 0.5, 0.5), OUTLINE)
 		if on2:
