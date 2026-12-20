@@ -497,6 +497,9 @@ func _update_select() -> void:
 	stage.update()
 	for f in previews:
 		f.anim_t += 1
+	for f in sel_big:
+		if f != null:
+			f.anim_t += 1
 	if gk["esc"]:
 		mode = "title"
 		return
@@ -2003,7 +2006,7 @@ func _draw_select_settings() -> void:
 	var rows := [[Loc.t("CPU LEVEL"), "< %d >" % Config.cpu_level if sel_row == 1 else str(Config.cpu_level)],
 		[Loc.t("KEY CONFIG"), "F3"]]
 	for r in 2:
-		var y := 92.0 + r * 34.0
+		var y := 156.0 + r * 30.0
 		var on: bool = sel_row == r + 1 and not locked
 		var box := Rect2(cx - 33, y - 4, 66, 28)
 		draw_rect(box.grow(1), Color(1, 0.85, 0.35) if on else Color(0.35, 0.3, 0.45))
@@ -2014,17 +2017,95 @@ func _draw_select_settings() -> void:
 		Loc.draw_centered(self, cx, y + 11, rows[r][1], 1, vcol, OUTLINE)
 
 
+## Character select layout (2026-12-20): the roster as slanted boxes in the middle of the screen,
+## P1's character shown large at the bottom left, P2's (CPU / dummy) at the top right facing it.
+const SEL_BOX := Vector2(56, 64)   # roster box size (before the slant)
+const SEL_SLANT := 12.0            # horizontal shift of the top edge
+const SEL_BOX_Y := 70.0            # top of the roster boxes
+const SEL_BIG := 2.0               # scale of the large characters
+const SEL_P1_FEET := Vector2(96, 250)
+const SEL_P2_FEET := Vector2(384, 174)
+
+
+## Parallelogram with its bottom-left corner at the given rect's bottom-left, top edge shifted right by slant.
+func _slant_poly(r: Rect2, slant: float) -> PackedVector2Array:
+	return PackedVector2Array([
+		Vector2(r.position.x + slant, r.position.y), Vector2(r.end.x + slant, r.position.y),
+		Vector2(r.end.x, r.end.y), Vector2(r.position.x, r.end.y)])
+
+
+func _draw_slant(r: Rect2, slant: float, fill: Color, border: Color = Color(0, 0, 0, 0), bw: float = 1.0) -> void:
+	draw_colored_polygon(_slant_poly(r, slant), fill)
+	if border.a > 0.0:
+		var pts := _slant_poly(r, slant)
+		pts.append(pts[0])
+		draw_polyline(pts, border, bw)
+
+
+## Large fighter for one side, rebuilt when the chosen character (or its colour) changes.
+var sel_big: Array = [null, null]
+var sel_big_key: Array = ["", ""]
+
+
+func _sel_fighter(side: int):
+	var c := int(sel[side])
+	var alt := side == 1 and int(sel[0]) == c
+	var key := "%d_%s" % [c, alt]
+	if sel_big[side] == null or sel_big_key[side] != key:
+		var f = Fighter.new()
+		f.setup(side, chars[c], chars[c]["pal2"] if alt else chars[c]["pal"])
+		f.reset_round(0.0, 1 if side == 0 else -1)
+		if sel_big[side] != null:
+			f.anim_t = sel_big[side].anim_t
+		sel_big[side] = f
+		sel_big_key[side] = key
+	return sel_big[side]
+
+
+func _draw_fighter_at(f, feet: Vector2, sc: float) -> void:
+	f.px = 1.0 / (RS * sc)
+	draw_set_transform(feet, 0.0, Vector2(sc, sc))
+	f.draw(self, Vector2.ZERO, frame)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
 func _draw_select() -> void:
 	draw_rect(Rect2(0, 0, W, H), Color(0.04, 0.02, 0.08, 0.6))
 	var title := "SELECT YOUR FIGHTER"
 	if training:
 		title = "SELECT THE DUMMY" if sel_done[0] else "TRAINING: SELECT YOUR FIGHTER"
+	var show2: bool = not vs_cpu or sel_done[1] or (training and sel_done[0])
+	# side bands behind the large characters
+	_draw_slant(Rect2(-40, 150, 230, 112), 40.0, Color(0.9, 0.25, 0.25, 0.16))
+	_draw_slant(Rect2(270, 54, 230, 112), 40.0, Color(0.25, 0.45, 0.95, 0.16))
+	# large characters
+	for side in 2:
+		if side == 1 and not show2:
+			Loc.draw_centered(self, SEL_P2_FEET.x, SEL_P2_FEET.y - 80, "?", 5, Color(0.6, 0.65, 0.85, 0.8), OUTLINE)
+			continue
+		var f = _sel_fighter(side)
+		f.state = "win" if sel_done[side] else "idle"
+		_draw_fighter_at(f, SEL_P1_FEET if side == 0 else SEL_P2_FEET, SEL_BIG)
+	# names: P1 to the right of its character, P2 to the left of its character
+	var c1: Dictionary = chars[int(sel[0])]
+	Loc.draw_text(self, Vector2(SEL_P1_FEET.x + 52, 214), c1["name"], 2, Color.WHITE, OUTLINE)
+	Loc.draw_text(self, Vector2(SEL_P1_FEET.x + 52, 232), Loc.t("STYLE: %s") % Loc.t(str(c1["style"])), 1, Color(1, 0.85, 0.5), OUTLINE)
+	if show2:
+		var c2: Dictionary = chars[int(sel[1])]
+		var nx := SEL_P2_FEET.x - 52
+		Loc.draw_text(self, Vector2(nx - Loc.text_width(c2["name"], 2), 40), c2["name"], 2, Color.WHITE, OUTLINE)
+		var st := Loc.t("STYLE: %s") % Loc.t(str(c2["style"]))
+		Loc.draw_text(self, Vector2(nx - Loc.text_width(st), 58), st, 1, Color(1, 0.85, 0.5), OUTLINE)
 	Loc.draw_centered(self, W / 2.0, 10, Loc.t(title), 2, Color.WHITE, OUTLINE, gold_rows)
-	for i in 2:
-		var cxp := 140.0 + i * 200.0
-		var panel := Rect2(cxp - 65, 32, 130, 146)
+	# roster
+	var n := chars.size()
+	var gap := 8.0
+	var total := n * SEL_BOX.x + (n - 1) * gap + SEL_SLANT
+	var x0 := W / 2.0 - total / 2.0
+	for i in n:
+		var r := Rect2(x0 + i * (SEL_BOX.x + gap), SEL_BOX_Y, SEL_BOX.x, SEL_BOX.y)
 		var on1: bool = int(sel[0]) == i
-		var on2: bool = int(sel[1]) == i and (not vs_cpu or sel_done[1] or (training and sel_done[0]))
+		var on2: bool = int(sel[1]) == i and show2
 		var border := Color(0.35, 0.3, 0.45)
 		if on1 and on2:
 			border = Color(1, 0.4, 0.4) if frame % 20 < 10 else Color(0.4, 0.6, 1)
@@ -2032,25 +2113,19 @@ func _draw_select() -> void:
 			border = Color(1, 0.4, 0.4)
 		elif on2:
 			border = Color(0.4, 0.6, 1)
-		draw_rect(panel.grow(2), OUTLINE)
-		draw_rect(panel.grow(1), border)
-		draw_rect(panel, Color(0.12, 0.07, 0.18, 0.9))
-		var f = previews[i]
-		var chosen: bool = (on1 and sel_done[0]) or (on2 and sel_done[1])
-		f.state = "win" if chosen else "idle"
-		draw_set_transform(Vector2(cxp, 172), 0.0, Vector2(2, 2))
-		f.draw(self, Vector2.ZERO, frame)
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		var c: Dictionary = chars[i]
-		Loc.draw_centered(self, cxp, 184, c["name"], 2, Color.WHITE, OUTLINE)
-		Loc.draw_centered(self, cxp, 201, Loc.t("STYLE: %s") % Loc.t(str(c["style"])), 1, Color(1, 0.85, 0.5), OUTLINE)
+		_draw_slant(r.grow(2), SEL_SLANT, OUTLINE)
+		_draw_slant(r, SEL_SLANT, Color(0.12, 0.07, 0.18, 0.92), border, 2.0 if (on1 or on2) else 1.0)
+		var pf = previews[i]
+		pf.state = "idle"
+		_draw_fighter_at(pf, Vector2(r.get_center().x + SEL_SLANT / 2.0, r.end.y - 3), 0.75)
+		Loc.draw_centered(self, r.get_center().x, r.end.y + 4, chars[i]["name"], 1, Color.WHITE if (on1 or on2) else Color(0.7, 0.68, 0.78), OUTLINE)
 		if on1 and (frame % 30 < 22 or sel_done[0]):
-			Loc.draw_text(self, Vector2(panel.position.x + 3, 36), "P1", 1, Color(1, 0.5, 0.5), OUTLINE)
+			Loc.draw_text(self, Vector2(r.position.x + SEL_SLANT + 3, r.position.y + 2), "P1", 1, Color(1, 0.5, 0.5), OUTLINE)
 		if on2:
 			var tag := "CPU" if vs_cpu else "P2"
 			if training:
 				tag = Loc.t("DUMMY")
-			Loc.draw_text(self, Vector2(panel.end.x - 3 - Loc.text_width(tag), 36), tag, 1, Color(0.5, 0.7, 1), OUTLINE)
+			Loc.draw_text(self, Vector2(r.end.x + SEL_SLANT + 4 - Loc.text_width(tag), r.position.y + 2), tag, 1, Color(0.5, 0.7, 1), OUTLINE)
 	var cpu_opts: bool = vs_cpu and not training
 	if cpu_opts:
 		_draw_select_settings()
