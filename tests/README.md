@@ -54,6 +54,7 @@ CPU の行動回数を数える行（`SRCPU`、`CPU vs fireball` など）は乱
 | test_ts | タイムストップ（入力・停止時間・キャンセル・ダメージ・投げ） |
 | test_select | キャラ選択の手順（キャラ→カラー→ボタン確認）、戻る、同キャラの色かぶり防止、トレーニングのダミー |
 | test_repeat / test_poll / test_revlabel | メニューの長押し、入力の読み取り、リバーサル表示 |
+| test_determinism | 決定性（同じシードで2回動かして全フレーム一致するか、見た目用の乱数で試合がずれるか） |
 | test_rematch | 試合後の再戦メニュー（再戦・キャラ選択・タイトル、VS CPU / VS 2P） |
 | test_vp | SubViewport への描き込み（画素を読むので、shot_* と同じく `--headless` なしで動かす） |
 | shot_cmdlist | コマンド表の2ページを4言語で（`cmdlist_<言語>_<ページ>.png`） |

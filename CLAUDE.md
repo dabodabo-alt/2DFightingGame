@@ -23,6 +23,7 @@
 - `scripts/sfx.gd` 効果音と BGM の合成
 - `scripts/pixel_font.gd` 5x7 ドットフォント（英数字のみ。ゲーム内の文字は英語）
 - `README.md` 遊び方（日本語）
+- `docs/online_determinism.md` オンライン対応に向けた決定性の調査（2026-12-20。乱数の共有が最大の問題、直す順番）
 - `tests/` 自動テスト用の Godot スクリプト（`.gdignore` でゲームには含まれない）。使い方と一覧は `tests/README.md`
 
 ## 座標と描画のルール
