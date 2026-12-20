@@ -126,6 +126,7 @@
   必殺技・飛び道具・超必殺技・kd 技・落下中の対空技への攻撃はこれまでどおり juggle（ダウン）。判定は main `_apply_attack`
 - 再戦（2026-12-20 ユーザー依頼）: VS CPU / VS 2P の `"matchend"` で `END_MENU_T`(90F) 後に `_update_end_menu()`（`END_ITEMS` REMATCH / CHARACTER SELECT / TITLE、`end_idx`、1P・2P どちらの入力でも可、Esc・パッド○でタイトル）。REMATCH は `_start_match(sel[0], sel[1])`（CPU のキャラも同じ、設定は読み直し）、CHARACTER SELECT は前回の `sel` のまま選択画面へ。デモは従来どおり。テスト `test_rematch` / `shot_rematch`
 - キャラ選択画面の配置（2026-12-20 ユーザー依頼）: 画面中央にキャラの箱を平行四辺形（`SEL_BOX`・`SEL_SLANT`=-12＝上辺が左へずれる向き、`_draw_slant`）で横に並べ、1P のキャラを左下（`SEL_P1_FEET`）、2P（CPU・ダミー）を右上（`SEL_P2_FEET`、左向き）に大きく描く（`_sel_fighter(side)` がキャラ・色違いの変化で作り直す）。2P が未定のときは「?」。技の表示はなし
+- キャラ選択の手順（2026-12-20 ユーザー依頼）: プレイヤーごとに `sel_step` 0 キャラ → 1 カラー（A/D で9色、`COLORS`、`chars[c]["pals"]`、`sel_col`。同じキャラで相手が決めた色は×で選べない `_sel_col_taken`）→ 2 ボタン確認（今の攻撃ボタンの割り当てを表示し、「決定」か「ボタン設定を変える」＝そのプレイヤーのキー設定画面 `kc.player`）→ `sel_done`。トレーニングのダミーはカラーまで。Esc / Backspace / パッド○で1段階戻る（何もなければタイトル）。CPU はキャラと色をランダム（1Pと同キャラ同色は避ける）。`_start_match(c1, c2, col1, col2)`（色は省略可：-1 なら 0、同キャラの2Pは別の色）、再戦も同じ色。テスト `test_select`
 - VS CPU のキャラ選択: `sel_row`（0 キャラ / 1 CPU LEVEL / 2 KEY CONFIG）。S/W で移動する任意の項目で、中央のキャラの箱の下に描く（`_select_settings` / `_draw_select_settings`）
 - 全体設定（2026-12-10）: scripts/config.gd（static）。CPU LEVEL 1〜5 → `CPU_SKILL`（ai.skill。3 = 0.65 が以前の固定値）、ROUNDS（1/2/3本先取、最大 2N+1 ラウンド）、
   TIME LIMIT（30/60/99/なし=-1）、BGM/SE 音量 0〜10（`sfx.set_volumes`、10 = 元の音量）、キー割り当て `keys`（物理キーコード）と `pad`（攻撃ボタン、LT/RT は 100/101）、

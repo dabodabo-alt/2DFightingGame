@@ -68,6 +68,12 @@ const END_MENU_T := 90   # frames after "matchend" before the menu takes input
 var end_idx := 0
 var sel: Array = [0, 1]
 var sel_done: Array = [false, false]
+## Character select steps per player (2026-12-20): 0 character, 1 colour, 2 button check (OK / BUTTON SETTINGS).
+## sel_done becomes true after the last step (the training dummy has no button step).
+var sel_step: Array = [0, 0]
+var sel_col: Array = [0, 1]   # colour index into chars[c]["pals"]
+var sel_btn: Array = [0, 0]   # button step cursor: 0 OK, 1 BUTTON SETTINGS
+const COLORS := 9
 var sel_row := 0   # VS CPU select: 0 characters, 1 CPU LEVEL, 2 KEY CONFIG (optional, reached with S)
 var select_wait := 0
 var sel_frame := -1
@@ -206,17 +212,33 @@ func _init_chars() -> void:
 	chars = [
 		{"name": "REN", "walk": 2.3, "power": 0.95, "fb_speed": 3.8, "sleeves": true, "hair": "short",
 			"style": "SPEED", "fb_name": "WIND WAVE", "up_name": "SKY FIST", "super_name": "STORM BLAST", "super2_name": "HEAVEN FIST",
-			"pal": _pal("3d6fe0", "2a4aa0", "f2bd94", "c98e6a", "2b1a14", "e83a3a", "1a1a24", "6fe0ff", "ffffff"),
-			"pal2": _pal("e4e4ec", "9a9ab0", "f2bd94", "c98e6a", "6a3a1a", "3a8ae8", "1a1a24", "b0ff6f", "ffffff")},
+			"pals": [
+				_pal("3d6fe0", "2a4aa0", "f2bd94", "c98e6a", "2b1a14", "e83a3a", "1a1a24", "6fe0ff", "ffffff"),
+				_pal("e4e4ec", "9a9ab0", "f2bd94", "c98e6a", "6a3a1a", "3a8ae8", "1a1a24", "b0ff6f", "ffffff"),
+				_pal("d83a3a", "98262a", "f2bd94", "c98e6a", "2b1a14", "f2f2f2", "1a1a24", "ff8a5a", "ffffff"),
+				_pal("3a3a46", "22222a", "f2bd94", "c98e6a", "1a1a1a", "e8c83a", "a8261a", "c86aff", "ffffff"),
+				_pal("3aa860", "267a42", "f2bd94", "c98e6a", "3a2414", "f2d23a", "1a1a24", "8aff6a", "ffffff"),
+				_pal("8a4ad8", "5a2a98", "f2bd94", "c98e6a", "f2f2f2", "3ae8d8", "1a1a24", "d86aff", "ffffff"),
+				_pal("e8c83a", "a88a1a", "f2bd94", "c98e6a", "2b1a14", "3a3ae8", "2a1a10", "fff06a", "ffffff"),
+				_pal("f28ac8", "b05a8a", "f2bd94", "c98e6a", "6a3a1a", "ffffff", "1a1a24", "ff9ae0", "ffffff"),
+				_pal("1a2a5a", "101838", "f2bd94", "c98e6a", "c8a03a", "e8c83a", "e8c83a", "ffd86a", "ffffff")]},
 		{"name": "TORA", "walk": 1.95, "power": 1.12, "fb_speed": 2.9, "sleeves": false, "hair": "spiky",
 			"style": "POWER", "fb_name": "TIGER FLARE", "up_name": "TIGER RISE", "super_name": "TIGER CANNON", "super2_name": "TIGER FANG",
-			"pal": _pal("e8682a", "a8461a", "d99a6c", "a8704a", "f2d23a", "2a2a2a", "2a1a10", "ffb02a", "fff0a0"),
-			"pal2": _pal("3aa84a", "267a32", "d99a6c", "a8704a", "e8e8e8", "c83a3a", "2a1a10", "ff5ad2", "ffe0f8")},
+			"pals": [
+				_pal("e8682a", "a8461a", "d99a6c", "a8704a", "f2d23a", "2a2a2a", "2a1a10", "ffb02a", "fff0a0"),
+				_pal("3aa84a", "267a32", "d99a6c", "a8704a", "e8e8e8", "c83a3a", "2a1a10", "ff5ad2", "ffe0f8"),
+				_pal("3a6ae8", "264aa8", "d99a6c", "a8704a", "f2d23a", "2a2a2a", "2a1a10", "6ad8ff", "e0f8ff"),
+				_pal("2e2e36", "1c1c22", "d99a6c", "a8704a", "e8e8e8", "c83a3a", "c83a3a", "ff4a4a", "ffe0e0"),
+				_pal("c8302a", "88201a", "d99a6c", "a8704a", "2a2a2a", "f2d23a", "2a1a10", "ff8a2a", "fff0a0"),
+				_pal("7a3ac8", "52268a", "d99a6c", "a8704a", "f25ab0", "2a2a2a", "2a1a10", "c86aff", "f8e0ff"),
+				_pal("ececf2", "a0a0b4", "d99a6c", "a8704a", "f2d23a", "e8682a", "2a1a10", "ffb02a", "fff0a0"),
+				_pal("2aa8a0", "1a7a74", "d99a6c", "a8704a", "f2d23a", "2a2a2a", "2a1a10", "6affe0", "e0fff8"),
+				_pal("e8b82a", "a8801a", "d99a6c", "a8704a", "2a1a10", "c83a3a", "2a1a10", "fff06a", "ffffff")]},
 	]
 	previews = []
 	for i in 2:
 		var f = Fighter.new()
-		f.setup(i, chars[i], chars[i]["pal"])
+		f.setup(i, chars[i], chars[i]["pals"][0])
 		f.reset_round(0.0, 1 if i == 0 else -1)
 		previews.append(f)
 
@@ -424,6 +446,8 @@ func _update_title() -> void:
 			mode_t = 0
 			sel = [0, 1]
 			sel_done = [false, false]
+			sel_step = [0, 0]
+			sel_col = [0, 1]
 			sel_row = 0
 			select_wait = 0
 
@@ -500,25 +524,24 @@ func _update_select() -> void:
 	for f in sel_big:
 		if f != null:
 			f.anim_t += 1
-	if gk["esc"]:
-		mode = "title"
-		return
-	if gk["padback"]:
-		# controller ○: undo the last pick; with nothing picked, back to the title
+	var back_key: bool = gk["esc"] or gk["back"]
+	if back_key or gk["padback"]:
+		# undo the last step (Esc / Backspace / controller ○); with nothing to undo, back to the title
 		var undone := false
-		if training or vs_cpu:
-			if training and sel_done[1]:
-				sel_done[1] = false
+		if training:
+			undone = (sel_done[0] and _sel_undo(1)) or _sel_undo(0)
+		elif vs_cpu:
+			if sel_done[0]:
+				sel_done = [false, false]   # the CPU's pick goes with it
 				undone = true
-			elif sel_done[0]:
-				sel_done[0] = false
-				sel_done[1] = false
-				undone = true
+			else:
+				undone = _sel_undo(0)
 		else:
 			for i in 2:
-				if inputs[i]["b"] and sel_done[i]:
-					sel_done[i] = false
-					undone = true
+				if inputs[i]["b"]:
+					undone = _sel_undo(i) or undone
+			if back_key:
+				undone = _sel_undo(0) or _sel_undo(1)
 		if not undone:
 			mode = "title"
 			return
@@ -538,26 +561,86 @@ func _update_select() -> void:
 		var inp: Dictionary = inputs[0] if training else inputs[i]
 		if i == 1 and training and sel_frame == frame:
 			continue
-		if inp["left"] or inp["right"]:
-			sel[i] = 1 - int(sel[i])
-			sfx.play("select")
-		if inp["p"] or ((i == 0 or training) and gk["enter"]):
-			sel_done[i] = true
-			sel_frame = frame
-			sfx.play("confirm")
+		var ok: bool = inp["p"] or ((i == 0 or training) and gk["enter"])
+		match int(sel_step[i]):
+			0:   # character
+				if inp["left"] or inp["right"]:
+					sel[i] = 1 - int(sel[i])
+					sfx.play("select")
+				if ok:
+					sel_step[i] = 1
+					sel_col[i] = _sel_free_col(i, 0, 1)
+					sel_frame = frame
+					sfx.play("confirm")
+			1:   # colour
+				if inp["left"] or inp["right"]:
+					var d := 1 if inp["right"] else -1
+					sel_col[i] = _sel_free_col(i, (int(sel_col[i]) + d + COLORS) % COLORS, d)
+					sfx.play("select")
+				if ok and not _sel_col_taken(i, int(sel_col[i])):
+					sel_frame = frame
+					sfx.play("confirm")
+					if i == 1 and training:
+						sel_done[i] = true   # the dummy has no buttons to check
+					else:
+						sel_step[i] = 2
+						sel_btn[i] = 0
+			2:   # button check
+				if inp["up"] or inp["down"]:
+					sel_btn[i] = 1 - int(sel_btn[i])
+					sfx.play("select")
+				if ok:
+					sel_frame = frame
+					if int(sel_btn[i]) == 0:
+						sel_done[i] = true
+						sfx.play("confirm")
+					else:
+						sel_btn[i] = 0   # back on OK after the key config closes
+						open_key_config()
+						kc.player = i
 	if vs_cpu and not training and sel_done[0] and not sel_done[1]:
 		sel[1] = randi() % 2
+		sel_col[1] = randi() % COLORS
+		if int(sel[1]) == int(sel[0]) and int(sel_col[1]) == int(sel_col[0]):
+			sel_col[1] = (int(sel_col[1]) + 1) % COLORS
 		sel_done[1] = true
 	if sel_done[0] and sel_done[1]:
 		select_wait += 1
 		if select_wait > 45:
-			_start_match(sel[0], sel[1])
+			_start_match(sel[0], sel[1], sel_col[0], sel_col[1])
+
+
+## Steps one player's selection back. Returns false when there was nothing to undo.
+func _sel_undo(i: int) -> bool:
+	if sel_done[i]:
+		sel_done[i] = false
+		return true
+	if int(sel_step[i]) > 0:
+		sel_step[i] = int(sel_step[i]) - 1
+		return true
+	return false
+
+
+## True when the other player already settled the same character in this colour.
+func _sel_col_taken(i: int, col: int) -> bool:
+	var o := 1 - i
+	return int(sel[o]) == int(sel[i]) and (sel_done[o] or int(sel_step[o]) >= 2) and int(sel_col[o]) == col
+
+
+## First colour from `start` (moving by dir) that the other player has not taken.
+func _sel_free_col(i: int, start: int, dir: int) -> int:
+	var c := start
+	for k in COLORS:
+		if not _sel_col_taken(i, c):
+			return c
+		c = (c + dir + COLORS) % COLORS
+	return start
 
 
 ## VS CPU only: optional CPU LEVEL / KEY CONFIG rows below the character choice (S / W to move).
 ## Returns true while the cursor is on one of them (the character choice then ignores the input).
 func _select_settings() -> bool:
-	if not vs_cpu or training or sel_done[0]:
+	if not vs_cpu or training or sel_done[0] or int(sel_step[0]) > 0:
 		return false
 	var inp: Dictionary = inputs[0]
 	if inp["down"] and sel_row < 2:
@@ -606,7 +689,7 @@ func _update_end_menu() -> bool:
 	match end_idx:
 		0:
 			# same characters (the CPU keeps the one it drew); settings are read again
-			_start_match(int(sel[0]), int(sel[1]))
+			_start_match(int(sel[0]), int(sel[1]), int(sel_col[0]), int(sel_col[1]))
 		1:
 			# back to character select with the last picks under the cursors
 			_to_title()
@@ -614,6 +697,7 @@ func _update_end_menu() -> bool:
 			vs_cpu = ai[1] != null
 			mode_t = 0
 			sel_done = [false, false]
+			sel_step = [0, 0]
 			sel_row = 0
 			select_wait = 0
 		_:
@@ -631,11 +715,16 @@ func _to_title() -> void:
 	effects.clear()
 
 
-func _start_match(c1: int, c2: int) -> void:
+## col1 / col2: colour indices from the select screen; -1 = default (P2 takes the 2nd colour on a mirror match).
+func _start_match(c1: int, c2: int, col1: int = -1, col2: int = -1) -> void:
+	if col1 < 0:
+		col1 = 0
+	if col2 < 0:
+		col2 = (1 if col1 == 0 else 0) if c1 == c2 else 0
 	p1 = Fighter.new()
 	p2 = Fighter.new()
-	p1.setup(0, chars[c1], chars[c1]["pal"])
-	p2.setup(1, chars[c2], chars[c2]["pal2"] if c1 == c2 else chars[c2]["pal"])
+	p1.setup(0, chars[c1], chars[c1]["pals"][col1])
+	p2.setup(1, chars[c2], chars[c2]["pals"][col2])
 	fighters = [p1, p2]
 	ai = [_new_ai() if demo else null, _new_ai() if (vs_cpu and not training) else null]
 	p1.no_ko = training
@@ -2025,6 +2114,75 @@ const SEL_BOX_Y := 70.0            # top of the roster boxes
 const SEL_BIG := 2.0               # scale of the large characters
 const SEL_P1_FEET := Vector2(96, 250)
 const SEL_P2_FEET := Vector2(384, 174)
+const SEL_PANEL_P1 := Rect2(146, 151, 156, 59)   # colour / button step panel for P1 (above its name)
+const SEL_PANEL_P2 := Rect2(316, 184, 156, 59)   # ... and for P2 (below its character)
+
+
+func _sel_panel_bg(r: Rect2, side: int) -> void:
+	draw_rect(r.grow(2), OUTLINE)
+	draw_rect(r.grow(1), Color(1, 0.4, 0.4) if side == 0 else Color(0.4, 0.6, 1))
+	draw_rect(r, Color(0.08, 0.05, 0.14, 0.92))
+
+
+## Colour step: the nine colours as swatches (gi colour with the headband colour below);
+## a colour the other player already took on the same character is crossed out.
+func _draw_color_panel(side: int, r: Rect2) -> void:
+	_sel_panel_bg(r, side)
+	var cur := int(sel_col[side])
+	Loc.draw_text(self, r.position + Vector2(6, 5), Loc.t("COLOR"), 1, Color(1, 0.85, 0.5), OUTLINE)
+	var num := "%d / %d" % [cur + 1, COLORS]
+	Loc.draw_text(self, Vector2(r.end.x - 6 - Loc.text_width(num), r.position.y + 5), num, 1, Color(0.8, 0.8, 0.88), OUTLINE)
+	var pals: Array = chars[int(sel[side])]["pals"]
+	var sw := 14.0
+	var x0 := r.position.x + (r.size.x - (COLORS * (sw + 2) - 2)) / 2.0
+	var y := r.position.y + 24
+	for k in COLORS:
+		var pal: Dictionary = pals[k]
+		var b := Rect2(x0 + k * (sw + 2), y, sw, sw + 6)
+		var taken := _sel_col_taken(side, k)
+		draw_rect(b.grow(1), OUTLINE)
+		draw_rect(Rect2(b.position, Vector2(sw, sw)), pal["gi"])
+		draw_rect(Rect2(b.position + Vector2(0, sw), Vector2(sw, 6)), pal["band"])
+		draw_rect(Rect2(b.position + Vector2(0, sw - 3), Vector2(sw, 3)), pal["gi_dark"])
+		if taken:
+			draw_rect(b, Color(0, 0, 0, 0.55))
+			draw_line(b.position, b.end, Color(1, 0.35, 0.35), 1.5)
+			draw_line(Vector2(b.end.x, b.position.y), Vector2(b.position.x, b.end.y), Color(1, 0.35, 0.35), 1.5)
+		if k == cur:
+			var blink := Color.WHITE if frame % 20 < 14 else Color(1, 0.9, 0.3)
+			draw_rect(b.grow(2), blink, false, 1.5)
+			var tx := b.get_center().x
+			draw_colored_polygon(PackedVector2Array([Vector2(tx - 3, b.end.y + 4), Vector2(tx + 3, b.end.y + 4), Vector2(tx, b.end.y + 1)]), blink)
+
+
+## Button step: the player's attack buttons (keyboard keys, plus the pad buttons when a pad is
+## in use), then OK / BUTTON SETTINGS (opens the key config for this player).
+func _draw_button_panel(side: int, r: Rect2) -> void:
+	_sel_panel_bg(r, side)
+	Loc.draw_text(self, r.position + Vector2(6, 4), Loc.t("BUTTONS"), 1, Color(1, 0.85, 0.5), OUTLINE)
+	var keys: Dictionary = Config.keys[side]
+	var use_pad := Config.pad_device(side) >= 0
+	var names := ["LP", "MP", "HP", "LK", "MK", "HK"]
+	for k in 6:
+		var act: String = Config.ATTACKS[k]
+		var codes: Array = keys.get(act, [])
+		var v := Config.key_name(int(codes[0])) if codes.size() > 0 else "-"
+		if use_pad:
+			v += "/" + Config.pad_name(int(Config.pad[side].get(act, -1)))
+		var cx := r.position.x + 6 + (k % 3) * 50.0
+		var cy := r.position.y + 15 + (k / 3) * 9.0
+		Loc.draw_text(self, Vector2(cx, cy), names[k], 1, Color(1, 0.55, 0.45) if k < 3 else Color(0.5, 0.75, 1.0), OUTLINE)
+		Loc.draw_text(self, Vector2(cx + 17, cy), v, 1, Color.WHITE, OUTLINE)
+	var opts := [Loc.t("OK"), Loc.t("BUTTON SETTINGS")]
+	for k in 2:
+		var on := int(sel_btn[side]) == k
+		var y := r.position.y + 35 + k * 11.0
+		if on:
+			draw_rect(Rect2(r.position.x + 4, y - 2, r.size.x - 8, 11), Color(0.35, 0.25, 0.55, 0.9))
+		var col := Color(1, 0.9, 0.3) if on else Color(0.8, 0.78, 0.9)
+		Loc.draw_text(self, Vector2(r.position.x + 16, y), opts[k], 1, col, OUTLINE)
+		if on and frame % 30 < 20:
+			Loc.draw_text(self, Vector2(r.position.x + 8, y), ">", 1, col, OUTLINE)
 
 
 ## Parallelogram with its bottom edge on the given rect's bottom edge, top edge shifted by slant (+ right, - left).
@@ -2049,11 +2207,11 @@ var sel_big_key: Array = ["", ""]
 
 func _sel_fighter(side: int):
 	var c := int(sel[side])
-	var alt := side == 1 and int(sel[0]) == c
-	var key := "%d_%s" % [c, alt]
+	var col := clampi(int(sel_col[side]), 0, COLORS - 1)
+	var key := "%d_%d" % [c, col]
 	if sel_big[side] == null or sel_big_key[side] != key:
 		var f = Fighter.new()
-		f.setup(side, chars[c], chars[c]["pal2"] if alt else chars[c]["pal"])
+		f.setup(side, chars[c], chars[c]["pals"][col])
 		f.reset_round(0.0, 1 if side == 0 else -1)
 		if sel_big[side] != null:
 			f.anim_t = sel_big[side].anim_t
@@ -2126,8 +2284,20 @@ func _draw_select() -> void:
 			if training:
 				tag = Loc.t("DUMMY")
 			Loc.draw_text(self, Vector2(r.end.x + SEL_SLANT + 4 - Loc.text_width(tag), r.position.y + 2), tag, 1, Color(0.5, 0.7, 1), OUTLINE)
+	# colour / button steps, next to each player's character
+	for side in 2:
+		if side == 1 and not show2:
+			continue
+		if sel_done[side] or (side == 1 and vs_cpu and not training):
+			continue
+		var pr := SEL_PANEL_P1 if side == 0 else SEL_PANEL_P2
+		match int(sel_step[side]):
+			1:
+				_draw_color_panel(side, pr)
+			2:
+				_draw_button_panel(side, pr)
 	var cpu_opts: bool = vs_cpu and not training
-	if cpu_opts:
+	if cpu_opts and int(sel_step[0]) == 0 and not sel_done[0]:
 		_draw_select_settings()
 	var hint := "A/D: CHOOSE   J: OK   ESC: BACK   F3: KEYS" if vs_cpu else "P1: A/D + J     P2: ARROWS + NUM1     ESC: BACK   F3: KEYS"
 	if cpu_opts:
@@ -2136,4 +2306,11 @@ func _draw_select() -> void:
 			hint = "A/D: CPU LEVEL   W: BACK TO FIGHTERS   S: KEYS"
 		elif sel_row == 2:
 			hint = "J: OPEN KEY CONFIG   W: BACK"
+	if vs_cpu or training:
+		var who := 1 if (training and sel_done[0]) else 0
+		if not sel_done[who]:
+			if int(sel_step[who]) == 1:
+				hint = "A/D: COLOR   J: OK   ESC: BACK"
+			elif int(sel_step[who]) == 2:
+				hint = "W/S: CHOOSE   J: OK   ESC: BACK"
 	Loc.draw_centered(self, W / 2.0, 259, Loc.t(hint), 1, Color.WHITE, OUTLINE)
