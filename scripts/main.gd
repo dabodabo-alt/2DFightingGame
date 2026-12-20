@@ -11,6 +11,7 @@ const AI = preload("res://scripts/ai.gd")
 const Stage = preload("res://scripts/stage.gd")
 const Training = preload("res://scripts/training.gd")
 const CmdList = preload("res://scripts/cmdlist.gd")
+const Replay = preload("res://scripts/replay.gd")
 
 const W := 480          # logical screen size (game units)
 const H := 270
@@ -66,6 +67,19 @@ var menu_idx := 0
 const END_ITEMS := ["REMATCH", "CHARACTER SELECT", "TITLE"]
 const END_MENU_T := 90   # frames after "matchend" before the menu takes input
 var end_idx := 0
+# replays (scripts/replay.gd): every VS CPU / VS 2P / CPU VS CPU match is recorded and saved when it ends
+const TITLE_ITEMS := ["VS CPU", "VS 2P", "TRAINING", "CPU VS CPU", "REPLAY", "OPTIONS"]
+const RP_END_T := 180      # playback returns to the list this many frames after "matchend"
+var rp_recording := false  # the current match is being recorded
+var rp_head := {}          # settings of the match being recorded / played
+var rp_frames := PackedByteArray()
+var rp_on := false         # playing a replay (the match runs from rp_head and rp_frames)
+var rp_f := 0              # next game frame to play
+var rp_paused := false
+var rp_fast := false
+var rp_list: Array = []    # the replay list screen (newest first)
+var rp_idx := 0
+var rp_cfg: Array = []     # ROUNDS / TIME LIMIT to put back when the playback ends
 var sel: Array = [0, 1]
 var sel_done: Array = [false, false]
 ## Character select steps per player (2026-12-20): 0 character, 1 colour, 2 button check (OK / BUTTON SETTINGS).
@@ -188,6 +202,9 @@ func _ready() -> void:
 	for i in 36:
 		petals.append(_new_petal(true))
 	var args := OS.get_cmdline_user_args()
+	if not args.is_empty():
+		# debug launches (--demo, --training, --shots ...) keep their replays apart from the player's
+		Replay.DIR = "user://debug_replays"
 	for a in args:
 		if a.begins_with("--shots="):
 			shot_dir = a.substr(8)
@@ -436,8 +453,13 @@ func _physics_process(_delta: float) -> void:
 			_update_options()
 		"select":
 			_update_select()
+		"replays":
+			_update_replays()
 		_:
-			_update_game()
+			if rp_on:
+				_update_replay_play()
+			else:
+				_update_game()
 	_update_petals()
 	queue_redraw()
 	_redraw_world()
@@ -461,17 +483,21 @@ func _update_title() -> void:
 	cam_y = 0.0
 	var up: bool = inputs[0]["up"] or inputs[1]["up"]
 	var dn: bool = inputs[0]["down"] or inputs[1]["down"]
+	var n := TITLE_ITEMS.size()
 	if up:
-		menu_idx = (menu_idx + 4) % 5
+		menu_idx = (menu_idx + n - 1) % n
 		sfx.play("select")
 	if dn:
-		menu_idx = (menu_idx + 1) % 5
+		menu_idx = (menu_idx + 1) % n
 		sfx.play("select")
 	if gk["enter"] or inputs[0]["p"] or inputs[1]["p"]:
 		sfx.play("confirm")
-		if menu_idx == 4:
+		if TITLE_ITEMS[menu_idx] == "OPTIONS":
 			mode = "options"
 			opt_idx = 0
+			return
+		if TITLE_ITEMS[menu_idx] == "REPLAY":
+			_open_replays()
 			return
 		vs_cpu = menu_idx != 1
 		training = menu_idx == 2
@@ -742,7 +768,169 @@ func _update_end_menu() -> bool:
 	return true
 
 
+# ------------------------------------------------------------------ replays
+
+## Called once per game frame, right before the frame is simulated: records what each human fighter gets,
+## or (playing) gives each human side what was recorded. CPU sides think for themselves from the same seed.
+func _rp_frame() -> void:
+	if rp_on:
+		for i in 2:
+			if ai[i] == null:
+				inputs[i].merge(Replay.unpack_sim(Replay.code_at(rp_frames, rp_f, i)), true)
+		rp_f += 1
+	elif rp_recording:
+		var at := rp_frames.size()
+		rp_frames.resize(at + Replay.BYTES)
+		for i in 2:
+			rp_frames.encode_u16(at + i * 2, Replay.pack_sim(inputs[i]) if ai[i] == null else 0)
+
+
+func _rp_save() -> void:
+	if not rp_recording:
+		return
+	rp_recording = false
+	var h := rp_head.duplicate()
+	h["names"] = [str(p1.data["name"]), str(p2.data["name"])]
+	h["wins"] = [p1.wins, p2.wins]
+	Replay.save(h, rp_frames)
+
+
+func _open_replays() -> void:
+	rp_list = Replay.list()
+	rp_idx = clampi(rp_idx, 0, maxi(0, rp_list.size() - 1))
+	mode = "replays"
+	mode_t = 0
+
+
+func _update_replays() -> void:
+	mode_t += 1
+	stage.update()
+	if gk["esc"] or gk["back"] or gk["padback"]:
+		sfx.play("select")
+		mode = "title"
+		return
+	var n := rp_list.size()
+	if n == 0:
+		if gk["enter"] or inputs[0]["p"] or inputs[1]["p"]:
+			mode = "title"
+		return
+	if inputs[0]["up"] or inputs[1]["up"]:
+		rp_idx = (rp_idx + n - 1) % n
+		sfx.play("select")
+	if inputs[0]["down"] or inputs[1]["down"]:
+		rp_idx = (rp_idx + 1) % n
+		sfx.play("select")
+	if gk["enter"] or inputs[0]["p"] or inputs[1]["p"]:
+		sfx.play("confirm")
+		start_replay(rp_list[rp_idx])
+
+
+## Plays a replay (an entry of Replay.list()): the match is set up exactly as it was and run again.
+func start_replay(d: Dictionary) -> void:
+	rp_frames = Replay.frames_of(d)
+	rp_head = d
+	rp_cfg = [Config.rounds_idx, Config.time_idx]
+	Config.rounds_idx = int(d.get("rounds_idx", Config.rounds_idx))
+	Config.time_idx = int(d.get("time_idx", Config.time_idx))
+	demo = false
+	training = false
+	vs_cpu = str(d.get("mode", "")) == "cpu"
+	paused = false
+	rp_on = true
+	rp_f = 0
+	rp_paused = false
+	rp_fast = false
+	next_seed = int(d.get("seed", 0))
+	var c: Array = d.get("c", [0, 1])
+	var col: Array = d.get("col", [0, 1])
+	_start_match(int(c[0]), int(c[1]), int(col[0]), int(col[1]))
+	var sk: Array = d.get("skill", [-1.0, -1.0])
+	for i in 2:
+		ai[i] = null
+		if float(sk[i]) >= 0.0:
+			ai[i] = _new_ai()
+			ai[i].skill = float(sk[i])
+
+
+func _rp_restore_config() -> void:
+	if rp_cfg.size() == 2:
+		Config.rounds_idx = int(rp_cfg[0])
+		Config.time_idx = int(rp_cfg[1])
+	rp_cfg = []
+
+
+func _end_replay() -> void:
+	_to_title()
+	_open_replays()
+
+
+## Playback: ENTER / attack pauses, holding right plays at double speed, ESC ends.
+func _update_replay_play() -> void:
+	if gk["esc"] or gk["back"] or gk["padback"] or (mode == "matchend" and mode_t > RP_END_T):
+		sfx.play("select")
+		_end_replay()
+		return
+	if gk["enter"] or inputs[0]["p"] or inputs[1]["p"]:
+		rp_paused = not rp_paused
+		sfx.play("select")
+	rp_fast = bool(prev_raw[0].get("r", false)) or bool(prev_raw[1].get("r", false))
+	var steps := 0 if rp_paused else (2 if rp_fast else 1)
+	var real_gk := gk
+	gk = {}
+	for k in real_gk:
+		gk[k] = false
+	for s in steps:
+		for i in 2:
+			inputs[i] = _idle_input()
+		_update_game()
+		if not rp_on:
+			break
+	gk = real_gk
+
+
+## No input at all (fight and menu fields), used while a replay drives the match.
+func _idle_input() -> Dictionary:
+	var r := unpack_input(0, 0)
+	for k in ["p", "k", "b", "start", "up", "down", "up_rep", "down_rep", "left", "right"]:
+		r[k] = false
+	return r
+
+
+func _draw_replays() -> void:
+	draw_rect(Rect2(0, 0, W, H), Color(0.05, 0.02, 0.1, 0.55))
+	Loc.draw_centered(self, W / 2.0, 20, Loc.t("REPLAY"), 4, Color.WHITE, OUTLINE, gold_rows)
+	if rp_list.is_empty():
+		Loc.draw_centered(self, W / 2.0, 120, Loc.t("NO REPLAYS YET"), 2, Color(0.8, 0.8, 0.9), OUTLINE)
+	for i in rp_list.size():
+		var d: Dictionary = rp_list[i]
+		var on := i == rp_idx
+		var y := 62.0 + i * 14.0
+		var names: Array = d.get("names", ["?", "?"])
+		var wins: Array = d.get("wins", [0, 0])
+		var md: String = {"cpu": "VS CPU", "2p": "VS 2P", "demo": "CPU VS CPU"}.get(str(d.get("mode", "")), "")
+		var line := "%s   %s   %s %d - %d %s" % [str(d.get("date", "")), Loc.t(md), names[0], int(wins[0]), int(wins[1]), names[1]]
+		if on:
+			draw_rect(Rect2(60, y - 3, W - 120, 13), Color(1, 0.85, 0.3, 0.18))
+		Loc.draw_centered(self, W / 2.0, y, line, 1, Color(1, 0.9, 0.3) if on else Color(0.8, 0.78, 0.9), OUTLINE)
+	Loc.draw_centered(self, W / 2.0, 222, Loc.t("W/S: SELECT    J OR ENTER: PLAY    ESC: BACK"), 1, Color.WHITE, OUTLINE)
+
+
+func _draw_replay_hud() -> void:
+	var tag := Loc.t("REPLAY")
+	if rp_paused:
+		tag += "  ||"
+	elif rp_fast:
+		tag += "  >>"
+	if rp_paused or frame % 60 < 45:
+		Loc.draw_centered(self, W / 2.0, 40, tag, 2, Color(1, 0.9, 0.4), OUTLINE)
+	Loc.draw_centered(self, W / 2.0, 252, Loc.t("ENTER: PAUSE    HOLD RIGHT: FAST    ESC: END"), 1, Color.WHITE, OUTLINE)
+
+
 func _to_title() -> void:
+	if rp_on:
+		_rp_restore_config()
+	rp_on = false
+	rp_recording = false
 	mode = "title"
 	demo = false
 	training = false
@@ -779,6 +967,13 @@ func _start_match(c1: int, c2: int, col1: int = -1, col2: int = -1) -> void:
 		p2.meter = tr.start_meter()
 		p1.meter2 = tr.start_meter()
 		p2.meter2 = tr.start_meter()
+	rp_recording = not training and not rp_on
+	if rp_recording:
+		rp_frames = PackedByteArray()
+		rp_head = {"mode": "demo" if demo else ("cpu" if vs_cpu else "2p"), "c": [c1, c2], "col": [col1, col2],
+			"rounds_idx": Config.rounds_idx, "time_idx": Config.time_idx, "seed": match_seed,
+			"skill": [ai[0].skill if ai[0] != null else -1.0, ai[1].skill if ai[1] != null else -1.0],
+			"date": Time.get_datetime_string_from_system().substr(5, 11).replace("T", " ").replace("-", "/")}
 	_start_round()
 
 
@@ -935,6 +1130,7 @@ func _update_game() -> void:
 			var pm: String = tr.toggle_play()
 			if pm != "":
 				_announce(pm, 40, 2, 70.0)
+	_rp_frame()
 	mode_t += 1
 	stage.update()
 	for f in fighters:
@@ -1593,6 +1789,7 @@ func _check_round_end() -> void:
 					mode = "matchend"
 					mode_t = 0
 					sfx.play("confirm")
+					_rp_save()
 				else:
 					round_num += 1
 					_start_round()
@@ -1679,7 +1876,7 @@ func _draw_world() -> void:
 	var cx := _snap(cam.x)
 	var cy := _snap(cam_y)
 	stage.draw(cv, cx * Z - sh.x, -cy * Z + sh.y, frame)
-	if mode in ["title", "options", "select"]:
+	if mode in ["title", "options", "select", "replays"]:
 		_draw_petals(cv)
 		return
 	if freeze > 0:
@@ -1731,6 +1928,9 @@ func _draw_scene() -> void:
 	if mode == "select":
 		_draw_select()
 		return
+	if mode == "replays":
+		_draw_replays()
+		return
 	_draw_hud()
 	_draw_announce()
 	if mode == "matchend":
@@ -1746,6 +1946,8 @@ func _draw_scene() -> void:
 			_draw_pause()
 	if demo and frame % 60 < 40:
 		Loc.draw_centered(self, W * 0.5, 228, Loc.t("DEMO - PRESS ENTER"), 1, Color(1, 1, 1), OUTLINE)
+	if rp_on:
+		_draw_replay_hud()
 
 
 ## Round to the nearest screen pixel in the zoomed world (a quarter of a world unit).
@@ -2056,7 +2258,7 @@ func _draw_announce() -> void:
 
 
 func _draw_matchend() -> void:
-	var menu := not demo and mode_t > END_MENU_T
+	var menu := not demo and not rp_on and mode_t > END_MENU_T
 	draw_rect(Rect2(0, 120, W, 106 if menu else 70), Color(0, 0, 0, 0.55))
 	var winner = null
 	if p1.wins > p2.wins:
@@ -2089,9 +2291,9 @@ func _draw_title() -> void:
 	var bob := roundf(sin(frame * 0.05) * 2.0)
 	Loc.draw_centered(self, W / 2.0, 30 + bob, "DOT FIST", 7, Color.WHITE, OUTLINE, gold_rows)
 	Loc.draw_centered(self, W / 2.0, 88, Loc.t("- PIXEL FIGHTING ACTION -"), 1, Color(1, 0.7, 0.85), OUTLINE)
-	var items := ["VS CPU", "VS 2P", "TRAINING", "CPU VS CPU", "OPTIONS"]
+	var items := TITLE_ITEMS
 	for i in items.size():
-		var y := 102.0 + i * 16.0
+		var y := 99.0 + i * 15.0
 		var on := i == menu_idx
 		var col := Color(1, 0.9, 0.3) if on else Color(0.75, 0.7, 0.85)
 		var label: String = Loc.t(items[i])
@@ -2099,7 +2301,7 @@ func _draw_title() -> void:
 		if on and frame % 30 < 20:
 			var tw := Loc.text_width(label, 2)
 			Loc.draw_text(self, Vector2(W / 2.0 - tw / 2.0 - 18, y), ">", 2, col, OUTLINE)
-	Loc.draw_centered(self, W / 2.0, 186, Loc.t("W/S: SELECT    J OR ENTER: START"), 1, Color.WHITE, OUTLINE)
+	Loc.draw_centered(self, W / 2.0, 194, Loc.t("W/S: SELECT    J OR ENTER: START"), 1, Color.WHITE, OUTLINE)
 
 
 func _draw_options() -> void:

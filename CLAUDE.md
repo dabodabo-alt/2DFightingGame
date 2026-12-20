@@ -21,6 +21,7 @@
 - `scripts/training.gd` トレーニング（ダミー、HP回復、ダメージ表示、入力履歴、フレームメーター、当たり判定表示、設定メニュー）
 - `scripts/stage.gd` 背景（空・山・五重塔・鳥居・観客・提灯・床）。静止部分は2倍解像度で事前生成
 - `scripts/sfx.gd` 効果音と BGM の合成
+- `scripts/replay.gd` リプレイの保存・読み込み（記録と再生の進行は main.gd）
 - `scripts/pixel_font.gd` 5x7 ドットフォント（英数字のみ。ゲーム内の文字は英語）
 - `README.md` 遊び方（日本語）
 - `docs/online_determinism.md` オンライン対応に向けた決定性の調査（2026-12-20。乱数の共有が最大の問題、直す順番）
@@ -130,6 +131,8 @@
 - キャラ選択の手順（2026-12-20 ユーザー依頼）: プレイヤーごとに `sel_step` 0 キャラ → 1 カラー（A/D で9色、`COLORS`、`chars[c]["pals"]`、`sel_col`。同じキャラで相手が決めた色は×で選べない `_sel_col_taken`）→ 2 ボタン確認（今の攻撃ボタンの割り当てを表示し、「決定」か「ボタン設定を変える」＝そのプレイヤーのキー設定画面 `kc.player`）→ `sel_done`。トレーニングのダミーはカラーまで。Esc / Backspace / パッド○で1段階戻る（何もなければタイトル）。CPU はキャラと色をランダム（1Pと同キャラ同色は避ける）。`_start_match(c1, c2, col1, col2)`（色は省略可：-1 なら 0、同キャラの2Pは別の色）、再戦も同じ色。テスト `test_select`
 - 試合用の乱数（2026-12-20、オンライン準備）: main の `sim_rng`（試合開始 `_start_match` で `match_seed` をシードに。`next_seed` >= 0 ならその値＝リプレイ・テスト用）。試合に影響する乱数（ai.gd の `rng`、training.gd の `rng`、CPU・ダミーの投げ抜け）は必ず `sim_rng` を使う。画面揺れ・エフェクト・花びら・音などの見た目は従来のグローバル `randf()`。**試合に影響する処理にグローバルの randf/randi を使わない**。確認は `tests/test_determinism`（全行 first diff = -1）
 - 10ビット入力（2026-12-20、オンライン準備）: main `IN_BITS`（l r u d lp mp hp lk mk hk）。`_poll` が `_raw()` を `pack_input()` で `in_bits[i]` にし、キャラ用の項目（x, y, 6ボタンの押した瞬間, srhold, special）は `unpack_input(in_bits, prev_bits)` で作る（メニュー用の p / b / up 等はそのまま `inputs[i]` に追加）。リプレイ・オンラインはこの10ビットを記録・送信する。テストは従来どおり `main.inputs` を直接書いてよい。確認は `tests/test_inputbits`
+- リプレイ（2026-12-20 ユーザー依頼）: scripts/replay.gd。VS CPU / VS 2P / CPU VS CPU の試合を `_start_match` で記録開始（`rp_recording`、`rp_head`＝キャラ・色・ROUNDS/TIME の idx・`match_seed`・CPU の skill）、`_update_game` の `_rp_frame()`（一時停止の処理の後、`mode_t += 1` の前）で毎ゲームフレーム、人間側がキャラに渡す入力を `Replay.pack_sim`（11ビット：方向4・6ボタンの押した瞬間・srhold）で `rp_frames` に2バイトずつ追加。`"matchend"` になった瞬間に `_rp_save()` で user://replays に JSON（frames は zstd＋base64）。最新10試合＋デモ2試合を残す（`KEEP` / `KEEP_DEMO`）。起動オプション付き（--demo 等）は user://debug_replays、テストは `Replay.DIR` を変える。
+  再生: タイトル `TITLE_ITEMS` の REPLAY → mode "replays"（`_update_replays` / `_draw_replays`）→ `start_replay(d)`（`next_seed` と設定を戻し、CPU 側は同じ skill の AI を作り直す。`rp_cfg` で終了時に設定を戻す）。`_update_replay_play()` が gk・入力を空にして `_update_game` を 0/1/2 回（一時停止・2倍速）。ESC か matchend から `RP_END_T` で一覧へ。**試合に影響する変更をすると古いリプレイは再現しない**（バージョン管理は `Replay.VER` のみ）。確認は `tests/test_replay`（全行 first diff = -1）、画面は `shot_replay`
 - VS CPU のキャラ選択: `sel_row`（0 キャラ / 1 CPU LEVEL / 2 KEY CONFIG）。S/W で移動する任意の項目で、中央のキャラの箱の下に描く（`_select_settings` / `_draw_select_settings`）
 - 全体設定（2026-12-10）: scripts/config.gd（static）。CPU LEVEL 1〜5 → `CPU_SKILL`（ai.skill。3 = 0.65 が以前の固定値）、ROUNDS（1/2/3本先取、最大 2N+1 ラウンド）、
   TIME LIMIT（30/60/99/なし=-1）、BGM/SE 音量 0〜10（`sfx.set_volumes`、10 = 元の音量）、キー割り当て `keys`（物理キーコード）と `pad`（攻撃ボタン、LT/RT は 100/101）、

@@ -57,6 +57,9 @@
 
 - 2026-12-20: A-2 済み。`IN_BITS` / `pack_input()` / `unpack_input()` / `in_bits` / `prev_bits`。全1024通りで以前の `_poll` と同じ結果（`test_inputbits`）
 
+- 2026-12-20: リプレイ済み（scripts/replay.gd）。記録は「キャラが受け取った入力」の11ビット（押した瞬間を含む）。
+  一時停止をはさんでも、VS 2P・VS CPU・デモのどれも全フレーム一致（`test_replay`）
+
 ## 次の一歩（提案）
 1. 試合用の乱数 `sim_rng` を作り、試合に影響する乱数をそれに移す（A-1）。→ `test_determinism` の「余分に乱数を引く」でもずれなくなることを確認する
 2. 入力を 10 ビットにする（A-2）
