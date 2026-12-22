@@ -1,8 +1,10 @@
 extends RefCounted
-## LAN play over UDP: finding rooms, the connection, and the rollback match.
+## Online room match over UDP: room codes, the connection, and the rollback match.
 ##
-## Rooms: the host sends a small "beacon" to the whole network (broadcast, DISC_PORT) twice a second;
-## a joining player listens on DISC_PORT and lists them. Joining by IP address also works.
+## The host makes a room and gets a room code (its internet address, see make_code). The joiner types it.
+## The same code also works inside one network: the host sends a "beacon" with the code's hash to the whole
+## network (broadcast, DISC_PORT) twice a second, and a joiner that hears the beacon of its code connects to
+## that PC directly (many routers can't loop back to their own internet address).
 ## Messages are var_to_bytes dictionaries ("t" = type). The lobby / select / end messages describe the
 ## sender's current state and are simply sent again every few frames, so a lost packet does no harm.
 ##
@@ -14,12 +16,13 @@ extends RefCounted
 
 const DISC_PORT := 47700
 const GAME_PORT := 47701
-const PROTO := 1
+const PROTO := 2
 const DELAY := 2            # local input delay (frames)
 const MAX_AHEAD := 8        # how far the match may run on guessed input before it waits
 const INPUT_RESEND := 12    # inputs sent in every packet (frames)
 const CHECK_EVERY := 120
 const TIMEOUT_MS := 3000
+const BEACON_WAIT := 60     # frames to listen for the room on this network before trying the code's address
 
 var sock: PacketPeerUDP = null   # game messages
 var disc: PacketPeerUDP = null   # beacons (host sends, joiner listens)
@@ -27,12 +30,14 @@ var role := ""                   # "", "host", "join"
 var connected := false
 var peer_ip := ""
 var peer_port := 0
-var rooms := {}                  # ip -> {"name": String, "ms": last seen}
+var room_code := ""              # host: the code of my room ("" until it is known)
+var _want := 0                   # joiner: hash of the code we look for
+var _join_t := 0                 # joiner: frames since join_code()
+var _found := false              # joiner: the room was heard on this network
 var inbox: Array = []            # lobby / select / end messages for main, oldest first
 var last_recv_ms := 0
 var ping_ms := 0
 var _ts_in := 0                  # newest "ts" from the peer, echoed back for the round trip time
-var my_name := "DOT FIST"
 
 # test helpers: hold outgoing packets for lag_frames and drop some of them
 var lag_frames := 0
@@ -65,54 +70,49 @@ var desync_at := -1
 
 func _init() -> void:
 	_rng.randomize()
-	var n := OS.get_environment("COMPUTERNAME")
-	if n == "":
-		n = OS.get_environment("HOSTNAME")
-	if n != "":
-		my_name = n.substr(0, 16)
 
 
 # ------------------------------------------------------------------ connection
 
-func host(broadcast := true) -> bool:
+func host() -> bool:
 	close()
 	sock = PacketPeerUDP.new()
 	if sock.bind(GAME_PORT) != OK:
 		sock = null
 		return false
-	if broadcast:
-		disc = PacketPeerUDP.new()
-		disc.set_broadcast_enabled(true)
-		disc.set_dest_address("255.255.255.255", DISC_PORT)
+	disc = PacketPeerUDP.new()
+	disc.set_broadcast_enabled(true)
+	disc.set_dest_address("255.255.255.255", DISC_PORT)
 	role = "host"
 	side = 0
 	return true
 
 
-## Start listening for rooms (the JOIN screen).
-func listen_rooms() -> void:
+## Look for the room with this code (poll keeps asking until it answers). False: not a valid code.
+func join_code(text: String) -> bool:
+	var c := parse_code(text)
+	if c.is_empty():
+		return false
 	close()
-	rooms.clear()
-	disc = PacketPeerUDP.new()
-	disc.bind(DISC_PORT)
-	role = "join"
-
-
-## Ask the room at `ip` to let us in (sent again by poll until it answers).
-func join(ip: String, port := GAME_PORT) -> bool:
-	if sock != null:
-		sock.close()
 	sock = PacketPeerUDP.new()
 	if sock.bind(0) != OK:
 		sock = null
 		return false
+	disc = PacketPeerUDP.new()
+	disc.bind(DISC_PORT)   # when this fails only the code's own address is tried
+	_want = make_code(str(c["ip"]), int(c["port"])).hash()
+	_join_t = 0
+	_found = false
+	role = "join"
+	side = 1
+	_set_peer(str(c["ip"]), int(c["port"]))
+	return true
+
+
+func _set_peer(ip: String, port: int) -> void:
 	peer_ip = ip
 	peer_port = port
 	sock.set_dest_address(ip, port)
-	role = "join"
-	side = 1
-	connected = false
-	return true
 
 
 func close() -> void:
@@ -128,6 +128,8 @@ func close() -> void:
 	sock = null
 	disc = null
 	role = ""
+	room_code = ""
+	peer_ip = ""
 	connected = false
 	in_match = false
 	inbox.clear()
@@ -167,19 +169,19 @@ func _flush(all: bool) -> void:
 func poll() -> String:
 	_tick += 1
 	var ev := ""
-	if role == "host" and not connected and disc != null and _tick % 30 == 0:
-		disc.put_packet(var_to_bytes({"t": "room", "p": PROTO, "name": my_name}))
-	if role == "join" and disc != null:
+	if role == "host" and not connected and disc != null and room_code != "" and _tick % 30 == 0:
+		disc.put_packet(var_to_bytes({"t": "room", "p": PROTO, "h": room_code.hash()}))
+	if role == "join" and not connected and sock != null:
+		_join_t += 1
 		while disc.get_available_packet_count() > 0:
 			var d = bytes_to_var(disc.get_packet())
 			var ip := disc.get_packet_ip()
-			if d is Dictionary and d.get("t") == "room" and int(d.get("p", 0)) == PROTO:
-				rooms[ip] = {"name": str(d.get("name", "")), "ms": Time.get_ticks_msec()}
-		for ip in rooms.keys():
-			if Time.get_ticks_msec() - int(rooms[ip]["ms"]) > 3000:
-				rooms.erase(ip)
-	if role == "join" and not connected and sock != null and peer_ip != "" and _tick % 15 == 0:
-		send({"t": "hello", "p": PROTO, "name": my_name})
+			if d is Dictionary and str(d.get("t", "")) == "room" and int(d.get("p", 0)) == PROTO \
+					and int(d.get("h", 0)) == _want and not _found:
+				_found = true
+				_set_peer(ip, GAME_PORT)
+		if (_found or _join_t > BEACON_WAIT) and _tick % 15 == 0:
+			send({"t": "hello", "p": PROTO})
 	if sock == null:
 		return ev
 	_flush(false)
@@ -195,13 +197,11 @@ func poll() -> String:
 			if int(d.get("p", 0)) != PROTO:
 				continue
 			if not connected:
-				peer_ip = ip
-				peer_port = port
-				sock.set_dest_address(ip, port)
+				_set_peer(ip, port)
 				connected = true
 				ev = "joined"
 			if ip == peer_ip and port == peer_port:
-				send({"t": "welcome", "name": my_name})
+				send({"t": "welcome"})
 		if connected and (ip != peer_ip or port != peer_port):
 			continue
 		last_recv_ms = Time.get_ticks_msec()
@@ -211,6 +211,7 @@ func poll() -> String:
 		match t:
 			"welcome":
 				if role == "join" and not connected:
+					_set_peer(ip, port)   # answer to whoever let us in
 					connected = true
 					ev = "joined"
 			"in":
@@ -389,6 +390,7 @@ func open_port() -> void:
 	upnp_state = "working"
 	upnp_err = ""
 	ext_ip = ""
+	room_code = ""
 	_thread = Thread.new()
 	_thread.start(_upnp_work)
 
@@ -420,6 +422,12 @@ func poll_port() -> void:
 	if upnp_state == "ok" and is_shared_address(ext_ip):
 		upnp_state = "fail"
 		upnp_err = "THE ROUTER IS BEHIND ANOTHER ROUTER (SHARED ADDRESS)"
+	# no internet address: the code still works for a player on the same network
+	var ips := local_ips()
+	if upnp_state == "ok":
+		room_code = make_code(ext_ip)
+	elif not ips.is_empty():
+		room_code = make_code(ips[0])
 
 
 ## Closes the port again (when leaving the room or the game).

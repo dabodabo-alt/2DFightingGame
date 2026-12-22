@@ -23,7 +23,7 @@
 - `scripts/sfx.gd` 効果音と BGM の合成
 - `scripts/replay.gd` リプレイの保存・読み込み（記録と再生の進行は main.gd）
 - `scripts/snapshot.gd` オブジェクトの変数をまとめて保存・復元（巻き戻し用）
-- `scripts/netplay.gd` LAN・インターネット対戦の通信とロールバックの進行（UPnP・部屋コードも）
+- `scripts/netplay.gd` オンライン対戦（ルームマッチ）の通信とロールバックの進行（UPnP・ルームコードも）
 - `scripts/pixel_font.gd` 5x7 ドットフォント（英数字のみ。ゲーム内の文字は英語）
 - `README.md` 遊び方（日本語）
 - `docs/online_determinism.md` オンライン対応に向けた決定性の調査（2026-12-20。乱数の共有が最大の問題、直す順番）
@@ -139,13 +139,15 @@
   再生: タイトル `TITLE_ITEMS` の REPLAY → mode "replays"（`_update_replays` / `_draw_replays`）→ `start_replay(d)`（`next_seed` と設定を戻し、CPU 側は同じ skill の AI を作り直す。`rp_cfg` で終了時に設定を戻す）。`_update_replay_play()` が gk・入力を空にして `_update_game` を 0/1/2 回（一時停止・2倍速）。ESC か matchend から `RP_END_T` で一覧へ。**試合に影響する変更をすると古いリプレイは再現しない**（バージョン管理は `Replay.VER` のみ）。確認は `tests/test_replay`（全行 first diff = -1）、画面は `shot_replay`
 - 状態の保存と巻き戻し（2026-12-20、オンライン準備）: main `save_state()` / `load_state(s)`（VS の試合用、トレーニングは未対応）。中身は main の `SIM_VARS`（試合の変数＋カメラ `cam` `cam_y` `Z` `VIS_W`。**弾は画面外で消えるのでカメラも試合の一部**）、Fighter 2体の全変数（scripts/snapshot.gd が `get_property_list` で自動収集、`data` `pal` `move` は参照のまま）、CPU の変数（`rng` `skill` 以外）、`sim_rng.state`。約13KB、保存・復元とも約0.11ms（このPC）。**main に試合の状態を持つ変数を足したら `SIM_VARS` にも足す**（Fighter・AI の変数は自動）。確認は `tests/test_rollback`（毎フレーム8F戻してやり直し、全行 mismatch -1 / differs -1）。`proj_id` とアナウンスは `_start_match` で初期化
   巻き戻し中の演出（2026-12-20）: `match_f`（試合のゲームフレーム番号、SIM_VARS）。`_update_game()` は `_update_game_frame()` を包み、フレームの初めに `sfx.begin_frame(match_f)`、終わりに `sfx.frame_key = -1`。sfx.play はゲームフレーム中なら「フレーム番号＋音の名前＋そのフレームで何回目か」で一度鳴らした音を覚え、同じフレームをやり直しても鳴らさない（新しく増えた音は鳴る。120F より古い記録は捨てる。`_start_match` で `sfx.reset_heard()`）。エフェクトの seed は `match_f` から作る（randi を使わない）。観客の歓声 `stage.excite` も save_state に含む。メニューの音はゲームフレームの外なので対象外
-- LAN 対戦（2026-12-20 ユーザー依頼）: scripts/netplay.gd（UDP、`PacketPeerUDP`）。部屋の発見はホストが `DISC_PORT` 47700 へ0.5秒ごとにブロードキャスト（"room"）、試合の通信は `GAME_PORT` 47701。参加は "hello"→"welcome"。ロビー・選択・試合後のメッセージ（"sel" "start" "end"）は今の状態を数フレームごとに送り直す方式（消えても問題ない）。3秒受信がなければ切断。
-  main: タイトル `TITLE_ITEMS` の LAN → mode "lan"（HOST/JOIN）/ "lan_host" / "lan_join"（部屋一覧＋IP 入力）/ "lan_ip"（`_input` で数字と . を入力）/ "lan_select"（各自キャラと色、両方 READY でホストが "start"＝id・seed・キャラ・色・ROUNDS/TIME を送る）→ `_net_start`（`net_on`、ai なし、リプレイ記録なし、ホストの設定を `net_cfg` で一時的に使う）。試合は `_update_net_match` → `net.tick(self, in_bits[0])`：自分の入力を `DELAY`(2)F 先のフレームに登録して直近 `INPUT_RESEND`(12)F 分を毎フレーム送る、相手の入力は届くまで最後の入力で予測、違ったら `load_state` してやり直し（`net_play` が gk・入力を差し替えて `_update_game`）、予測が `MAX_AHEAD`(8)F を超えたら待つ、`adv` の差で速い側が時々1F待って速度を合わせる。`CHECK_EVERY`(120)F ごとに確定したフレームの `state_hash` を交換して不一致なら "DESYNC" 表示。試合後は `END_NET_ITEMS`（再戦／キャラ選択／やめる）。ESC 2回で退出。
-  テスト用の起動オプション: `--net-host` / `--net-join=IP`（`auto` で最初に見つけた部屋）/ `--net-bot`（自動操作、1試合で終了）/ `--net-rematch` / `--net-lag=N` / `--net-drop=0.1` / `--net-quick`（1本・30秒）。2つ起動するやり方は tests/README.md
-- インターネット対戦（2026-12-20 ユーザー依頼「UPnP＋部屋コード」）: タイトルは "ONLINE"（`LAN_ITEMS` に LAN / INTERNET の部屋作成・参加）。`net_inet` のとき、ホストは `net.host(false)`（ブロードキャストなし）＋ `net.open_port()`（`UPNP` をスレッドで、`GAME_PORT` を UDP で開け外部 IP を取得、`poll_port()` で結果、`close_port()` は `net.close()` と `_exit_tree` で）。
-  部屋コード `Netplay.make_code(ip, port)`＝IPv4＋ポート48ビットを `CODE_MASK` で混ぜ2ビットのチェックを足して Crockford base32 の10文字（XXXXX-XXXXX）、`parse_code` は小文字・O/I/L・ハイフンなしと IP 直接入力（"1.2.3.4[:port]"）も受ける。
-  共有アドレス（100.64/10 など、`is_shared_address`）は失敗扱い。ホスト画面は C でコピー、失敗時は R で再試行。参加は mode "lan_ip"（net_inet、Ctrl+V 貼り付け）→ "lan_join"（接続中、600F で「応答なし」）。試合の通信は LAN と同じ。
-  テスト: `--net-join=<部屋コード>`、`--net-host --net-inet`（実際に UPnP でルーターのポートを開けるので、自動テストでは使わない）、tests/test_roomcode、tests/shot_online
+- オンライン対戦（2026-12-22 ユーザー依頼「ルームマッチのみ、離れていてもルームコードで部屋に入って対戦」。LAN の部屋一覧と IP 入力の画面は廃止）: タイトル "ONLINE" → `LAN_ITEMS`（CREATE ROOM / ENTER ROOM CODE / BACK）。scripts/netplay.gd（UDP、`PacketPeerUDP`、`GAME_PORT` 47701）。
+  画面: mode "lan"（メニュー）/ "lan_host"（ルームコード表示、C コピー、失敗時 R 再試行）/ "lan_code"（コード入力。`_input` で文字、Ctrl+V 貼り付け。この間は M の BGM 切り替えを無効）/ "lan_join"（接続中、600F で「応答なし」）/ "lan_select"（各自キャラと色、両方 READY でホストが "start"＝id・seed・キャラ・色・ROUNDS/TIME を送る）→ `_net_start`（`net_on`、ai なし、リプレイ記録なし、ホストの設定を `net_cfg` で一時的に使う）。
+  ホスト: `net.host()`＋`net.open_port()`（`UPNP` をスレッドで。ポートを開け外部 IP を取得、`poll_port()` が結果から `room_code` を作る。`close_port()` は `net.close()` と `_exit_tree` で）。開けない・共有アドレス（`is_shared_address`）なら "fail" で、LAN 側 IP のコードを出し「同じネットワークの中だけ」と警告。
+  参加: `net.join_code(text)`。同じコードを家の中でも使えるように、ホストは `DISC_PORT` 47700 へ0.5秒ごとにコードのハッシュをブロードキャストし、参加側は一致する部屋が聞こえたらその PC に直接つなぐ。`BEACON_WAIT`(60F) 聞こえなければコードのアドレスへ "hello"（外部 IP へのループバックができないルーターが多いため）。"welcome" を返した相手を接続先にする。
+  ルームコード `make_code(ip, port)`＝IPv4＋ポート48ビットを `CODE_MASK` で混ぜ2ビットのチェックを足して Crockford base32 の10文字（XXXXX-XXXXX）。`parse_code` は小文字・O/I/L・ハイフンなしと IP 直接入力（手動でポート転送した人用、画面には書かない）も受ける。
+  **サーバーなしなので、両方の回線が UPnP 不可・共有アドレスだと離れてつながらない**（確実にするには中継サーバーが必要）。通信の形を変えたら `PROTO` を上げる。
+  ロビー・選択・試合後のメッセージ（"sel" "start" "end"）は今の状態を数フレームごとに送り直す方式（消えても問題ない）。3秒受信がなければ切断。
+  試合は `_update_net_match` → `net.tick(self, in_bits[0])`：自分の入力を `DELAY`(2)F 先のフレームに登録して直近 `INPUT_RESEND`(12)F 分を毎フレーム送る、相手の入力は届くまで最後の入力で予測、違ったら `load_state` してやり直し（`net_play` が gk・入力を差し替えて `_update_game`）、予測が `MAX_AHEAD`(8)F を超えたら待つ、`adv` の差で速い側が時々1F待って速度を合わせる。`CHECK_EVERY`(120)F ごとに確定したフレームの `state_hash` を交換して不一致なら "DESYNC" 表示。試合後は `END_NET_ITEMS`（再戦／キャラ選択／やめる）。ESC 2回で退出。
+  テスト用の起動オプション: `--net-host`（ルーターに触らない。`--net-ip=IP` のコードの部屋、省略時 127.0.0.1）/ `--net-join=コードか IP` / `--net-bot`（自動操作、1試合で終了）/ `--net-rematch` / `--net-lag=N` / `--net-drop=0.1` / `--net-quick`（1本・30秒）。`--net-host --net-inet` は実際に UPnP でルーターのポートを開けるので自動テストでは使わない。やり方は tests/README.md、他に test_roomcode・test_roomentry・shot_online
 - VS CPU のキャラ選択: `sel_row`（0 キャラ / 1 CPU LEVEL / 2 KEY CONFIG）。S/W で移動する任意の項目で、中央のキャラの箱の下に描く（`_select_settings` / `_draw_select_settings`）
 - 全体設定（2026-12-10）: scripts/config.gd（static）。CPU LEVEL 1〜5 → `CPU_SKILL`（ai.skill。3 = 0.65 が以前の固定値）、ROUNDS（1/2/3本先取、最大 2N+1 ラウンド）、
   TIME LIMIT（30/60/99/なし=-1）、BGM/SE 音量 0〜10（`sfx.set_volumes`、10 = 元の音量）、キー割り当て `keys`（物理キーコード）と `pad`（攻撃ボタン、LT/RT は 100/101）、
@@ -181,7 +183,7 @@
 ## exe の書き出し
 - `export_presets.cfg` の "Windows Desktop"（x86_64、PCK を exe に埋め込み、リソース書き換えなし）
 - コマンド: `--headless --path "C:\2D格ゲー" --export-release "Windows Desktop" "C:/2D格ゲー/export/DOT_FIST.exe"`
-- テンプレートは `%APPDATA%\Godot\export_templates\4.7.2.stable\`（デスクトップPCには Windows x86_64 用のみ導入済み。ノートPCは未導入）
+- テンプレートは `%APPDATA%\Godot\export_templates\4.7.2.stable\`（デスクトップPC・ノートPCとも Windows x86_64 用のみ導入済み。ノートPCの Godot 4.5.1 では開かないこと）
 - 実測: exe 104.3MB / zip 36.4MB、実行時メモリ約186MB。書き出した exe でも `-- --demo` などの起動オプションは使える
 
 ## Git の運用

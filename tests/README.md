@@ -65,23 +65,24 @@ CPU の行動回数を数える行（`SRCPU`、`CPU vs fireball` など）は乱
 | shot_trhud | トレーニングの HUD（フレームメーター・ダメージ表示）の配置 |
 | shot_* | 各機能の画面確認（言語別メニュー、受け身、リセットストライク、タイムストップなど） |
 
-### LAN 対戦（2つ起動して自動で対戦させる）
+### オンライン対戦（2つ起動して自動で対戦させる）
 
-同じPCで Godot を2つ起動し、片方が部屋を作り、もう片方が参加して自動操作で1試合します。
+同じPCで Godot を2つ起動し、片方が部屋を作り、もう片方がルームコードで入って自動操作で1試合します。
 最後に両方が `NET RESULT` の行を出すので、試合結果・体力が同じで `desync at -1` なら成功です。
 
 ```
-(timeout 200 "$G" --headless --path . -- --net-host --net-bot --net-quick > host.txt 2>&1 &); sleep 2
-timeout 200 "$G" --headless --path . -- --net-join=127.0.0.1 --net-bot > join.txt 2>&1
+(timeout 100 "$G" --headless --path . -- --net-host --net-ip=203.0.113.45 --net-bot --net-quick > host.txt 2>&1 &); sleep 2
+timeout 100 "$G" --headless --path . -- --net-join=J4YEF-K61F3 --net-bot > join.txt 2>&1
 grep NET host.txt join.txt
 ```
 
+- 上の例は、コードのアドレスには届かないので「同じネットワークで部屋を見つける」経路の確認になる
+- コードのアドレスへ直接つなぐ経路は、`--net-ip` なしの部屋に `--net-join=127.0.0.1` で入る（ポート 47700 を別のプログラムで塞いでおくと、確実にこちらの経路になる）
 - `--net-lag=4 --net-drop=0.1` を両方に付けると、通信の遅れ（4F）とパケットの消失（10%）があるときの巻き戻しを試せる
-- `--net-join=auto` にすると、ブロードキャストで見つけた部屋に入る（部屋の発見の確認）
-- `--net-rematch` で再戦して2試合
-- 画面は `shot_lan.gd`
-- インターネット対戦: `--net-join=<部屋コード>` でコードからつなぐ（127.0.0.1 のコードは `Netplay.make_code("127.0.0.1")`）。
-  `--net-host --net-inet` は実際にルーターのポートを UPnP で開けるので、ユーザーの了承なしに自動テストで使わない。部屋コードの往復は `test_roomcode.gd`、画面は `shot_online.gd`
+- `--net-rematch` を両方に付けると再戦して2試合
+- 部屋のポートは1つなので、2組を同時に動かさない。timeout で止めた Godot は残ることがあるので、次のテストの前に確認する
+- `--net-host --net-inet` は実際にルーターのポートを UPnP で開けるので、ユーザーの了承なしに自動テストで使わない
+- ルームコードの往復は `test_roomcode.gd`、コード入力の画面は `test_roomentry.gd`、見た目は `shot_online.gd`
 
 ## テストを書くときの注意
 
