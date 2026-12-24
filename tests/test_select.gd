@@ -49,6 +49,10 @@ func _process(_d: float) -> bool:
 	_step({"p": true})                    # OK
 	print("SEL done: ", main.sel_done, " cpu ", main.sel[1], "/", main.sel_col[1])
 	for t in 50: _step()
+	print("SEL then the stage select: ", main.mode)
+	main._update_stage_select()
+	main.inputs[0]["p"] = true
+	main._update_stage_select()
 	print("SEL mode ", main.mode, " p1 gi ", main.p1.pal["gi"].to_html(false), " expect ", main.chars[0]["pals"][2]["gi"].to_html(false))
 	# --- back steps
 	_begin(true, false)

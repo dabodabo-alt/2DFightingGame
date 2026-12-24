@@ -62,6 +62,7 @@ CPU の行動回数を数える行（`SRCPU`、`CPU vs fireball` など）は乱
 | test_determinism | 決定性（同じシードで2回動かして全フレーム一致するか、見た目用の乱数で試合がずれるか） |
 | test_rematch | 試合後の再戦メニュー（再戦・キャラ選択・タイトル、VS CPU / VS 2P） |
 | test_import | 旧名 DOT FIST の設定・リプレイの引き継ぎ（初回だけコピー、上書きしない） |
+| test_stage / shot_stage | ステージ選択の流れ・リプレイ・どのステージでも同じ試合結果になること／全ステージと選択画面の撮影（描画回数・準備時間も表示） |
 | test_vp | SubViewport への描き込み（画素を読むので、shot_* と同じく `--headless` なしで動かす） |
 | shot_cmdlist | コマンド表の2ページを4言語で（`cmdlist_<言語>_<ページ>.png`） |
 | shot_select | キャラクター選択画面（キャラ・カラー・ボタン確認・決定後・VS 2P） |

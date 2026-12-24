@@ -17,6 +17,11 @@ var bayer := [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
 
 
 func _init() -> void:
+	_build()
+
+
+## Prepares everything that does not move. The other stages (stage_layers.gd and up) override this and `draw`.
+func _build() -> void:
 	_build_sky()
 	_build_far()
 	_build_mid()
@@ -317,6 +322,11 @@ func draw(ci: CanvasItem, cam_x: float, cam_y: float, frame: int) -> void:
 
 	_draw_floor(ci, cam_x)
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## Weather in front of the fighters. false = this stage has none of its own: main draws the falling petals.
+func draw_front(_ci: CanvasItem, _cam_x: float, _cam_y: float, _frame: int) -> bool:
+	return false
 
 
 func _draw_floor(ci: CanvasItem, cam_x: float) -> void:

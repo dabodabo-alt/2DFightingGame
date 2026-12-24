@@ -37,6 +37,11 @@ func _process(_d: float) -> bool:
 		main.net_peer_sel = {"c": 1, "col": 2, "ready": false}
 	if n == 75:
 		_shot("online_select_ja")
+		main.net_sel["ready"] = false
+		main.net_stage_step = true
+		main.stage_cur = 2
+	if n == 80:
+		_shot("online_stage_ja")
 		main._start_match(0, 1, 0, 2)
 		main.ai = [null, null]
 		main.net_on = true
@@ -47,7 +52,7 @@ func _process(_d: float) -> bool:
 		main.mode_t = 100
 		main.net_peer_end = 0
 		main.queue_redraw()
-	if n == 85:
+	if n == 95:
 		_shot("online_end_ja")
 		return true
 	return false

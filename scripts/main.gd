@@ -9,6 +9,8 @@ const KeyConfig = preload("res://scripts/keyconfig.gd")
 const Sfx = preload("res://scripts/sfx.gd")
 const AI = preload("res://scripts/ai.gd")
 const Stage = preload("res://scripts/stage.gd")
+const StageFjord = preload("res://scripts/stage_fjord.gd")
+const StageNeon = preload("res://scripts/stage_neon.gd")
 const Training = preload("res://scripts/training.gd")
 const CmdList = preload("res://scripts/cmdlist.gd")
 const Replay = preload("res://scripts/replay.gd")
@@ -55,7 +57,13 @@ var gold_rows: Array = [Color(1, 1, 0.9), Color(1, 0.95, 0.6), Color(1, 0.85, 0.
 var chars: Array = []
 var previews: Array = []
 var sfx: Node
-var stage
+var stage           # the current stage (one of stage_objs)
+## Stages. Looks only: nothing here changes a match. The first is built at start-up, the others on a thread.
+const STAGE_NAMES := ["SUNSET TEMPLE", "FROZEN FJORD", "NEON ROOFTOP"]
+var stage_objs: Array = [null, null, null]
+var stage_thread: Thread = null
+var stage_i := 0
+var stage_cur := 0  # stage select cursor; STAGE_NAMES.size() = RANDOM
 var mode := "title"   # title, options, select, intro, fight, ko, roundend, matchend
 var opt_idx := 0
 var kc = KeyConfig.new()
@@ -106,6 +114,7 @@ var net_msg := ""          # status line on the LAN screens (already translated 
 var net_code_text := ""    # the room code being typed
 var net_join_t := 0        # frames spent looking for the room
 var net_sel := {"c": 0, "col": 0, "ready": false}   # my character select
+var net_stage_step := false   # host: choosing the stage (between the character and READY)
 var net_peer_sel := {}                               # the peer's (as last received)
 var net_id := 0            # match number: both sides play match net_id
 var net_start_msg := {}    # host: the start message, sent again until the joiner's inputs arrive
@@ -217,6 +226,9 @@ func _ready() -> void:
 	add_child(sfx)
 	sfx.set_volumes(Config.bgm_vol, Config.se_vol)
 	stage = Stage.new()
+	stage_objs[0] = stage
+	stage_thread = Thread.new()
+	stage_thread.start(func(): return [StageFjord.new(), StageNeon.new()])
 	# world layer (z -1: drawn before main's own _draw, which is the HUD), then the greyscale filter over it
 	world = Node2D.new()
 	world.z_index = -1
@@ -247,6 +259,10 @@ func _ready() -> void:
 		if a.begins_with("--shots="):
 			shot_dir = a.substr(8)
 			shot_end = 1800
+	for a in args:
+		if a.begins_with("--stage="):
+			stage_cur = clampi(int(a.substr(8)), 0, STAGE_NAMES.size())   # debug: 0-2, 3 = RANDOM
+			set_stage(stage_cur)
 	if "--training" in args:
 		# debug: jump straight into training (with "--bot" player 1 is CPU-controlled)
 		training = true
@@ -501,6 +517,7 @@ func _input(e: InputEvent) -> void:
 
 
 func _exit_tree() -> void:
+	_stage_wait()
 	net.close()   # gives the router port back (internet room)
 
 
@@ -542,6 +559,8 @@ func _physics_process(_delta: float) -> void:
 			_update_options()
 		"select":
 			_update_select()
+		"stage":
+			_update_stage_select()
 		"replays":
 			_update_replays()
 		"lan", "lan_host", "lan_join", "lan_code", "lan_select":
@@ -594,6 +613,7 @@ func _update_title() -> void:
 
 ## Shows a page of the title menu with the cursor where it was left (or on its first row).
 func _to_menu(page: String, first := false) -> void:
+	set_stage(0)
 	if mode == "title":
 		menu_pos[menu_page] = menu_idx
 	mode = "title"
@@ -634,6 +654,7 @@ func _menu_confirm(item: String) -> void:
 			training = item == "TRAINING"
 			demo = item == "CPU VS CPU"
 			if demo:
+				set_stage(randi() % STAGE_NAMES.size())
 				_start_match(randi() % 2, randi() % 2)
 			else:
 				mode = "select"
@@ -800,8 +821,64 @@ func _update_select() -> void:
 		sel_done[1] = true
 	if sel_done[0] and sel_done[1]:
 		select_wait += 1
-		if select_wait > 45:
-			_start_match(sel[0], sel[1], sel_col[0], sel_col[1])
+		if select_wait > 30:
+			mode = "stage"
+			mode_t = 0
+			_set_zoom(Z_MAX)
+			_stage_preview(stage_cur)
+
+
+func _stage_wait() -> void:
+	if stage_thread != null:
+		var made: Array = stage_thread.wait_to_finish()
+		stage_objs[1] = made[0]
+		stage_objs[2] = made[1]
+		stage_thread = null
+
+
+func set_stage(i: int) -> void:
+	i = clampi(i, 0, STAGE_NAMES.size() - 1)
+	if i > 0:
+		_stage_wait()
+	stage_i = i
+	stage = stage_objs[i]
+
+
+## Shows the stage under the cursor; on RANDOM the stages take turns.
+func _stage_preview(cur: int) -> void:
+	set_stage(cur if cur < STAGE_NAMES.size() else mode_t / 40 % STAGE_NAMES.size())
+
+
+## Stage select: after the characters, for every offline match. The stage itself is the preview.
+func _update_stage_select() -> void:
+	mode_t += 1
+	stage.update()
+	cam_y = 0.0
+	cam.x = (STAGE_W - VIS_W) * (0.5 + 0.5 * sin(mode_t * 0.008))
+	var n := STAGE_NAMES.size() + 1
+	if gk["esc"] or gk["back"] or gk["padback"]:
+		# back to the last step of the character select
+		sfx.play("select")
+		mode = "select"
+		set_stage(0)
+		select_wait = 0
+		if vs_cpu and not training:
+			sel_done = [false, false]
+		elif training:
+			_sel_undo(1)
+		else:
+			_sel_undo(0)
+			_sel_undo(1)
+		return
+	var d := int(inputs[0]["right"] or inputs[1]["right"]) - int(inputs[0]["left"] or inputs[1]["left"])
+	if d != 0:
+		stage_cur = (stage_cur + d + n) % n
+		sfx.play("select")
+	_stage_preview(stage_cur)
+	if gk["enter"] or inputs[0]["p"] or inputs[1]["p"]:
+		sfx.play("confirm")
+		set_stage(stage_cur if stage_cur < STAGE_NAMES.size() else randi() % STAGE_NAMES.size())
+		_start_match(sel[0], sel[1], sel_col[0], sel_col[1])
 
 
 ## Steps one player's selection back. Returns false when there was nothing to undo.
@@ -1027,6 +1104,7 @@ func _net_to_select() -> void:
 	mode = "lan_select"
 	mode_t = 0
 	net_sel["ready"] = false
+	net_stage_step = false
 	net_sel["c"] = clampi(int(net_sel["c"]), 0, chars.size() - 1)
 	net_peer_sel = {}
 	net_msg = ""
@@ -1036,7 +1114,20 @@ func _net_to_select() -> void:
 
 func _update_net_select(ok: bool, back: bool) -> void:
 	var inp: Dictionary = inputs[0]
-	if not net_sel["ready"]:
+	if net_stage_step and not net_sel["ready"]:
+		var n := STAGE_NAMES.size() + 1
+		var sd := int(inp["right"] or inputs[1]["right"]) - int(inp["left"] or inputs[1]["left"])
+		if sd != 0:
+			stage_cur = (stage_cur + sd + n) % n
+			sfx.play("select")
+		if ok:
+			net_sel["ready"] = true
+			sfx.play("confirm")
+		elif back:
+			net_stage_step = false
+			sfx.play("select")
+			back = false
+	elif not net_sel["ready"]:
 		if inp["left"] or inp["right"] or inputs[1]["left"] or inputs[1]["right"]:
 			net_sel["c"] = (int(net_sel["c"]) + 1) % chars.size()
 			sfx.play("select")
@@ -1045,19 +1136,21 @@ func _update_net_select(ok: bool, back: bool) -> void:
 			net_sel["col"] = (int(net_sel["col"]) + d + COLORS) % COLORS
 			sfx.play("select")
 		if ok or (net_bot and mode_t == 30):
-			net_sel["ready"] = true
+			net_stage_step = net.side == 0 and not net_bot
+			net_sel["ready"] = not net_stage_step
 			sfx.play("confirm")
 	elif back:
 		net_sel["ready"] = false
 		sfx.play("select")
 		back = false
 	if back:
+		set_stage(0)
 		net.close()
 		mode = "lan"
 		net_msg = ""
 		return
 	if mode_t % 10 == 0:
-		net.send({"t": "sel", "c": net_sel["c"], "col": net_sel["col"], "ready": net_sel["ready"]})
+		net.send({"t": "sel", "c": net_sel["c"], "col": net_sel["col"], "ready": net_sel["ready"], "stage": stage_cur})
 	for d in net.inbox:
 		match str(d.get("t", "")):
 			"sel":
@@ -1075,7 +1168,15 @@ func _update_net_select(ok: bool, back: bool) -> void:
 		if c[0] == c[1] and col[0] == col[1]:
 			col[1] = (col[1] + 1) % COLORS   # same character and colour: player 2 takes the next colour
 		_net_start({"t": "start", "id": net_id + 1, "seed": randi(), "c": c, "col": col,
-			"rounds_idx": Config.rounds_idx, "time_idx": Config.time_idx})
+			"rounds_idx": Config.rounds_idx, "time_idx": Config.time_idx,
+			"stage": stage_cur if stage_cur < STAGE_NAMES.size() else randi() % STAGE_NAMES.size()})
+		return
+	_stage_preview(_net_stage())
+
+
+## The stage shown on the online character select: the host's cursor.
+func _net_stage() -> int:
+	return stage_cur if net.side == 0 else clampi(int(net_peer_sel.get("stage", 0)), 0, STAGE_NAMES.size())
 
 
 ## Both sides: start match d["id"] with the host's characters, colours, settings and seed.
@@ -1093,6 +1194,7 @@ func _net_start(d: Dictionary) -> void:
 	training = false
 	vs_cpu = true   # both keyboard halves control my fighter
 	paused = false
+	set_stage(int(d.get("stage", 0)))   # looks only, so a missing entry (an older version) is harmless
 	next_seed = int(d["seed"])
 	var c: Array = d["c"]
 	var col: Array = d["col"]
@@ -1119,6 +1221,7 @@ func _net_abort(msg: String) -> void:
 
 
 func _net_leave_match() -> void:
+	set_stage(0)
 	net_on = false
 	if net_cfg.size() == 2:
 		Config.rounds_idx = int(net_cfg[0])
@@ -1184,7 +1287,7 @@ func _net_end_menu() -> bool:
 	if net_end >= 0 and frame % 10 == 0:
 		net.send({"t": "end", "id": net_id, "c": net_end})
 	if net_bot and net_bot_done == 0 and mode_t > END_MENU_T + 20:
-		print("NET match %d seed %d" % [net_id, match_seed])
+		print("NET match %d seed %d stage %d" % [net_id, match_seed, stage_i])
 		net_bot_done = 1
 		print("NET RESULT side %d: %d frames, %s %d-%d %s, hp %.1f / %.1f, rollbacks %d (%d frames, max %d), waits %d, checks ok %d, desync at %d, ping %d ms" % [
 			net.side, net.cur, p1.data["name"], p1.wins, p2.wins, p2.data["name"], p1.hp, p2.hp,
@@ -1293,7 +1396,12 @@ func _draw_net_select() -> void:
 		draw_rect(Rect2(x - 30, 140, 60, 4), pal["belt"])
 		var ready: bool = d.get("ready", false)
 		Loc.draw_centered(self, x, 156, Loc.t("READY") if ready else Loc.t("SELECTING"), 2, Color(0.5, 1, 0.6) if ready else Color(0.75, 0.75, 0.8), OUTLINE)
-	Loc.draw_centered(self, W / 2.0, 222, Loc.t("A/D: CHARACTER   W/S: COLOR   J: READY   ESC: BACK"), 1, Color.WHITE, OUTLINE)
+	# the host's stage
+	var on: bool = net_stage_step and not net_sel["ready"]
+	var st := Loc.t("STAGE: %s") % _stage_label(_net_stage())
+	Loc.draw_centered(self, W / 2.0, 196, "< " + st + " >" if on else st, 1, Color(1, 0.9, 0.35) if on else Color(0.8, 0.8, 0.9), OUTLINE)
+	var hint := "A/D: STAGE   J: READY   ESC: BACK" if on else "A/D: CHARACTER   W/S: COLOR   J: READY   ESC: BACK"
+	Loc.draw_centered(self, W / 2.0, 222, Loc.t(hint), 1, Color.WHITE, OUTLINE)
 
 
 func _draw_net_hud() -> void:
@@ -1388,6 +1496,7 @@ func start_replay(d: Dictionary) -> void:
 	rp_f = 0
 	rp_paused = false
 	rp_fast = false
+	set_stage(int(d.get("stage", 0)))
 	next_seed = int(d.get("seed", 0))
 	var c: Array = d.get("c", [0, 1])
 	var col: Array = d.get("col", [0, 1])
@@ -1526,7 +1635,7 @@ func _start_match(c1: int, c2: int, col1: int = -1, col2: int = -1) -> void:
 	if rp_recording:
 		rp_frames = PackedByteArray()
 		rp_head = {"mode": "demo" if demo else ("cpu" if vs_cpu else "2p"), "c": [c1, c2], "col": [col1, col2],
-			"rounds_idx": Config.rounds_idx, "time_idx": Config.time_idx, "seed": match_seed,
+			"rounds_idx": Config.rounds_idx, "time_idx": Config.time_idx, "seed": match_seed, "stage": stage_i,
 			"skill": [ai[0].skill if ai[0] != null else -1.0, ai[1].skill if ai[1] != null else -1.0],
 			"date": Time.get_datetime_string_from_system().substr(5, 11).replace("T", " ").replace("-", "/")}
 	_start_round()
@@ -1761,6 +1870,7 @@ func _update_game_frame() -> void:
 			if demo:
 				var go: bool = gk["enter"] or inputs[0]["p"] or inputs[1]["p"]
 				if (mode_t > END_MENU_T and go) or mode_t > 300:
+					set_stage(randi() % STAGE_NAMES.size())
 					_start_match(randi() % 2, randi() % 2)
 					return
 			elif mode_t > END_MENU_T and _update_end_menu():
@@ -2470,8 +2580,8 @@ func _draw_world() -> void:
 	var cx := _snap(cam.x)
 	var cy := _snap(cam_y)
 	stage.draw(cv, cx * Z - sh.x, -cy * Z + sh.y, frame)
-	if mode in ["title", "options", "select", "replays"] or mode.begins_with("lan"):
-		_draw_petals(cv)
+	if mode in ["title", "options", "select", "stage", "replays"] or mode.begins_with("lan"):
+		_draw_weather(cv, cx, cy)
 		return
 	if freeze > 0:
 		cv.draw_rect(Rect2(0, 0, W, H), Color(0.0, 0.0, 0.05, 0.6))
@@ -2482,7 +2592,7 @@ func _draw_world() -> void:
 	if not _split_fg():
 		_draw_battle(cv, cx)
 	cv.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	_draw_petals(cv)
+	_draw_weather(cv, cx, cy)
 
 
 ## TIME STOP foreground (the `fg` node, above `gray_rect`): the same transform as _draw_world.
@@ -2521,6 +2631,9 @@ func _draw_scene() -> void:
 		return
 	if mode == "select":
 		_draw_select()
+		return
+	if mode == "stage":
+		_draw_stage_select()
 		return
 	if mode == "replays":
 		_draw_replays()
@@ -2643,6 +2756,12 @@ func _draw_effects(cv: CanvasItem, cx: float, shy: float) -> void:
 				var r := 6.0 + t * 3.0
 				cv.draw_arc(s, r, 0.0, TAU, 32, Color(1, 1, 0.8, 1.0 - t / 40.0), 3.0)
 				cv.draw_arc(s, r * 0.6, 0.0, TAU, 24, Color(1, 0.7, 0.3, 1.0 - t / 40.0), 2.0)
+
+
+## In front of the fighters: the stage's own weather, or the falling petals.
+func _draw_weather(cv: CanvasItem, cx: float, cy: float) -> void:
+	if not stage.draw_front(cv, cx * Z, -cy * Z, frame):
+		_draw_petals(cv)
 
 
 func _draw_petals(cv: CanvasItem) -> void:
@@ -3070,6 +3189,27 @@ func _sel_fighter(side: int):
 		sel_big[side] = f
 		sel_big_key[side] = key
 	return sel_big[side]
+
+
+func _stage_label(i: int) -> String:
+	return Loc.t(STAGE_NAMES[i] if i < STAGE_NAMES.size() else "RANDOM")
+
+
+## The stage fills the screen; the choices are slanted tabs along the bottom, like the character boxes.
+func _draw_stage_select() -> void:
+	draw_rect(Rect2(0, 0, W, 34), Color(0.04, 0.02, 0.08, 0.6))
+	Loc.draw_centered(self, W / 2.0, 10, Loc.t("SELECT THE STAGE"), 2, Color.WHITE, OUTLINE, gold_rows)
+	Loc.draw_centered(self, W / 2.0, 58, _stage_label(stage_cur), 3, Color.WHITE, OUTLINE)
+	draw_rect(Rect2(0, 212, W, H - 212), Color(0.04, 0.02, 0.08, 0.6))
+	var n := STAGE_NAMES.size() + 1
+	for i in n:
+		var on := i == stage_cur
+		var r := Rect2(W / 2.0 - n * 54.0 + i * 108.0 + 6.0, 220, 100, 24)
+		_draw_slant(r.grow(2), -8.0, OUTLINE)
+		_draw_slant(r, -8.0, Color(0.32, 0.2, 0.46, 0.95) if on else Color(0.12, 0.07, 0.18, 0.92),
+			Color(1, 0.85, 0.35) if on else Color(0.35, 0.3, 0.45), 2.0 if on else 1.0)
+		Loc.draw_centered(self, r.get_center().x - 4.0, 229, _stage_label(i), 1, Color(1, 0.9, 0.35) if on else Color(0.75, 0.72, 0.85), OUTLINE)
+	Loc.draw_centered(self, W / 2.0, 257, Loc.t("A/D: CHOOSE   J: OK   ESC: BACK"), 1, Color.WHITE, OUTLINE)
 
 
 func _draw_fighter_at(f, feet: Vector2, sc: float) -> void:
