@@ -401,7 +401,7 @@ func _upnp_work() -> void:
 	if r != UPNP.UPNP_RESULT_SUCCESS or u.get_gateway() == null or not u.get_gateway().is_valid_gateway():
 		upnp_err = "NO UPNP ROUTER FOUND"
 		return
-	if u.add_port_mapping(GAME_PORT, GAME_PORT, "DOT FIST", "UDP", 0) != UPNP.UPNP_RESULT_SUCCESS:
+	if u.add_port_mapping(GAME_PORT, GAME_PORT, "SIGRUN BOUT", "UDP", 0) != UPNP.UPNP_RESULT_SUCCESS:
 		upnp_err = "THE ROUTER REFUSED TO OPEN THE PORT"
 		return
 	_upnp = u

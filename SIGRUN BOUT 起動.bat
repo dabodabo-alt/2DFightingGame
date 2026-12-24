@@ -1,5 +1,5 @@
 @echo off
-rem DOT FIST launcher: double-click to play. Uses Godot 4.7.2 installed with winget.
+rem SIGRUN BOUT launcher: double-click to play. Uses Godot 4.7.2 installed with winget.
 set "GODOT=%LOCALAPPDATA%\Microsoft\WinGet\Packages\GodotEngine.GodotEngine_Microsoft.Winget.Source_8wekyb3d8bbwe\Godot_v4.7.2-stable_win64.exe"
 if not exist "%GODOT%" (
   for /f "delims=" %%G in ('where Godot_v4.7.2-stable_win64.exe 2^>nul') do set "GODOT=%%G"

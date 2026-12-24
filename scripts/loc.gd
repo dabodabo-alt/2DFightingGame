@@ -29,7 +29,7 @@ const T := {
 	"TRAINING": ["トレーニング", "트레이닝", "训练模式"],
 	"CPU VS CPU": ["CPU観戦", "CPU 관전", "电脑对战"],
 	"OPTIONS": ["オプション", "옵션", "设置"],
-	"- PIXEL FIGHTING ACTION -": ["- ピクセル格闘アクション -", "- 픽셀 격투 액션 -", "- 像素格斗动作 -"],
+	"- PIXEL FIGHTING ACTION -": ["- シグルーンバウト　ピクセル格闘アクション -", "- 픽셀 격투 액션 -", "- 像素格斗动作 -"],
 	"W/S: SELECT    J OR ENTER: START": ["W/S: 選択    J / ENTER: 決定", "W/S: 선택    J / ENTER: 결정", "W/S: 选择    J / ENTER: 确定"],
 	"DEMO - PRESS ENTER": ["デモ - ENTERで戻る", "데모 - ENTER로 돌아가기", "演示 - 按ENTER返回"],
 	# options

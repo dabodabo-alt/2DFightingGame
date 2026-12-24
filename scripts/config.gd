@@ -92,7 +92,23 @@ static func pad_name(b: int) -> String:
 	return names.get(b, "B" + str(b))
 
 
+## The game was called DOT FIST until 2026-12-24 and user:// follows the project name.
+## On the first launch under the new name, copy the old settings and replays (the old folder is left alone).
+static func import_old_data(old_dir := OS.get_user_data_dir().get_base_dir().path_join("DOT FIST"), new_dir := "user://") -> void:
+	var new_replays := new_dir.path_join("replays")
+	if FileAccess.file_exists(new_dir.path_join("settings.cfg")) or DirAccess.dir_exists_absolute(new_replays):
+		return
+	if FileAccess.file_exists(old_dir.path_join("settings.cfg")):
+		DirAccess.copy_absolute(old_dir.path_join("settings.cfg"), new_dir.path_join("settings.cfg"))
+	var old_replays := old_dir.path_join("replays")
+	if DirAccess.dir_exists_absolute(old_replays):
+		DirAccess.make_dir_recursive_absolute(new_replays)
+		for f in DirAccess.get_files_at(old_replays):
+			DirAccess.copy_absolute(old_replays.path_join(f), new_replays.path_join(f))
+
+
 static func load_all() -> void:
+	import_old_data()
 	var cf := ConfigFile.new()
 	if cf.load(SAVE_PATH) != OK:
 		return

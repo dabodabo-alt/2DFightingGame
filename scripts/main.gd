@@ -1,5 +1,5 @@
 extends Node2D
-## DOT FIST - game manager: menus, rounds, input, collisions, camera, effects and HUD.
+## SIGRUN BOUT - game manager: menus, rounds, input, collisions, camera, effects and HUD.
 
 const Fighter = preload("res://scripts/fighter.gd")
 const PF = preload("res://scripts/pixel_font.gd")
@@ -2888,7 +2888,7 @@ func _draw_pause() -> void:
 func _draw_title() -> void:
 	draw_rect(Rect2(0, 0, W, H), Color(0.05, 0.02, 0.1, 0.45))
 	var bob := roundf(sin(frame * 0.05) * 2.0)
-	Loc.draw_centered(self, W / 2.0, 30 + bob, "DOT FIST", 7, Color.WHITE, OUTLINE, gold_rows)
+	Loc.draw_centered(self, W / 2.0, 30 + bob, "SIGRUN BOUT", 6, Color.WHITE, OUTLINE, gold_rows)
 	if menu_page == "home":
 		Loc.draw_centered(self, W / 2.0, 88, Loc.t("- PIXEL FIGHTING ACTION -"), 1, Color(1, 0.7, 0.85), OUTLINE)
 	else:
