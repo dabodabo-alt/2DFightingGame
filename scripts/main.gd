@@ -541,6 +541,7 @@ func _physics_process(_delta: float) -> void:
 		return
 	if frame == 3 and music_on:
 		sfx.play_music()
+	sfx.want_tune(_stage_tune())
 	if gk["music"] and mode != "lan_code":   # M is a letter of the room code there
 		music_on = not music_on
 		if music_on:
@@ -826,6 +827,13 @@ func _update_select() -> void:
 			mode_t = 0
 			_set_zoom(Z_MAX)
 			_stage_preview(stage_cur)
+
+
+## The tune to play: the stage's own. While RANDOM shows the stages in turn, the tune stays as it is.
+func _stage_tune() -> int:
+	if (mode == "stage" and stage_cur == STAGE_NAMES.size()) or (mode == "lan_select" and _net_stage() == STAGE_NAMES.size()):
+		return sfx.tune
+	return stage_i
 
 
 func _stage_wait() -> void:

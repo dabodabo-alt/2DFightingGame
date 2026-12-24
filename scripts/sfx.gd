@@ -2,6 +2,7 @@ extends Node
 ## Chiptune sound effects and background music, synthesized at startup (no audio files needed).
 
 const RATE := 22050
+const Music = preload("res://scripts/music.gd")
 
 var players: Array[AudioStreamPlayer] = []
 var sounds := {}
@@ -19,13 +20,16 @@ func _ready() -> void:
 	bgm.volume_db = -13.0
 	add_child(bgm)
 	_build_sounds()
+	music_thread = Thread.new()
+	music_thread.start(func(): return [Music.new().render(1), Music.new().render(2)])
 
 
 ## Volume 0..10 (10 = the original mix, 0 = silent).
 func set_volumes(bgm_v: int, se_v: int) -> void:
 	for p in players:
 		p.volume_db = -4.0 + _vol_db(se_v)
-	bgm.volume_db = -13.0 + _vol_db(bgm_v)
+	bgm_db = -13.0 + _vol_db(bgm_v)
+	_apply_bgm_volume()
 
 
 func _vol_db(v: int) -> float:
@@ -76,15 +80,67 @@ func play(sound_name: String, pitch: float = 1.0) -> void:
 	p.play()
 
 
+## One tune per stage. The first is made when the music starts, the others on a thread after start-up.
+const FADE := 18              # frames to fade the old tune out
+var tunes: Array = [null, null, null]
+var tune := 0                 # the tune playing
+var bgm_db := -13.0
+var fade := 1.0
+var music_thread: Thread = null
+
+
 func play_music() -> void:
+	if tunes[0] == null:
+		tunes[0] = _build_bgm()
 	if bgm.stream == null:
-		bgm.stream = _build_bgm()
+		bgm.stream = tunes[tune]
 	if not bgm.playing:
 		bgm.play()
 
 
 func stop_music() -> void:
 	bgm.stop()
+
+
+## Called every frame with the tune the current stage wants: the old one fades out, then the new one starts.
+## A tune that is not ready yet is simply waited for while the old one keeps playing.
+func want_tune(t: int) -> void:
+	if music_thread != null and not music_thread.is_alive():
+		_take_tunes()
+	if t == tune:
+		if fade < 1.0:
+			fade = minf(1.0, fade + 2.0 / FADE)
+			_apply_bgm_volume()
+		return
+	if tunes[t] == null:
+		return
+	fade -= 1.0 / FADE
+	if fade <= 0.0 or not bgm.playing:
+		fade = 1.0
+		tune = t
+		var on := bgm.playing
+		bgm.stream = tunes[t]
+		if on:
+			bgm.play()
+	_apply_bgm_volume()
+
+
+func _apply_bgm_volume() -> void:
+	bgm.volume_db = bgm_db + linear_to_db(maxf(fade, 0.001))
+
+
+func _take_tunes() -> void:
+	var made: Array = music_thread.wait_to_finish()
+	music_thread = null
+	for i in 2:
+		tunes[i + 1] = _loop(made[i])
+
+
+func _exit_tree() -> void:
+	if music_thread != null:
+		Music.cancel = true
+		music_thread.wait_to_finish()
+		music_thread = null
 
 
 # ------------------------------------------------------------------ synthesis
@@ -94,15 +150,22 @@ func _wav(buf: PackedFloat32Array, loop: bool = false) -> AudioStreamWAV:
 	bytes.resize(buf.size() * 2)
 	for i in buf.size():
 		bytes.encode_s16(i * 2, int(clampf(buf[i], -1.0, 1.0) * 32000.0))
+	var w := _loop(bytes)
+	if not loop:
+		w.loop_mode = AudioStreamWAV.LOOP_DISABLED
+	return w
+
+
+## A looping stream of 16-bit mono samples.
+func _loop(bytes: PackedByteArray) -> AudioStreamWAV:
 	var w := AudioStreamWAV.new()
 	w.format = AudioStreamWAV.FORMAT_16_BITS
 	w.mix_rate = RATE
 	w.stereo = false
 	w.data = bytes
-	if loop:
-		w.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		w.loop_begin = 0
-		w.loop_end = buf.size()
+	w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	w.loop_begin = 0
+	w.loop_end = bytes.size() / 2
 	return w
 
 

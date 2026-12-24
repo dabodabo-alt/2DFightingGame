@@ -24,7 +24,8 @@
 - `scripts/training.gd` トレーニング（ダミー、HP回復、ダメージ表示、入力履歴、フレームメーター、当たり判定表示、設定メニュー）
 - `scripts/stage.gd` 背景（空・山・五重塔・鳥居・観客・提灯・床）。静止部分は2倍解像度で事前生成
 - `scripts/stage_layers.gd` 追加ステージの共通部品（stage.gd を継承）。`scripts/stage_fjord.gd` 氷の入り江、`scripts/stage_neon.gd` ネオン街の屋上
-- `scripts/sfx.gd` 効果音と BGM の合成
+- `scripts/sfx.gd` 効果音と BGM の合成（山寺の曲）と再生
+- `scripts/music.gd` 追加ステージの曲（氷の入り江・ネオン街の屋上）の作曲データと合成
 - `scripts/replay.gd` リプレイの保存・読み込み（記録と再生の進行は main.gd）
 - `scripts/snapshot.gd` オブジェクトの変数をまとめて保存・復元（巻き戻し用）
 - `scripts/netplay.gd` オンライン対戦（ルームマッチ）の通信とロールバックの進行（UPnP・ルームコードも）
@@ -144,6 +145,8 @@
   追加ステージは起動時に `stage_thread` で絵を作り（計約0.35秒）、使うときに `_stage_wait()` で受け取る。`_build()` はスレッドで動くので Image だけを作り、テクスチャは最初の `draw` の `_upload()` で作る。動く部分は `frame` から計算し、状態も乱数も持たない（巻き戻しでちらつかない）。`draw_front()` が手前の天気（雪・雨）、false なら main の花びら。
   選択画面は mode "stage"（`_update_stage_select` / `_draw_stage_select`、`stage_cur` 3 = RANDOM、背景がプレビュー）。キャラ選択の後に入り、試合開始は必ず `set_stage()` → `_start_match()`。再戦は同じステージ、タイトル（`_to_menu`）は 0 に戻す、CPU観戦は毎試合ランダム。リプレイは `rp_head["stage"]`（ない古いものは 0）。オンラインはホストが READY の前に選び（`net_stage_step`）、"sel" と "start" に "stage" を入れる（なければ 0 なので `PROTO` は変えていない）。
   追加するとき: stage_layers.gd を継承して `_build` / `draw` を書き、`STAGE_NAMES`・`stage_objs`・`stage_thread` と loc.gd に足す。起動オプション `--stage=0〜3`。テスト `test_stage` / `shot_stage`。stage_layers / fjord / neon はライト版と同じファイル
+- ステージごとの BGM（2026-12-24 ユーザー依頼）: 曲番号＝ステージ番号。1（music.gd `_fjord`）は D ドリアン・6/8・118BPM・24小節、2（`_neon`）は E マイナー・138BPM・16小節。`LOUDNESS` で音量をそろえ、余韻とエコーは先頭に回り込ませてループをつなぐ。
+  合成は約7秒かかるので起動時に sfx の `music_thread` で行う（終了時は `Music.cancel` で打ち切り）。main が毎フレーム `sfx.want_tune(_stage_tune())` を呼び、変わったら `FADE`(18F) で消してから次の曲。まだできていなければ前の曲のまま待つ。RANDOM のプレビュー中は曲を変えない。テスト `test_music`（`-- --wav` で tests/shots/ に3曲を書き出し）
 - 試合用の乱数（2026-12-20、オンライン準備）: main の `sim_rng`（試合開始 `_start_match` で `match_seed` をシードに。`next_seed` >= 0 ならその値＝リプレイ・テスト用）。試合に影響する乱数（ai.gd の `rng`、training.gd の `rng`、CPU・ダミーの投げ抜け）は必ず `sim_rng` を使う。画面揺れ・エフェクト・花びら・音などの見た目は従来のグローバル `randf()`。**試合に影響する処理にグローバルの randf/randi を使わない**。確認は `tests/test_determinism`（全行 first diff = -1）
 - 10ビット入力（2026-12-20、オンライン準備）: main `IN_BITS`（l r u d lp mp hp lk mk hk）。`_poll` が `_raw()` を `pack_input()` で `in_bits[i]` にし、キャラ用の項目（x, y, 6ボタンの押した瞬間, srhold, special）は `unpack_input(in_bits, prev_bits)` で作る（メニュー用の p / b / up 等はそのまま `inputs[i]` に追加）。リプレイ・オンラインはこの10ビットを記録・送信する。テストは従来どおり `main.inputs` を直接書いてよい。確認は `tests/test_inputbits`
 - リプレイ（2026-12-20 ユーザー依頼）: scripts/replay.gd。VS CPU / VS 2P / CPU VS CPU の試合を `_start_match` で記録開始（`rp_recording`、`rp_head`＝キャラ・色・ROUNDS/TIME の idx・`match_seed`・CPU の skill）、`_update_game` の `_rp_frame()`（一時停止の処理の後、`mode_t += 1` の前）で毎ゲームフレーム、人間側がキャラに渡す入力を `Replay.pack_sim`（11ビット：方向4・6ボタンの押した瞬間・srhold）で `rp_frames` に2バイトずつ追加。`"matchend"` になった瞬間に `_rp_save()` で user://replays に JSON（frames は zstd＋base64）。最新10試合＋デモ2試合を残す（`KEEP` / `KEEP_DEMO`）。起動オプション付き（--demo 等）は user://debug_replays、テストは `Replay.DIR` を変える。
