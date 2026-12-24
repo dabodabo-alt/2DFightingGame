@@ -45,6 +45,7 @@ CPU の行動回数を数える行（`SRCPU`、`CPU vs fireball` など）は乱
 | test_priA | 4Fのジャンプ移行、カウンター、受け身・前転・後転、ロールキャッチ、記録 |
 | test_priB | リバーサル、開始位置、ラウンド・時間の設定、キー設定、CPUレベル |
 | test_sep | 最大距離の制限とカメラ |
+| test_corner | 画面端の相手への前ジャンプで左右が入れ替わらないか（S＝そのまま、X＝入れ替わり、かっこ内は相手が動いた距離） |
 | test_carry | ゲージの持ち越し（ラウンド間・トレーニング） |
 | test_guard / test_jg / test_level / test_cross / test_crosscombo | ガード、ジャストガード、上中下段、めくり、めくり後のコンボ |
 | test_risewin / test_throwtech / test_airhit | 受け身の入力猶予、投げ抜け、空中ヒット（エアリセット） |

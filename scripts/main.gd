@@ -30,6 +30,7 @@ const EDGE := 22.0
 ## Max distance between the fighters: at the widest zoom (Z_MIN) both stand right at the screen edges.
 ## A fighter who keeps backing off stops at the edge; the opponent is never dragged along.
 const MAX_SEP := W / Z_MIN - EDGE * 2.0
+const CORNER_TOP := 68.0  # height at which a jumper may hang right above a cornered opponent (_hold_corner_side)
 const MIN_SEP := 24.0
 const DOWN_PUSH_RATE := 0.45   # pushing a downed fighter moves at 45% of the pusher's walk speed
 const LINK_LENIENCY := 1       # extra hitstun frames on grounded normals (makes links 1 frame easier on hit)
@@ -1748,6 +1749,7 @@ func _update_game_frame() -> void:
 	_check_roll_catch()
 	_handle_events(p1)
 	_handle_events(p2)
+	_hold_corner_side(prev_x)
 	_push_apart(prev_x)
 	_update_projectiles()
 	_check_throws()
@@ -1949,6 +1951,34 @@ func _rolling_through() -> bool:
 
 func _in_throw_anim() -> bool:
 	return p1.state == "throw" or p1.state == "thrown" or p2.state == "throw" or p2.state == "thrown"
+
+
+## Jumping at a cornered opponent: with less than a body's width (MIN_SEP) between them and the wall there is
+## nowhere to land behind them, so the jumper stays in front instead of swapping sides and shoving them out.
+## Only the jumper's own movement is stopped: an opponent who moves out of the corner can still get past.
+## prev_x = both fighters' x before this frame's step.
+func _hold_corner_side(prev_x: Array) -> void:
+	if _in_throw_anim() or _rolling_through():
+		return
+	for i in 2:
+		var a = fighters[i]
+		var v = fighters[1 - i]
+		if not a.airborne:
+			continue
+		var side := signf(float(prev_x[1 - i]) - float(prev_x[i]))   # +1: the opponent is on the right
+		if side == 0.0 or (v.pos.x - float(prev_x[1 - i])) * side < -0.01:
+			continue
+		var room: float = STAGE_W - WALL - v.pos.x if side > 0.0 else v.pos.x - WALL
+		if room >= MIN_SEP:
+			continue
+		# The gap opens up from 0 (high above) to MIN_SEP as the jumper comes down, so they slide down the front.
+		# Once the bodies can touch (46), _push_apart does the rest and only the side has to be kept.
+		var h := absf(a.pos.y - v.pos.y)
+		var need := 0.5
+		if h > 46.0:
+			need = maxf(0.5, MIN_SEP * clampf((CORNER_TOP - h) / (CORNER_TOP - 46.0), 0.0, 1.0))
+		if (v.pos.x - a.pos.x) * side < need:
+			a.pos.x = v.pos.x - side * need
 
 
 ## Push boxes. They stay solid while a fighter is knocked down, so walking into a downed
