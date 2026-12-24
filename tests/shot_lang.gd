@@ -47,7 +47,8 @@ func _process(_d: float) -> bool:
 				main.kc.idx = 6
 			"title":
 				main.mode = "title"
-				main.menu_idx = 4
+				main.menu_page = "home"
+				main.menu_idx = 0
 			"options":
 				main.mode = "options"
 				main.opt_idx = 4

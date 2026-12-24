@@ -65,13 +65,24 @@ var demo := false
 var training := false
 var tr = Training.new()
 var cmdlist = CmdList.new()   # COMMAND LIST screen, opened from the training settings menu
+# title menu (2026-12-24): "home" branches into sub menus; leaving a screen returns to the page it was opened from
+const MENUS := {
+	"home": ["BATTLE", "TRAINING", "OPTIONS"],
+	"battle": ["OFFLINE", "ONLINE", "BACK"],
+	"offline": ["VS CPU", "VS 2P", "CPU VS CPU", "BACK"],
+	"training": ["TRAINING", "COMBO DOJO", "REPLAY", "BACK"],
+}
+const MENU_PARENT := {"battle": "home", "offline": "battle", "training": "home"}
+const MENU_HEAD := {"battle": "BATTLE", "offline": "OFFLINE", "training": "TRAINING"}
+const MENU_SOON := ["COMBO DOJO"]   # planned, cannot be opened yet
+var menu_page := "home"
 var menu_idx := 0
+var menu_pos := {}         # page -> the row the cursor was on when it was left
 # after a match (VS CPU / VS 2P): 0 REMATCH, 1 CHARACTER SELECT, 2 TITLE
 const END_ITEMS := ["REMATCH", "CHARACTER SELECT", "TITLE"]
 const END_MENU_T := 90   # frames after "matchend" before the menu takes input
 var end_idx := 0
 # replays (scripts/replay.gd): every VS CPU / VS 2P / CPU VS CPU match is recorded and saved when it ends
-const TITLE_ITEMS := ["VS CPU", "VS 2P", "ONLINE", "TRAINING", "CPU VS CPU", "REPLAY", "OPTIONS"]
 const RP_END_T := 180      # playback returns to the list this many frames after "matchend"
 var rp_recording := false  # the current match is being recorded
 var rp_head := {}          # settings of the match being recorded / played
@@ -565,41 +576,74 @@ func _update_title() -> void:
 	cam_y = 0.0
 	var up: bool = inputs[0]["up"] or inputs[1]["up"]
 	var dn: bool = inputs[0]["down"] or inputs[1]["down"]
-	var n := TITLE_ITEMS.size()
+	var items: Array = MENUS[menu_page]
+	var n := items.size()
 	if up:
 		menu_idx = (menu_idx + n - 1) % n
 		sfx.play("select")
 	if dn:
 		menu_idx = (menu_idx + 1) % n
 		sfx.play("select")
+	if (gk["esc"] or gk["back"] or gk["padback"]) and menu_page != "home":
+		sfx.play("select")
+		_to_menu(MENU_PARENT[menu_page])
+		return
 	if gk["enter"] or inputs[0]["p"] or inputs[1]["p"]:
-		sfx.play("confirm")
-		if TITLE_ITEMS[menu_idx] == "OPTIONS":
+		_menu_confirm(items[menu_idx])
+
+
+## Shows a page of the title menu with the cursor where it was left (or on its first row).
+func _to_menu(page: String, first := false) -> void:
+	if mode == "title":
+		menu_pos[menu_page] = menu_idx
+	mode = "title"
+	training = false
+	demo = false
+	menu_page = page
+	menu_idx = 0 if first else int(menu_pos.get(page, 0))
+
+
+func _menu_confirm(item: String) -> void:
+	if item in MENU_SOON:
+		sfx.play("select")
+		return
+	if item == "BACK":
+		sfx.play("select")
+		_to_menu(MENU_PARENT[menu_page])
+		return
+	sfx.play("confirm")
+	if menu_page == "home" and item in ["BATTLE", "TRAINING"]:
+		_to_menu(item.to_lower(), true)
+		return
+	if item == "OFFLINE":
+		_to_menu("offline", true)
+		return
+	menu_pos[menu_page] = menu_idx
+	match item:
+		"OPTIONS":
 			mode = "options"
 			opt_idx = 0
-			return
-		if TITLE_ITEMS[menu_idx] == "REPLAY":
+		"REPLAY":
 			_open_replays()
-			return
-		if TITLE_ITEMS[menu_idx] == "ONLINE":
+		"ONLINE":
 			mode = "lan"
 			net_idx = 0
 			net_msg = ""
-			return
-		vs_cpu = TITLE_ITEMS[menu_idx] != "VS 2P"
-		training = TITLE_ITEMS[menu_idx] == "TRAINING"
-		demo = TITLE_ITEMS[menu_idx] == "CPU VS CPU"
-		if demo:
-			_start_match(randi() % 2, randi() % 2)
-		else:
-			mode = "select"
-			mode_t = 0
-			sel = [0, 1]
-			sel_done = [false, false]
-			sel_step = [0, 0]
-			sel_col = [0, 1]
-			sel_row = 0
-			select_wait = 0
+		_:
+			vs_cpu = item != "VS 2P"
+			training = item == "TRAINING"
+			demo = item == "CPU VS CPU"
+			if demo:
+				_start_match(randi() % 2, randi() % 2)
+			else:
+				mode = "select"
+				mode_t = 0
+				sel = [0, 1]
+				sel_done = [false, false]
+				sel_step = [0, 0]
+				sel_col = [0, 1]
+				sel_row = 0
+				select_wait = 0
 
 
 ## OPTIONS rows (left / right changes the value). Saved to user://settings.cfg when leaving.
@@ -622,7 +666,7 @@ func _update_options() -> void:
 	if gk["esc"] or gk["back"] or gk["padback"] or (row == "BACK" and ok):
 		Config.save_all()
 		sfx.play("confirm")
-		mode = "title"
+		_to_menu("home")
 		return
 	if row == "KEY CONFIG":
 		if ok:
@@ -693,7 +737,7 @@ func _update_select() -> void:
 			if back_key:
 				undone = _sel_undo(0) or _sel_undo(1)
 		if not undone:
-			mode = "title"
+			_to_menu("training" if training else "offline")
 			return
 		select_wait = 0
 		sfx.play("select")
@@ -925,7 +969,7 @@ func _update_lan() -> void:
 				sfx.play("select")
 			if back or (ok and LAN_ITEMS[net_idx] == "BACK"):
 				sfx.play("select")
-				mode = "title"
+				_to_menu("battle")
 			elif ok and LAN_ITEMS[net_idx] == "CREATE ROOM":
 				sfx.play("confirm")
 				if net.host():
@@ -1311,12 +1355,12 @@ func _update_replays() -> void:
 	stage.update()
 	if gk["esc"] or gk["back"] or gk["padback"]:
 		sfx.play("select")
-		mode = "title"
+		_to_menu("training")
 		return
 	var n := rp_list.size()
 	if n == 0:
 		if gk["enter"] or inputs[0]["p"] or inputs[1]["p"]:
-			mode = "title"
+			_to_menu("training")
 		return
 	if inputs[0]["up"] or inputs[1]["up"]:
 		rp_idx = (rp_idx + n - 1) % n
@@ -1435,7 +1479,7 @@ func _to_title() -> void:
 		_rp_restore_config()
 	rp_on = false
 	rp_recording = false
-	mode = "title"
+	_to_menu("home")
 	demo = false
 	training = false
 	vs_cpu = true
@@ -2845,18 +2889,27 @@ func _draw_title() -> void:
 	draw_rect(Rect2(0, 0, W, H), Color(0.05, 0.02, 0.1, 0.45))
 	var bob := roundf(sin(frame * 0.05) * 2.0)
 	Loc.draw_centered(self, W / 2.0, 30 + bob, "DOT FIST", 7, Color.WHITE, OUTLINE, gold_rows)
-	Loc.draw_centered(self, W / 2.0, 88, Loc.t("- PIXEL FIGHTING ACTION -"), 1, Color(1, 0.7, 0.85), OUTLINE)
-	var items := TITLE_ITEMS
+	if menu_page == "home":
+		Loc.draw_centered(self, W / 2.0, 88, Loc.t("- PIXEL FIGHTING ACTION -"), 1, Color(1, 0.7, 0.85), OUTLINE)
+	else:
+		Loc.draw_centered(self, W / 2.0, 88, "- " + Loc.t(MENU_HEAD[menu_page]) + " -", 1, Color(1, 0.7, 0.85), OUTLINE)
+	var items: Array = MENUS[menu_page]
 	for i in items.size():
-		var y := 97.0 + i * 14.0
+		var y := 112.0 + i * 19.0
 		var on := i == menu_idx
+		var soon: bool = items[i] in MENU_SOON
 		var col := Color(1, 0.9, 0.3) if on else Color(0.75, 0.7, 0.85)
+		if soon:
+			col = Color(0.72, 0.68, 0.5) if on else Color(0.48, 0.45, 0.56)
 		var label: String = Loc.t(items[i])
+		var tw := Loc.text_width(label, 2)
 		Loc.draw_centered(self, W / 2.0, y, label, 2, col, OUTLINE)
+		if soon:
+			Loc.draw_text(self, Vector2(W / 2.0 + tw / 2.0 + 10, y + 4), Loc.t("COMING SOON"), 1, Color(1, 0.95, 0.8), OUTLINE)
 		if on and frame % 30 < 20:
-			var tw := Loc.text_width(label, 2)
 			Loc.draw_text(self, Vector2(W / 2.0 - tw / 2.0 - 18, y), ">", 2, col, OUTLINE)
-	Loc.draw_centered(self, W / 2.0, 198, Loc.t("W/S: SELECT    J OR ENTER: START"), 1, Color.WHITE, OUTLINE)
+	var hint := "W/S: SELECT    J OR ENTER: START" if menu_page == "home" else "W/S: SELECT    J OR ENTER: START    ESC: BACK"
+	Loc.draw_centered(self, W / 2.0, 200, Loc.t(hint), 1, Color.WHITE, OUTLINE)
 
 
 func _draw_options() -> void:

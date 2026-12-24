@@ -53,6 +53,7 @@ CPU の行動回数を数える行（`SRCPU`、`CPU vs fireball` など）は乱
 | test_subrev / test_srhold / test_srreach / test_srcpu | リセットストライク（フレーム・入力・リーチ・CPU） |
 | test_qstep / test_qsframes | ファントムステップ（入力・無敵・すり抜け・1Fごとのフレーム） |
 | test_ts | タイムストップ（入力・停止時間・キャンセル・ダメージ・投げ） |
+| test_menu / shot_title | タイトルの階層メニュー（対戦／トレーニング／オプション）の行き先と戻り先。shot_title は4ページ×4言語（`title_<言語>_<ページ>.png`） |
 | test_select | キャラ選択の手順（キャラ→カラー→ボタン確認）、戻る、同キャラの色かぶり防止、トレーニングのダミー |
 | test_repeat / test_poll / test_revlabel | メニューの長押し、入力の読み取り、リバーサル表示 |
 | test_rollback | 状態の保存と巻き戻し（毎フレーム8F戻してやり直しても試合が変わらないか、効果音が二重に鳴らないか、2P の入力が4F遅れて届く予測＋修正でも本来の試合になるか、保存・復元の時間とサイズ） |

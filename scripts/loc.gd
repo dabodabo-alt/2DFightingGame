@@ -18,6 +18,12 @@ const FONT_NAMES := [
 ## English key -> [Japanese, Korean, Chinese]
 const T := {
 	# title
+	"BATTLE": ["対戦", "대전", "对战"],
+	"OFFLINE": ["オフライン対戦", "오프라인 대전", "离线对战"],
+	"COMBO DOJO": ["コンボ道場", "콤보 도장", "连段道场"],
+	"COMING SOON": ["今後実装予定", "추후 구현 예정", "敬请期待"],
+	"W/S: SELECT    J OR ENTER: START    ESC: BACK": ["W/S: 選択    J / ENTER: 決定    ESC: 戻る",
+		"W/S: 선택    J / ENTER: 결정    ESC: 뒤로", "W/S: 选择    J / ENTER: 确定    ESC: 返回"],
 	"VS CPU": ["CPU対戦", "CPU 대전", "人机对战"],
 	"VS 2P": ["2P対戦", "2P 대전", "双人对战"],
 	"TRAINING": ["トレーニング", "트레이닝", "训练模式"],

@@ -22,7 +22,8 @@ func _process(_d: float) -> bool:
 			Replay.save({"mode": r[0], "c": [0, 1], "col": [0, 1], "rounds_idx": 1, "time_idx": 2, "seed": 5 + i,
 				"skill": [0.65, 0.65], "names": [r[1], r[2]], "wins": [r[3], r[4]], "date": "12/20 1%d:2%d" % [i, i]}, PackedByteArray())
 		Loc.lang = 1
-		main.menu_idx = 4
+		main.menu_page = "training"
+		main.menu_idx = 2
 	if n == 20:
 		_shot("replay_title_ja")
 		main._open_replays()
