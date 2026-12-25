@@ -402,28 +402,41 @@ func draw(ci: CanvasItem, cam_x: float, cam_y: float, frame: int) -> void:
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
+var _curtains := {}   # phase -> [step, points, colours] of `_aurora`
+var _curtain_idx := PackedInt32Array()
+
 ## A curtain of light: bright lower hem, long rays fading upwards, slowly folding.
 func _aurora(ci: CanvasItem, dy: float, frame: int, y: float, h: float, hem: Color, top: Color, ph: float, a: float) -> void:
+	# it folds slowly: a new shape every 3 frames is enough (the two curtains take turns), the camera height is live
+	var step := (frame + int(ph)) / 3
+	var old: Array = _curtains.get(ph, [])
+	if not old.is_empty() and old[0] == step:
+		RenderingServer.canvas_item_add_triangle_array(ci.get_canvas_item(), _curtain_idx, Transform2D(0.0, Vector2(0.0, dy)) * (old[1] as PackedVector2Array), old[2])
+		return
+	var n := 97
+	if _curtain_idx.is_empty():
+		for i in range(1, n):
+			var b := (i - 1) * 4
+			for k in 3:
+				_curtain_idx.append_array([b + k, b + k + 1, b + k + 5, b + k, b + k + 5, b + k + 4])
 	var pts := PackedVector2Array()
 	var cols := PackedColorArray()
-	var idx := PackedInt32Array()
-	var t := frame * 0.006 + ph
-	var n := 97
+	var hem0 := Color(hem, 0.0)
+	var top0 := Color(top, 0.0)
+	var mid := hem.lerp(top, 0.5)
+	var t := step * 3 * 0.006 + ph
 	for i in n:
 		var u := i / float(n - 1)
 		var x := u * (W + 20.0) - 10.0
-		var hy := y + dy + 17.0 * sin(u * 5.2 + t) + 7.0 * sin(u * 13.0 - t * 1.7) + 2.0 * sin(u * 31.0 + t * 2.3)
+		var hy := y + 17.0 * sin(u * 5.2 + t) + 7.0 * sin(u * 13.0 - t * 1.7) + 2.0 * sin(u * 31.0 + t * 2.3)
 		var ray := 0.62 + 0.25 * sin(u * 47.0 + t * 3.1) + 0.13 * sin(u * 111.0 - t * 4.0)
 		var env := clampf(0.55 + 0.55 * sin(u * 4.1 - t * 0.8 + ph), 0.05, 1.0)
 		var al := a * ray * env
 		var hh := h * (0.7 + 0.4 * ray)
 		pts.append_array([Vector2(x, hy + 7.0), Vector2(x, hy), Vector2(x, hy - hh * 0.4), Vector2(x - 6.0, hy - hh)])
-		cols.append_array([Color(hem, 0.0), Color(hem, al), Color(hem.lerp(top, 0.5), al * 0.5), Color(top, 0.0)])
-		if i > 0:
-			var b := (i - 1) * 4
-			for k in 3:
-				idx.append_array([b + k, b + k + 1, b + k + 5, b + k, b + k + 5, b + k + 4])
-	RenderingServer.canvas_item_add_triangle_array(ci.get_canvas_item(), idx, pts, cols)
+		cols.append_array([hem0, Color(hem, al), Color(mid, al * 0.5), top0])
+	_curtains[ph] = [step, pts, cols]
+	RenderingServer.canvas_item_add_triangle_array(ci.get_canvas_item(), _curtain_idx, Transform2D(0.0, Vector2(0.0, dy)) * pts, cols)
 
 
 func _flame(ci: CanvasItem, o: Vector2, frame: int, sd: int) -> void:

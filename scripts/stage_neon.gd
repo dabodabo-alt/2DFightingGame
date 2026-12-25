@@ -23,6 +23,14 @@ const COLS := [Color("38e8f8"), Color("ff3f9c"), Color("9a5cff"), Color("b8f84a"
 
 
 func _build() -> void:
+	for k in 2:   # light trail of a flying car: thins out and fades
+		var img := Image.create_empty(64, 9, false, Image.FORMAT_RGBA8)
+		for x in 64:
+			var u := (x + 0.5) / 64.0
+			for y in 9:
+				if absf(y - 4.0) <= 4.5 * (1.0 - u):
+					img.set_pixel(x if k == 0 else 63 - x, y, Color(1, 1, 1, 0.75 * (1.0 - u)))
+		layers[["tail_r", "tail_l"][k]] = img
 	_build_sky_img()
 	_build_skyline()
 	_build_towers()
@@ -333,13 +341,18 @@ func draw(ci: CanvasItem, cam_x: float, cam_y: float, frame: int) -> void:
 	_draw_rows(ci, cam_x)
 	_reflections(ci, cam_x, frame)
 	# rain hitting the floor
+	if _drops.is_empty():
+		_drops.resize(26)
+		_drops.fill(Vector3(-1, 0, 0))
 	for k in 26:
 		var life := 16
 		var t := (frame + k * 7) % life
 		var n := (frame + k * 7) / life * 53 + k * 17
-		var y := FLOOR_TOP + 3.0 + _hash(n + 1) * (H - FLOOR_TOP - 5.0)
+		if _drops[k].x != n:   # a new drop: pick its place
+			_drops[k] = Vector3(n, _hash(n) * 520.0, FLOOR_TOP + 3.0 + _hash(n + 1) * (H - FLOOR_TOP - 5.0))
+		var y := _drops[k].z
 		var par := 0.9 + 0.2 * (y - FLOOR_TOP) / float(H - FLOOR_TOP)
-		var x := fposmod(_hash(n) * 520.0 - cam_x * par, 520.0) - 20.0
+		var x := fposmod(_drops[k].y - cam_x * par, 520.0) - 20.0
 		var r := 1.0 + t * 0.35
 		var a := 0.5 * (1.0 - t / float(life))
 		ci.draw_rect(Rect2(_px(x - r), _px(y), r * 2.0, 0.5), Color(0.75, 0.85, 1.0, a))
@@ -362,8 +375,8 @@ func _traffic(ci: CanvasItem, cam_x: float, cam_y: float, frame: int) -> void:
 		var c: Color = [Color("ff5a70"), Color("ffe0a8"), CYAN][i % 3]
 		var tail := -dir
 		var a := Vector2(x + tail * len * 0.5, y + 0.5)
-		ci.draw_polygon(PackedVector2Array([a, a + Vector2(tail * (14.0 + lane * 6.0), 0.75), a + Vector2(0, 1.5)]),
-			PackedColorArray([Color(c, 0.75), Color(c, 0.0), Color(c, 0.75)]))
+		var tl := 14.0 + lane * 6.0
+		ci.draw_texture_rect(layers["tail_r" if tail > 0.0 else "tail_l"], Rect2(a.x if tail > 0.0 else a.x - tl, a.y, tl, 1.5), false, c)
 		ci.draw_rect(Rect2(x - len * 0.5, y, len, 2.0), Color("0e0a22"))
 		ci.draw_rect(Rect2(x - len * 0.25, y - 1.0, len * 0.5, 1.0), Color("3c5c90"))
 		ci.draw_rect(Rect2(x + dir * len * 0.5 - 0.5, y + 0.5, 1.0, 1.0), Color("fff6d8"))
@@ -423,29 +436,66 @@ func _draw_signs(ci: CanvasItem, cam_x: float, cam_y: float, frame: int) -> void
 			Rect2((r.position - Vector2(X0, 0)) * S, r.size * S), Color(1, 1, 1, l))
 
 
-## Smeared mirror images of the lights on the wet floor.
+## Smeared mirror images of the lights on the wet floor. All lights together are one mesh.
 func _reflections(ci: CanvasItem, cam_x: float, frame: int) -> void:
-	for i in SIGNS.size():
-		var r := _sign_rect(i)
-		_smear(ci, r.get_center().x - cam_x * 0.5, r.size.x * 0.8, Color(COLS[SIGNS[i][4]], 0.36 * _sign_light(i, frame)), 38.0, frame, i)
-	_smear(ci, SCREEN.get_center().x - cam_x * 0.5, 44.0, Color(0.5, 0.6, 1.0, 0.16), 30.0, frame, 9)
-	var k := 0
-	for px in [28.0, 262.0, 496.0, 730.0]:
-		var c: Color = [PINK, CYAN][k % 2]
-		_smear(ci, float(px) - cam_x * 0.9, 8.0, Color(c, 0.6), 46.0, frame, 20 + k)
-		k += 1
+	if _smears.is_empty():
+		for i in SIGNS.size():
+			var r := _sign_rect(i)
+			_add_smear(r.get_center().x, 0.5, r.size.x * 0.8, Color(COLS[SIGNS[i][4]], 0.36), 38.0, i, i)
+		_add_smear(SCREEN.get_center().x, 0.5, 44.0, Color(0.5, 0.6, 1.0, 0.16), 30.0, 9, -1)
+		var k := 0
+		for px in [28.0, 262.0, 496.0, 730.0]:
+			_add_smear(px, 0.9, 8.0, Color([PINK, CYAN][k % 2], 0.6), 46.0, 20 + k, -1)
+			k += 1
+	var pts := PackedVector2Array()
+	var cols := PackedColorArray()
+	for m in _smears:
+		_ripple(m, frame)
+		pts.append_array(Transform2D(0.0, Vector2(_px(float(m["x"]) - cam_x * float(m["par"])), 0.0)) * (m["pts"] as PackedVector2Array))
+		cols.append_array(m["cols"])
+	RenderingServer.canvas_item_add_triangle_array(ci.get_canvas_item(), _smear_idx, pts, cols)
 	_fade(ci, Rect2(0, FLOOR_TOP, W, 9), Color(CYAN, 0.24), Color(CYAN, 0.0))
 
 
-func _smear(ci: CanvasItem, x: float, w: float, c: Color, h: float, frame: int, sd: int) -> void:
-	if x < -60.0 or x > W + 60.0:
-		return
+var _drops: Array[Vector3] = []   # rain on the floor: drop number, x, y
+var _smears: Array = []           # one Dictionary per light
+var _smear_idx := PackedInt32Array()
+
+
+## A light at `x` (scrolling at `par`), `w` wide and `h` deep; `sign_i` >= 0: flickers with that sign.
+func _add_smear(x: float, par: float, w: float, c: Color, h: float, sd: int, sign_i: int) -> void:
 	var n := int(h / 2.0)
 	for k in n:
+		var b := _smear_idx.size() / 6 * 4
+		_smear_idx.append_array([b, b + 1, b + 2, b, b + 2, b + 3])
+	_smears.append({"x": x, "par": par, "w": w, "col": c, "n": n, "sd": sd, "sign": sign_i, "step": -1, "pts": null, "cols": null})
+
+
+## New ripples every 3 frames (the lights take turns).
+func _ripple(m: Dictionary, frame: int) -> void:
+	var sd: int = m["sd"]
+	var step := (frame + sd) / 3
+	if m["step"] == step:
+		return
+	m["step"] = step
+	var f := step * 3 - sd
+	var n: int = m["n"]
+	var w: float = m["w"]
+	var c: Color = m["col"]
+	var alpha := c.a * (_sign_light(m["sign"], maxi(f, 0)) if m["sign"] >= 0 else 1.0)
+	var pts := PackedVector2Array()
+	var cols := PackedColorArray()
+	var y := FLOOR_TOP + 1.0
+	for k in n:
 		var u := k / float(n)
-		var wob := sin(frame * 0.09 + k * 1.3 + sd) * (0.8 + u * 2.5)
-		var ww := w * (0.75 + 0.35 * sin(k * 2.1 + sd + frame * 0.05)) * (1.0 - u * 0.35)
-		ci.draw_rect(Rect2(_px(x - ww * 0.5 + wob), FLOOR_TOP + 1.0 + k * 2.0, ww, 1.5), Color(c, c.a * (1.0 - u)))
+		var ww := w * (0.75 + 0.35 * sin(k * 2.1 + sd + f * 0.05)) * (1.0 - u * 0.35)
+		var l := _px(sin(f * 0.09 + k * 1.3 + sd) * (0.8 + u * 2.5) - ww * 0.5)
+		var cc := Color(c, alpha * (1.0 - u))
+		pts.append_array([Vector2(l, y), Vector2(l + ww, y), Vector2(l + ww, y + 1.5), Vector2(l, y + 1.5)])
+		cols.append_array([cc, cc, cc, cc])
+		y += 2.0
+	m["pts"] = pts
+	m["cols"] = cols
 
 
 ## Rain in front of the fighters (replaces the petals).

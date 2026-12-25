@@ -16,6 +16,29 @@ var fan_y := 194.0         # height of the crowd's heads
 var fan_gap := Vector2(7.0, 11.0)
 
 
+func _init() -> void:
+	super()
+	_build_lights()
+
+
+## White pictures for `_glow` and `_fade`. Pasting a small picture is much cheaper than sending the engine a new
+## polygon every frame (each one is its own upload to the GPU), and neighbours share a draw call.
+func _build_lights() -> void:
+	var n := 128
+	var img := Image.create_empty(n, n, false, Image.FORMAT_RGBA8)
+	for y in n:
+		for x in n:
+			var d := Vector2(x + 0.5, y + 0.5).distance_to(Vector2(n, n) * 0.5) / (n * 0.5)
+			img.set_pixel(x, y, Color(1, 1, 1, clampf(1.0 - d, 0.0, 1.0)))
+	layers["glow"] = img
+	for k in 2:
+		var g := Image.create_empty(1, n, false, Image.FORMAT_RGBA8)
+		for y in n:
+			var a := (y + 0.5) / n
+			g.set_pixel(0, y, Color(1, 1, 1, a if k == 0 else 1.0 - a))
+		layers[["fade_in", "fade_out"][k]] = g
+
+
 ## An empty layer wide enough to scroll at parallax `par`.
 func _layer(par: float) -> Image:
 	return Image.create_empty(int(W + (STAGE_W - W) * par - X0 * 2.0) * S, H * S, false, Image.FORMAT_RGBA8)
@@ -171,22 +194,17 @@ func _draw_rows(ci: CanvasItem, cam_x: float) -> void:
 
 # ------------------------------------------------------------------ live drawing
 
-## Vertical colour fade in one draw call.
+## Vertical colour fade. One end must be transparent (same colour, alpha 0).
 func _fade(ci: CanvasItem, r: Rect2, top: Color, bottom: Color) -> void:
-	ci.draw_polygon(PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]),
-		PackedColorArray([top, top, bottom, bottom]))
+	if top.a <= 0.0:
+		ci.draw_texture_rect(layers["fade_in"], r, false, bottom)
+	else:
+		ci.draw_texture_rect(layers["fade_out"], r, false, top)
 
 
 ## Soft round light (transparent at the rim).
 func _glow(ci: CanvasItem, c: Vector2, rad: Vector2, col: Color) -> void:
-	var pts := PackedVector2Array([c])
-	var cols := PackedColorArray([col])
-	var idx := PackedInt32Array()
-	for i in 20:
-		pts.append(c + Vector2.from_angle(TAU * i / 20.0) * rad)
-		cols.append(Color(col, 0.0))
-		idx.append_array([0, i + 1, (i + 1) % 20 + 1])
-	RenderingServer.canvas_item_add_triangle_array(ci.get_canvas_item(), idx, pts, cols)
+	ci.draw_texture_rect(layers["glow"], Rect2(c - rad, rad * 2.0), false, col)
 
 
 ## Repeatable pseudo random 0..1.
