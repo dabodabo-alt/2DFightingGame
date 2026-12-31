@@ -234,7 +234,7 @@ def draw_figure(joints, spec, size=None, face="normal", hands=("fist", "fist"), 
         xs, ys = [p[0] for p in J], [p[1] for p in J]
         x0 = math.floor((min(min(xs) - 12, head[0] - 31)) * S) / S
         y0 = math.floor((min(ys) - 17) * S) / S
-        w = int(math.ceil((max(max(xs) + 13, head[0] + 12) - x0) * S)); h = int(math.ceil((max(max(ys), -1) + 6 - y0) * S))
+        w = int(math.ceil((max(max(xs) + 13, head[0] + (31 if head[1] > hip[1] - 12 else 12)) - x0) * S)); h = int(math.ceil((max(max(ys), -1, head[1] + 14 if head[1] > hip[1] - 12 else -1) + 6 - y0) * S))
     cv = Canvas(x0, y0, w, h)
     ax = chest - hip
     L = max(6.0, math.hypot(*ax))
@@ -338,21 +338,18 @@ def arm(cv, spec, sh, elbow, hand, z, kind, b, far, sleeve, wrist_on):
     zf = z + 2.5
     k = Part(cv, SKIN)
     n1, n2 = np.array([-d1[1], d1[0]]), np.array([-d2[1], d2[0]])
-    r0 = 3.45 if spec.get("near_bare") and not far else 3.8
-    k.limb(sh, elbow, [(0, r0 * b), (0.45, 3.4 * b), (1, 2.9 * b)], z, z + 1)
+    slim = spec.get("near_bare") and not far
+    k.limb(sh, elbow, [(0, 3.3), (0.45, 3.0), (1, 2.5)] if slim else [(0, 3.8 * b), (0.45, 3.4 * b), (1, 2.9 * b)], z, z + 1)
     wrist = hand - d2 * 1.8
-    k.limb(elbow, wrist, [(0, 2.8 * b), (0.32, 3.4 * b), (0.75, 2.5 * b), (1, 2.1 * b)], z + 1, zf, bow=0.3)
-    if not sleeve:
+    k.limb(elbow, wrist, [(0, 2.5), (0.32, 3.0), (0.75, 2.5), (1, 2.1)] if slim else [(0, 2.8 * b), (0.32, 3.4 * b), (0.75, 2.5 * b), (1, 2.1 * b)], z + 1, zf, bow=0.3)
+    if not sleeve and not slim:
         k.bump(sh + d1 * 0.4, 4.2 * b, 3.6 * b, math.atan2(d1[1], d1[0]), 0.7 if spec.get("near_bare") else 1.5)
         k.fold(sh + d1 * 3.9 + n1 * 3.0, sh + d1 * 4.6 - n1 * 2.4, 0.55, 1.3)
-    if spec.get("near_bare") and not far:          # 肩・力こぶ・前腕の盛り上がりと、間の溝
-        fr = n1 if n1 @ d2 > 0 else -n1            # ひじの内側
-        k.bump(sh + d1 * 0.6, 3.6, 3.3, 0, 1.0)
-        k.bump(sh + d1 * l1 * 0.62 + fr * 0.9, 2.7, 2.2, math.atan2(d1[1], d1[0]), 1.2)
-        k.bump(elbow + d2 * 3.0, 3.4, 2.4, math.atan2(d2[1], d2[0]), 1.0)
-        k.fold(sh + d1 * l1 * 0.40 - fr * 3.2, sh + d1 * l1 * 0.34 + fr * 2.6, 0.5, 1.2)
-        k.fold(elbow - d1 * 2.2 + fr * 3.4, elbow - d1 * 1.2 - fr * 0.8, 0.55, 1.6)
-        k.fold(elbow + d2 * 0.4 + d1 * 1.2, elbow + d2 * 4.6 + d1 * 0.9, 0.5, 0.8)
+    if slim:                                       # 肩の丸みと、力こぶとの境、ひじの内側の溝
+        fr = n1 if n1 @ d2 > 0 else -n1
+        k.bump(sh + d1 * 0.4, 3.4, 3.2, 0, 0.8)
+        k.fold(sh + d1 * l1 * 0.46 - fr * 2.8, sh + d1 * l1 * 0.38 + fr * 1.6, 0.5, 1.1)
+        k.fold(elbow - d1 * 1.8 + fr * 3.0, elbow - d1 * 1.0 + fr * 0.2, 0.5, 1.2)
     k.fold(elbow + d2 * 1.2 + n2 * 2.2, elbow + d2 * l2 * 0.55 + n2 * 0.2, 0.55, 1.0)
     if wrist_on and not spec.get("near_bare"):
         a, c = hand - d2 * 5.6, hand - d2 * 2.2
@@ -365,8 +362,8 @@ def arm(cv, spec, sh, elbow, hand, z, kind, b, far, sleeve, wrist_on):
     k.done(0.4, 1.1)
     if wrist_on and spec.get("near_bare"):         # 前腕に巻いた布
         g = Part(cv, BAND)
-        a, c = hand - d2 * min(7.2, l2 * 0.62), hand - d2 * 1.7
-        g.limb(a, c, [(0, 3.7), (0.5, 3.6), (1, 3.2)], z + 1.6, zf + 0.7)
+        a, c = hand - d2 * min(7.0, l2 * 0.56), hand - d2 * 1.7
+        g.limb(a, c, [(0, 3.3), (0.5, 3.2), (1, 2.8)], z + 1.6, zf + 0.7)
         m = max(3, int(round(math.hypot(*(c - a)) / 1.7)))
         for i in range(m):
             q = a + (c - a) * ((i + 0.5) / m)
@@ -392,21 +389,23 @@ def hand_(cv, p, a, z, kind, b):
     k = Part(cv, SKIN)
     if kind == "open":                            # 開いた手: 指は上へ
         k.poly([F(-2.4, -2.2), F(0.6, -3.0), F(2.6, -2.6), F(2.9, 2.0), F(0.8, 3.1), F(-2.2, 2.2)], z, 2.4, 2.2)
-        for i, (x, y, l) in enumerate(((1.6, -2.6, 4.6), (2.6, -1.2, 5.2), (2.8, 0.4, 5.0), (2.6, 1.8, 4.2))):
-            t = math.radians(-34 + i * 19)
-            k.limb(F(x, y), F(x + math.cos(t) * l * 0.8, y + math.sin(t) * l * 0.8), [(0, 1.05 * b), (1, 0.85 * b)], z + 1.0, z + 0.6)
-        k.limb(F(-0.6, -2.6), F(0.8, -5.4), [(0, 1.2 * b), (1, 0.9 * b)], z + 1.2, z + 1.2)
+        for i, (x, y, l) in enumerate(((0.9, -2.0, 4.6), (2.0, -0.7, 5.0), (2.2, 1.0, 4.4))):
+            t = math.radians(-36 + i * 13)
+            k.limb(F(x, y), F(x + math.cos(t) * l, y + math.sin(t) * l), [(0, 1.3 * b), (1, 1.05 * b)], z + 1.0, z + 0.8)
+        k.limb(F(-1.2, -1.6), F(-0.9, -4.6), [(0, 1.3 * b), (1, 1.0 * b)], z + 1.2, z + 1.2)
+        k.off += 0.4
         k.done(0.25)
         return
-    k.poly([F(-2.4, -2.3), F(-0.6, -3.3), F(2.6, -3.2), F(3.9, -1.9), F(4.0, 1.7), F(2.8, 3.1), F(-0.4, 3.2), F(-2.4, 2.2)], z, 3.0, 2.4)
-    for y in (-1.5, 0.1, 1.6):                    # 指の境目
-        k.line(F(1.5, y), F(3.9, y), 0.32, tone=1)
-    k.fold(F(1.0, -2.8), F(1.0, 2.6), 0.4, 0.7)
-    k.limb(F(-0.8, 2.0), F(1.8, 1.0), [(0, 1.3 * b), (1, 1.0 * b)], z + 2.2, z + 2.4)
+    k.poly([F(-2.4, -2.3), F(-0.6, -3.3), F(2.6, -3.2), F(3.9, -1.9), F(4.0, 1.7), F(2.8, 3.1), F(-0.4, 3.2), F(-2.4, 2.2)], z, 1.9, 2.2)
+    k.off += 0.5                                  # 先まで肌色を保つ（以前は茶色くつぶれていた）
+    for y in (-1.3, 0.1, 1.5):                    # 指の境目
+        k.line(F(2.0, y), F(3.7, y), 0.3, tone=2)
+    k.line(F(1.4, -2.4), F(1.4, 1.2), 0.3, tone=2)
+    k.limb(F(-0.8, 2.0), F(1.8, 1.4), [(0, 1.2 * b), (1, 1.0 * b)], z + 1.4, z + 1.6)
     k.done(0.3)
 
 
-def rope(part, a, b, r=1.5, cell=0.67):
+def rope(part, a, b, r=1.35, cell=0.67):
     d = b - a
     ln = math.hypot(*d); d = d / ln
     X, Y = part.cv.X - a[0], part.cv.Y - a[1]
@@ -461,9 +460,9 @@ def torso(cv, spec, P, u, f, L, b, yaw, wind, phase, down):
                 t.line(op[i] - q * s, op[i + 1] - q * s, 0.5, mat=GI, off=0.8)
         t.fold(P(-7 * b, L * 0.60), P(-5.0, L * 0.36), 0.6, 1.0)
     if spec.get("sash"):                           # 肩から斜めに掛けた市松の紐
-        p, q = P(-5.4, L + 2.4), P(5.4, L * 0.30)
+        p, q = P(-3.9, L + 2.6), P(5.6, L * 0.30)
         o = Part(cv, BAND)
-        o.limb(p, q, [(0, 1.55), (1, 1.55)], 8.6, 7.4, 0.35)
+        o.limb(p, q, [(0, 1.4), (1, 1.4)], 8.6, 7.4, 0.35)
         rope(o, p, q)
         o.done(0.3)
     t.done(0.5, 1.1)
