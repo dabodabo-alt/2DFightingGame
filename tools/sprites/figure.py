@@ -244,7 +244,7 @@ def draw_figure(joints, spec, size=None, face="normal", hands=("fist", "fist"), 
     P = lambda fx, uy, o=hip: o + f * fx + u * uy
     down = np.array([0.0, 1.0])
 
-    sh_n = P(-(6.5 if spec.get("near_bare") else 5.6) * yaw * b, -3.0, chest)          # 手前の肩（奥の手 = 引き手）
+    sh_n = P(-(6.2 if spec.get("near_wrap") else 5.6) * yaw * b, -3.0, chest)          # 手前の肩（奥の手 = 引き手）
     sh_f = P(5.0 * yaw * b, -2.6, chest)           # 奥の肩（前に出す手）
     hip_n, hip_f = P(-2.2, -0.5), P(2.4, -0.5)
 
@@ -253,15 +253,14 @@ def draw_figure(joints, spec, size=None, face="normal", hands=("fist", "fist"), 
     leg(cv, spec, hip_n, J[9], J[10], 1.5, False, b)
     torso(cv, spec, P, u, f, L, b, yaw, wind, phase, down)
     head_(cv, spec, head, chest, u, face, wind, phase)
-    bare = spec.get("near_bare", False)
-    if bare:
-        shoulder_rag(cv, sh_n, u, f, J[5])
+    wrap = spec.get("near_wrap", False)
+    if wrap:
         d = J[6] - J[5]                            # 曲げて構えた腕は、ひじを引いて前腕を見せる（伸ばした腕はそのまま）
         q = min(1.0, max(0.0, (14.0 - math.hypot(*d)) / 3.0))
         if d[0] * f[0] + d[1] * f[1] > 4:
             J[5] = J[5] - f * 1.2 * q - u * 1.4 * q
             J[6] = J[6] + f * 2.0 * q
-    arm(cv, spec, sh_n, J[5], J[6], 9.5 if bare else 6.5, hands[1], b, False, spec["sleeves"] and not bare, spec["wrist"] or bare)
+    arm(cv, spec, sh_n, J[5], J[6], 9.5 if wrap else 6.5, hands[1], b, False, spec["sleeves"], spec["wrist"] or wrap)
     return cv.finish(), (x0, y0)
 
 
@@ -314,22 +313,6 @@ def leg(cv, spec, hip, knee, foot, z, far, b):
     g.done(0.5, 1.15)
 
 
-def shoulder_rag(cv, sh, u, f, elbow):
-    """袖をちぎった肩口。腕の後ろから布の端がのぞく。"""
-    d = elbow - sh
-    d = d / max(1.0, math.hypot(*d))
-    d = d * 0.6 - u * 0.4                          # 布は肩から少し垂れる
-    d = d / math.hypot(*d)
-    n = np.array([d[1], -d[0]])
-    n = n if n @ f < 0 else -n                     # 背中側が +
-    Q = lambda s, t: sh + n * s + d * t
-    g = Part(cv, GI)
-    g.poly([Q(-2.8, -4.4), Q(0, -5.4), Q(4.4, -4.6), Q(5.6, -1.6), Q(7.4, 0.6), Q(5.7, 1.4), Q(6.6, 4.4), Q(4.6, 3.2), Q(3.6, 5.6), Q(2.0, 2.0),
-            Q(-2.0, 2.0), Q(-4.9, 8.0), Q(-4.6, 2.0)], 5.4, 3.0, 2.4)
-    g.off += 0.35
-    g.done(0.35, 1.1)
-
-
 def arm(cv, spec, sh, elbow, hand, z, kind, b, far, sleeve, wrist_on):
     d1 = elbow - sh
     l1 = max(1.0, math.hypot(*d1)); d1 = d1 / l1
@@ -338,12 +321,12 @@ def arm(cv, spec, sh, elbow, hand, z, kind, b, far, sleeve, wrist_on):
     zf = z + 2.5
     k = Part(cv, SKIN)
     n1, n2 = np.array([-d1[1], d1[0]]), np.array([-d2[1], d2[0]])
-    slim = spec.get("near_bare") and not far
+    slim = spec.get("near_wrap") and not far
     k.limb(sh, elbow, [(0, 3.3), (0.45, 3.0), (1, 2.5)] if slim else [(0, 3.8 * b), (0.45, 3.4 * b), (1, 2.9 * b)], z, z + 1)
     wrist = hand - d2 * 1.8
     k.limb(elbow, wrist, [(0, 2.5), (0.32, 3.0), (0.75, 2.5), (1, 2.1)] if slim else [(0, 2.8 * b), (0.32, 3.4 * b), (0.75, 2.5 * b), (1, 2.1 * b)], z + 1, zf, bow=0.3)
     if not sleeve and not slim:
-        k.bump(sh + d1 * 0.4, 4.2 * b, 3.6 * b, math.atan2(d1[1], d1[0]), 0.7 if spec.get("near_bare") else 1.5)
+        k.bump(sh + d1 * 0.4, 4.2 * b, 3.6 * b, math.atan2(d1[1], d1[0]), 0.7 if spec.get("near_wrap") else 1.5)
         k.fold(sh + d1 * 3.9 + n1 * 3.0, sh + d1 * 4.6 - n1 * 2.4, 0.55, 1.3)
     if slim:                                       # 肩の丸みと、力こぶとの境、ひじの内側の溝
         fr = n1 if n1 @ d2 > 0 else -n1
@@ -351,7 +334,7 @@ def arm(cv, spec, sh, elbow, hand, z, kind, b, far, sleeve, wrist_on):
         k.fold(sh + d1 * l1 * 0.46 - fr * 2.8, sh + d1 * l1 * 0.38 + fr * 1.6, 0.5, 1.1)
         k.fold(elbow - d1 * 1.8 + fr * 3.0, elbow - d1 * 1.0 + fr * 0.2, 0.5, 1.2)
     k.fold(elbow + d2 * 1.2 + n2 * 2.2, elbow + d2 * l2 * 0.55 + n2 * 0.2, 0.55, 1.0)
-    if wrist_on and not spec.get("near_bare"):
+    if wrist_on and not spec.get("near_wrap"):
         a, c = hand - d2 * 5.6, hand - d2 * 2.2
         w = 3.1 * b
         k.paint([a + n2 * w, c + n2 * w, c - n2 * w, a - n2 * w], mat=BAND)
@@ -360,7 +343,7 @@ def arm(cv, spec, sh, elbow, hand, z, kind, b, far, sleeve, wrist_on):
             q = a + (c - a) * t
             k.fold(q + n2 * w, q - n2 * w + d2 * 0.8, 0.3, 0.6)
     k.done(0.4, 1.1)
-    if wrist_on and spec.get("near_bare"):         # 前腕に巻いた布
+    if wrist_on and spec.get("near_wrap"):         # 前腕に巻いた布
         g = Part(cv, BAND)
         a, c = hand - d2 * min(7.0, l2 * 0.56), hand - d2 * 1.7
         g.limb(a, c, [(0, 3.3), (0.5, 3.2), (1, 2.8)], z + 1.6, zf + 0.7)
@@ -371,8 +354,8 @@ def arm(cv, spec, sh, elbow, hand, z, kind, b, far, sleeve, wrist_on):
         g.done(0.4)
     if sleeve:
         g = Part(cv, GI)
-        tip = sh + d1 * l1 * 0.92
-        g.limb(sh, tip, [(0, 4.5 * b), (0.5, 4.3 * b), (1, 4.2 * b)], z + 0.6, z + 1.9)
+        tip = sh + d1 * l1 * (0.70 if slim else 0.92)
+        g.limb(sh, tip, [(0, 4.2), (0.5, 3.9), (1, 3.9)] if slim else [(0, 4.5 * b), (0.5, 4.3 * b), (1, 4.2 * b)], z + 0.6, z + 1.9)
         g.fold(sh + d1 * l1 * 0.3 + n1 * 4, sh + d1 * l1 * 0.62 - n1 * 1.5, 0.7, 1.2)
         g.fold(sh + d1 * l1 * 0.55 - n1 * 4, sh + d1 * l1 * 0.85 + n1 * 1.0, 0.7, 1.1)
         for i, s in enumerate((-3.2, -0.6, 2.0)):
@@ -557,7 +540,7 @@ def head_(cv, spec, h, chest, u, face, wind, phase):
     k.off -= 0.35
     k.done(0.4)
     if spec.get("stamp"):
-        ribbons(cv, h + rot((-7.2, -1.2), stamp_angle(a)), stamp_angle(a), wind, phase)
+        ribbons(cv, h + rot((-7.2, -0.5), stamp_angle(a)), stamp_angle(a), wind, phase)
         stamp(cv, spec, h, stamp_angle(a), face)
         return
     # 鉢巻のたなびき
@@ -629,7 +612,7 @@ def head_(cv, spec, h, chest, u, face, wind, phase):
 
 REN = {
     "name": "ren", "bulk": 1.0, "head": 0.93, "sleeves": True, "wrist": False,
-    "near_bare": True, "sash": True,               # 手前の腕は袖なし + 赤い布、斜めの紐
+    "near_wrap": True, "sash": True,               # 手前の手首に赤い布、斜めの紐
     "stamp": (15, 15),                         # 頭は heads/ren_*.png。数字は絵の中での頭の関節の位置
 }
 TORA = {
