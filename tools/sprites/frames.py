@@ -11,6 +11,15 @@ for k, v in re.findall(r'"(\w+)":\s*\[([^\]]+)\]', _src):
     RAW[k] = list(zip(n[::2], n[1::2]))
 BASE = dict(RAW)
 
+def knee(hip, foot, l1=18.0, l2=18.6):
+    """腰と足首から、前に曲がるひざの位置を求める。"""
+    dx, dy = foot[0] - hip[0], foot[1] - hip[1]
+    d = min(math.hypot(dx, dy), l1 + l2 - 0.05)
+    a = math.acos(max(-1, min(1, (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d)))) + 0.10
+    t = math.atan2(dy, dx) - a
+    return (hip[0] + l1 * math.cos(t), hip[1] + l1 * math.sin(t))
+
+
 # キャラごとの絵だけの構え。コマ選びはこれまでどおり poses.gd の座標で行うので、ゲーム側は変わらない。
 # REN: 総合格闘技の構え（足を前後に開いてひざを曲げ、後ろのかかとを上げ、あごを引いて両拳を顔の前に）
 # 腕と頭は元の構えの形のまま、体ごと少し下げる
@@ -25,8 +34,33 @@ def _stance(name, dx=-1.5, dy=2.2, hand=None):
     return up + _LEGS
 
 
-LOOK = {"ren": {"idle": _stance("idle"), "lp1": _stance("lp1"), "lp2": _stance("lp2", -0.8, 1.8, (27.5, -56.5)), "mp1": _stance("mp1")}}
-HEEL = {"ren": {"idle": 0.42, "lp1": 0.42, "lp2": 0.5, "mp1": 0.42, "mp2": 0.3}}
+# しゃがみ（2人とも）: 奥の足はひざを立て、手前の足はひざを床近くまで折ってつま先で支える。
+# 太ももとすねは立っているときと同じ長さにして、縮んだのではなく折り曲げたとわかるようにする
+_FOLD_F = [(13.5, -19.5), (11, 0)]
+_FOLD_B = [(6.5, -5.2), (-15, 0)]
+
+
+def _squat(name, front=True, keep_hand=False, hip=(-3, -18), dx=-2.0, dy=2.0):
+    p = RAW[name]
+    up = [hip] + [(x + dx, y + dy) for x, y in p[1:7]]
+    if keep_hand:
+        up[4] = p[4]
+    return up + (_FOLD_F if front else p[7:9]) + _FOLD_B
+
+
+_SQUAT = {n: _squat(n) for n in ("crouch", "cblock", "churt")}
+_SQUAT.update({n: _squat(n, keep_hand=True) for n in ("clp2", "cmp2")})
+_SQUAT.update({n: _squat(n, front=False, hip=(-3, -17), dx=-1.0, dy=0.5) for n in ("clk2", "cmk2", "chk2")})
+_SQUAT["chk1"] = _squat("chk1", hip=(-3, -17), dx=-1.0, dy=0.0)
+_SQUAT["chp2"] = RAW["chp2"][:7] + [knee((1, -26), (12, -1)), (12, 0), knee((1, -26), (-10, -3)), (-12, 0)]
+_SQUAT["crouch"][3:5] = [(12, -30.5), (21, -39.5)]
+_HEEL_C = {**{n: 1.0 for n in _SQUAT}, "chp2": 0.5}
+
+_IDLE = _stance("idle")
+_IDLE[3:5] = [(9.2, -43.0), (18.6, -52.4)]         # 奥の腕も、手前の腕と同じ長さに見える曲げ方
+LOOK = {"ren": {**_SQUAT, "idle": _IDLE, "lp1": _stance("lp1"), "lp2": _stance("lp2", -0.8, 1.8, (27.5, -56.5)), "mp1": _stance("mp1")},
+        "tora": _SQUAT}
+HEEL = {"ren": {**_HEEL_C, "idle": 0.42, "lp1": 0.42, "lp2": 0.5, "mp1": 0.42, "mp2": 0.3}, "tora": _HEEL_C}
 ROLL_CENTER = (3.0, -15.0)       # fighter.gd の ROLL_CENTER
 
 SHOUT = {"hp2", "hk2", "chp2", "chk2", "fb2", "up2", "ov2", "sr2", "jhp", "jhk", "toss_f", "toss_b", "win"}
@@ -62,31 +96,29 @@ def lerp(a, b, t):
     return [(p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t) for p, q in zip(a, b)]
 
 
-def knee(hip, foot, l1=18.0, l2=18.6):
-    """腰と足首から、前に曲がるひざの位置を求める。"""
-    dx, dy = foot[0] - hip[0], foot[1] - hip[1]
-    d = min(math.hypot(dx, dy), l1 + l2 - 0.05)
-    a = math.acos(max(-1, min(1, (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d)))) + 0.10
-    t = math.atan2(dy, dx) - a
-    return (hip[0] + l1 * math.cos(t), hip[1] + l1 * math.sin(t))
-
-
 def walk(i, n=8):
-    """前歩き。足は地面で後ろへ流れ、浮いて前へ戻る。後ろ歩きは逆順に再生する。"""
+    """構えたままのすり足。前足を出してから後ろ足を寄せる。逆順に再生すると、後ろ足から下がる後ろ歩きになる。"""
     j = [list(p) for p in RAW["idle"]]
-    ph = 2 * math.pi * i / n
-    bob = -0.9 * math.cos(2 * ph) - 0.4
-    for k in range(7):
-        j[k][1] += bob
-        j[k][0] += 1.0
-    sw = math.sin(ph) * 1.6
-    j[3][0] += sw * 0.6; j[4][0] += sw; j[5][0] -= sw * 0.6; j[6][0] -= sw
+    q = i / n
+
+    def slide(q, t0, lo, hi):
+        """t0 から 0.4 周のあいだ浮いて前へ、残りは床について後ろへ流れる。戻り値 (x, 高さ)"""
+        u = (q - t0) % 1.0
+        if u < 0.4:
+            v = u / 0.4
+            v = v * v * (3 - 2 * v)
+            return lo + (hi - lo) * v, 2.4 * math.sin(math.pi * u / 0.4)
+        return hi - (hi - lo) * (u - 0.4) / 0.6, 0.0
+    c1, c2 = j[8][0], j[10][0]
+    f1, f2 = slide(q, 0.0, c1 - 7, c1 + 1.0), slide(q, 0.45, c2 - 1.0, c2 + 5.5)
     hip = j[0]
-    for kn, ft, p in ((7, 8, ph), (9, 10, ph + math.pi)):
-        x = 1.5 + 10.5 * math.cos(p)
-        y = -5.5 * max(0.0, -math.sin(p))
-        j[ft] = [x, y]
-        j[kn] = list(knee(hip, (x, y - 1.0)))
+    far = max(abs(f1[0] - hip[0]), abs(f2[0] - hip[0]))
+    d = -math.sqrt(max(0.0, 36.2 ** 2 - far ** 2)) - 0.8 - hip[1]     # 遠い方の足がほぼ伸びる高さに腰を置く
+    for k in range(7):
+        j[k][1] += d
+    for kn, ft, (x, h) in ((7, 8, f1), (9, 10, f2)):
+        j[ft] = [x, -h]
+        j[kn] = list(knee(hip, (x, -h - 1.0)))
     return [tuple(p) for p in j]
 
 
@@ -125,9 +157,9 @@ def _frames(heel={}):
     for i in range(8):
         add("idle_%d" % i, "idle", "loop", breathe("idle", i, 8, 1.3), phase=i * math.pi / 4, heel=heel.get("idle", 0.0))
     for i in range(8):
-        add("walk_%d" % i, "walk", "loop", walk(i), phase=i * math.pi / 4, wind=0.35)
+        add("walk_%d" % i, "walk", "loop", walk(i), phase=i * math.pi / 4, wind=0.2, heel=heel.get("idle", 0.0) * 0.8)
     for i in range(4):
-        add("crouch_%d" % i, "crouch", "loop", breathe("crouch", i, 4, 0.8), phase=i * math.pi / 2)
+        add("crouch_%d" % i, "crouch", "loop", breathe("crouch", i, 4, 0.8), phase=i * math.pi / 2, heel=heel.get("crouch", 0.0))
     for i in range(4):
         add("win_%d" % i, "win", "loop", breathe("win", i, 4, 0.8), phase=i * math.pi / 2)
     for i in range(8):

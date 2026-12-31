@@ -1322,6 +1322,14 @@ func _colors(white: bool) -> Dictionary:
 	return c
 
 
+## The skeleton the picture is chosen by. While a blow can land it is the fully extended pose: hitstop freezes the
+## screen on that frame, and the blended one has only come about 60% of the way by then (drawing only).
+func shown_pose(pose: PackedVector2Array) -> PackedVector2Array:
+	if state == "attack" and move_t > int(move["s"]) and move_t <= int(move["s"]) + int(move["a"]):
+		return Poses.get_pose(pose_name())
+	return pose
+
+
 ## Pixel art version (OPTIONS > GRAPHICS). false = this character has no sprite sheet, draw the parts instead.
 func _draw_sprite(ci: CanvasItem, origin: Vector2, pose: PackedVector2Array) -> bool:
 	var sh := Sprites.sheet(data["name"])
@@ -1333,7 +1341,9 @@ func _draw_sprite(ci: CanvasItem, origin: Vector2, pose: PackedVector2Array) -> 
 		turn = kk * kk * (3.0 - 2.0 * kk)
 		if rise_kind != "fwd":
 			turn = 1.0 - turn
-	var back := state == "walk" and vel.x * facing < 0.0
+	pose = shown_pose(pose)
+	# walking moves pos directly (vel stays 0), so the lever tells which way it goes
+	var back := state == "walk" and not history.is_empty() and int(history[history.size() - 1]) == 4
 	var i := Sprites.pick(sh, pose_name(), pose, anim_t, back, turn)
 	Sprites.blit(ci, origin, facing, sh, i, Sprites.texture(data["name"], sh, i, pal, "white" if hit_flash > 0 else ""))
 	return true
