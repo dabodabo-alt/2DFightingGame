@@ -23,12 +23,14 @@ def knee(hip, foot, l1=18.0, l2=18.6):
 # キャラごとの絵だけの構え。コマ選びはこれまでどおり poses.gd の座標で行うので、ゲーム側は変わらない。
 # REN: 総合格闘技の構え（足を前後に開いてひざを曲げ、後ろのかかとを上げ、あごを引いて両拳を顔の前に）
 # 腕と頭は元の構えの形のまま、体ごと少し下げる
-_LEGS = [(12, -17.8), (14, 0), (-6.8, -17.4), (-15, 0)]
+# 手前の足（右足）は後ろへ大きめに開く（2026-12-31 ユーザー依頼）
+_HIP = (-2.2, -33.0)
+_LEGS = [knee(_HIP, (14, -1)), (14, 0), knee(_HIP, (-19.5, -2.5)), (-19.5, 0)]
 
 
-def _stance(name, dx=-1.5, dy=2.2, hand=None):
+def _stance(name, dx=-2.0, dy=2.8, hand=None):
     up = [(x + dx, y + dy) for x, y in RAW[name][:7]]
-    up[0] = (RAW[name][0][0] - 1, -33.8)
+    up[0] = _HIP
     if hand:
         up[4] = hand                               # 届く位置は変えない
     return up + _LEGS
@@ -58,9 +60,10 @@ _HEEL_C = {**{n: 1.0 for n in _SQUAT}, "chp2": 0.5}
 
 _IDLE = _stance("idle")
 _IDLE[3:5] = [(9.2, -43.0), (18.6, -52.4)]         # 奥の腕も、手前の腕と同じ長さに見える曲げ方
-LOOK = {"ren": {**_SQUAT, "idle": _IDLE, "lp1": _stance("lp1"), "lp2": _stance("lp2", -0.8, 1.8, (27.5, -56.5)), "mp1": _stance("mp1")},
+LOOK = {"ren": {**_SQUAT, "idle": _IDLE, "lp1": _stance("lp1"), "lp2": _stance("lp2", -0.8, 2.2, (27.5, -56.5)), "mp1": _stance("mp1"),
+                "mp2": _stance("mp2", -0.8, 2.2, RAW["mp2"][4]), "hp1": _stance("hp1"), "block": _stance("block")},
         "tora": _SQUAT}
-HEEL = {"ren": {**_HEEL_C, "idle": 0.42, "lp1": 0.42, "lp2": 0.5, "mp1": 0.42, "mp2": 0.3}, "tora": _HEEL_C}
+HEEL = {"ren": {**_HEEL_C, "idle": 0.42, "lp1": 0.42, "lp2": 0.5, "mp1": 0.42, "mp2": 0.5, "hp1": 0.42, "block": 0.42}, "tora": _HEEL_C}
 ROLL_CENTER = (3.0, -15.0)       # fighter.gd の ROLL_CENTER
 
 SHOUT = {"hp2", "hk2", "chp2", "chk2", "fb2", "up2", "ov2", "sr2", "jhp", "jhk", "toss_f", "toss_b", "win"}
