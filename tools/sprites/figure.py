@@ -215,9 +215,11 @@ class Canvas:
         res = out.copy()
         mat = (out - 1) // TONES
         misc = mat == MISC
+        thin = (mat == SKIN) & (np.median(ab, 2) == 4)
         for ay, ax in ((0, 1), (0, -1), (1, 0), (-1, 0)):
             no = np.roll(out, (ay, ax), (0, 1)); ni = np.roll(pid, (ay, ax), (0, 1)); nh = np.roll(hz, (ay, ax), (0, 1))
             edge = (out > 0) & (no == 0) & ~misc
+            edge &= ~thin                          # 細い指は下地が輪郭になる（ここで囲むと指が輪郭色でつぶれる）
             res[edge] = mat[edge] * TONES + 1
             inner = (out > 0) & (no > 0) & (ni != pid) & (nh > hz + 1.0) & ~misc & ~(fixed & (mat != BAND))
             res[inner] = np.minimum(res[inner], mat[inner] * TONES + 1 + (nh[inner] < hz[inner] + 2.2))
@@ -415,13 +417,19 @@ def hand_(cv, p, a, z, kind, b):
     F = lambda x, y: p + rot((x * b, y * b), a)
     k = Part(cv, SKIN)
     if kind == "open":                            # 開いた手: 指は上へ
-        k.poly([F(-2.4, -2.2), F(0.6, -3.0), F(2.6, -2.6), F(2.9, 2.0), F(0.8, 3.1), F(-2.2, 2.2)], z, 2.4, 2.2)
-        for i, (x, y, l) in enumerate(((0.9, -2.0, 4.6), (2.0, -0.7, 5.0), (2.2, 1.0, 4.4))):
-            t = math.radians(-36 + i * 13)
-            k.limb(F(x, y), F(x + math.cos(t) * l, y + math.sin(t) * l), [(0, 1.3 * b), (1, 1.05 * b)], z + 1.0, z + 0.8)
-        k.limb(F(-1.2, -1.6), F(-0.9, -4.6), [(0, 1.3 * b), (1, 1.0 * b)], z + 1.2, z + 1.2)
-        k.off += 0.4
+        k.poly([F(-2.2, -1.9), F(0.4, -2.5), F(2.2, -2.3), F(2.8, -0.4), F(2.4, 1.9), F(0.8, 2.6), F(-2.0, 1.9)], z, 2.0, 2.0)
+        k.off += 0.3
         k.done(0.25)
+        # 細い指: 輪郭色の下地を1本ごとに敷き、その上に肌を細くのせる。指の間にも輪郭が残って1本ずつ見える
+        for x, y, t, l in ((-0.4, -1.6, -80, 3.6), (1.6, 1.8, 22, 3.6), (2.2, 0.6, 5, 4.8), (2.0, -0.7, -12, 5.2), (1.5, -1.8, -30, 4.7)):
+            t1, t2 = math.radians(t), math.radians(t - 12)      # 先は少し反る
+            m = (x + math.cos(t1) * l * 0.55, y + math.sin(t1) * l * 0.55)
+            p3 = [F(x, y), F(*m), F(m[0] + math.cos(t2) * l * 0.45, m[1] + math.sin(t2) * l * 0.45)]
+            for rs, tone, dz in (([1.5, 1.5, 1.35], 0, 1.2), ([0.95, 0.85, 0.7], 4, 2.6)):
+                g = Part(cv, SKIN)
+                g.chain(p3, rs, z + dz, 0.3)
+                g.abs[g.h > NONE / 2] = tone
+                g.done(0.2)
         return
     k.poly([F(-2.4, -2.3), F(-0.6, -3.3), F(2.6, -3.2), F(3.9, -1.9), F(4.0, 1.7), F(2.8, 3.1), F(-0.4, 3.2), F(-2.4, 2.2)], z, 1.9, 2.2)
     k.off += 0.5                                  # 先まで肌色を保つ（以前は茶色くつぶれていた）

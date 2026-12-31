@@ -55,13 +55,16 @@ _SQUAT.update({n: _squat(n, front=False, hip=(-3, -17), dx=-1.0, dy=0.5) for n i
 _SQUAT["chk1"] = _squat("chk1", hip=(-3, -17), dx=-1.0, dy=0.0)
 _SQUAT["chp2"] = RAW["chp2"][:7] + [knee((1, -26), (12, -1)), (12, 0), knee((1, -26), (-10, -3)), (-12, 0)]
 _SQUAT["crouch"][3:5] = [(12, -30.5), (21, -39.5)]
+# けりの構え: 太ももを上げ、すねを下に折りたたむ
+_KICK = {"lk1": RAW["lk1"][:8] + [(11, -17)] + RAW["lk1"][9:], "hk1": RAW["hk1"][:8] + [(10, -24)] + RAW["hk1"][9:],
+         "jlk": RAW["jlk"][:8] + [(12, -23)] + RAW["jlk"][9:]}
 _HEEL_C = {**{n: 1.0 for n in _SQUAT}, "chp2": 0.5}
 
 _IDLE = _stance("idle")
 _IDLE[3:5] = [(9.2, -43.0), (18.6, -52.4)]         # 奥の腕も、手前の腕と同じ長さに見える曲げ方
-LOOK = {"ren": {**_SQUAT, "idle": _IDLE, "lp1": _stance("lp1"), "lp2": _stance("lp2", -0.8, 1.8, (27.5, -56.5)), "mp1": _stance("mp1"),
+LOOK = {"ren": {**_SQUAT, **_KICK, "idle": _IDLE, "lp1": _stance("lp1"), "lp2": _stance("lp2", -0.8, 1.8, (27.5, -56.5)), "mp1": _stance("mp1"),
                 "mp2": _stance("mp2", -0.8, 1.8, RAW["mp2"][4]), "hp1": _stance("hp1"), "block": _stance("block")},
-        "tora": _SQUAT}
+        "tora": {**_SQUAT, **_KICK}}
 HEEL = {"ren": {**_HEEL_C, "idle": 0.42, "lp1": 0.42, "lp2": 0.5, "mp1": 0.42, "mp2": 0.5, "hp1": 0.42, "block": 0.42}, "tora": _HEEL_C}
 # 手前の足（右足）を外（画面の手前側）へ開く度合い。ひざとつま先が斜め手前を向く（2026-12-31 ユーザー依頼）
 OUT = {"ren": {n: 1.0 for n in ("idle", "lp1", "lp2", "mp1", "mp2", "hp1", "hp2", "block")}}
@@ -100,30 +103,49 @@ def lerp(a, b, t):
     return [(p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t) for p, q in zip(a, b)]
 
 
-def walk(i, n=8):
-    """構えたままのすり足。前足を出してから後ろ足を寄せる。逆順に再生すると、後ろ足から下がる後ろ歩きになる。"""
+WALK_N = 10
+
+
+def walk(i, n=WALK_N):
+    """構えたまま軽く跳ねて進む足運び。沈む → 両足が少し浮いて前へ出る → 着地。足は交差しない。
+    逆順に再生すると後ろ歩きになる。"""
     j = [list(p) for p in RAW["idle"]]
     q = i / n
 
-    def slide(q, t0, lo, hi):
-        """t0 から 0.4 周のあいだ浮いて前へ、残りは床について後ろへ流れる。戻り値 (x, 高さ)"""
-        u = (q - t0) % 1.0
-        if u < 0.4:
-            v = u / 0.4
-            v = v * v * (3 - 2 * v)
-            return lo + (hi - lo) * v, 2.4 * math.sin(math.pi * u / 0.4)
-        return hi - (hi - lo) * (u - 0.4) / 0.6, 0.0
+    def hop(t0, t1):
+        """t0〜t1 のあいだ浮く。戻り値 (前へ進んだ割合, 高さの割合)。床にいる間は後ろへ流れる"""
+        if t0 <= q <= t1:
+            u = (q - t0) / (t1 - t0)
+            return u * u * (3 - 2 * u), math.sin(math.pi * u)
+        return 1.0 - ((q - t1) % 1.0) / (1.0 - t1 + t0), 0.0
+    g1, h1 = hop(0.10, 0.62)                       # 前足が先に出て
+    g2, h2 = hop(0.20, 0.72)                       # 後ろ足が追いかける
     c1, c2 = j[8][0], j[10][0]
-    f1, f2 = slide(q, 0.0, c1 - 7, c1 + 1.0), slide(q, 0.45, c2 - 1.0, c2 + 5.5)
+    f1, f2 = (c1 - 5.0 + 6.5 * g1, 3.4 * h1), (c2 - 1.0 + 5.0 * g2, 3.4 * h2)
+    up = hop(0.12, 0.70)[1]
+    dip = max(0.0, math.cos(2 * math.pi * (q - 0.90)))      # 着地してから次に跳ぶまで、ひざで沈む
+    d = 1.0 + 1.4 * dip - 4.0 * up
     hip = j[0]
-    far = max(abs(f1[0] - hip[0]), abs(f2[0] - hip[0]))
-    d = -math.sqrt(max(0.0, 36.2 ** 2 - far ** 2)) - 0.8 - hip[1]     # 遠い方の足がほぼ伸びる高さに腰を置く
+    for x, h in (f1, f2):                          # 脚が伸びきる高さより上へは行かない
+        d = max(d, -h - 1.0 - math.sqrt(36.2 ** 2 - (x - hip[0]) ** 2) - hip[1])
     for k in range(7):
         j[k][1] += d
+    for k in (4, 6):                               # 手は少し遅れて弾む
+        j[k][1] += 0.8 * up
     for kn, ft, (x, h) in ((7, 8, f1), (9, 10, f2)):
         j[ft] = [x, -h]
         j[kn] = list(knee(hip, (x, -h - 1.0)))
     return [tuple(p) for p in j]
+
+
+def full_legs(j):
+    """浮いている脚は、太ももとすねの長さを保ったままひざを曲げる（関節を直線で補間すると縮んで見える）。"""
+    j = [tuple(p) for p in j]
+    for kn, ft in ((7, 8), (9, 10)):
+        short = min(math.dist(j[0], j[kn]), math.dist(j[kn], j[ft])) < 16.5
+        if short and j[ft][1] < -4.5 and math.hypot(j[ft][0] - j[0][0], j[ft][1] - j[0][1]) < 36.0:
+            j[kn] = knee(j[0], j[ft])
+    return j
 
 
 def breathe(name, i, n, amp=1.0):
@@ -146,6 +168,9 @@ def frame_list(char=""):
     RAW.update(LOOK[char])
     look = _frames(HEEL.get(char, {}), OUT.get(char, {}))
     RAW.update(BASE)
+    for y in look:
+        if y["to"] not in HURT and y["kind"] in ("key", "mid"):
+            y["joints"] = [[round(a, 2), round(b, 2)] for a, b in full_legs(y["joints"])]
     return [{**x, "draw": y["joints"], "heel": y["heel"], "out": y["out"]} for x, y in zip(base, look)]
 
 
@@ -160,8 +185,8 @@ def _frames(heel={}, turn={}):
                     "wind": MOVING.get(to, 0.0), "phase": (len(out) * 1.7) % 6.28, "yaw": 1.0, "heel": heel.get(name, 0.0), "out": turn.get(name, 0.0), **kw})
     for i in range(8):
         add("idle_%d" % i, "idle", "loop", breathe("idle", i, 8, 1.3), phase=i * math.pi / 4, heel=heel.get("idle", 0.0), out=turn.get("idle", 0.0))
-    for i in range(8):
-        add("walk_%d" % i, "walk", "loop", walk(i), phase=i * math.pi / 4, wind=0.2, heel=heel.get("idle", 0.0) * 0.8, out=turn.get("idle", 0.0))
+    for i in range(WALK_N):
+        add("walk_%d" % i, "walk", "loop", walk(i), phase=i * 2 * math.pi / WALK_N, wind=0.2, heel=heel.get("idle", 0.0) * 0.8, out=turn.get("idle", 0.0))
     for i in range(4):
         add("crouch_%d" % i, "crouch", "loop", breathe("crouch", i, 4, 0.8), phase=i * math.pi / 2, heel=heel.get("crouch", 0.0))
     for i in range(4):
