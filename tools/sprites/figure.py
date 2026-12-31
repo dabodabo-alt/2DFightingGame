@@ -347,7 +347,7 @@ def arm(cv, spec, sh, elbow, hand, z, kind, b, far, sleeve, wrist_on):
     zf = z + 2.5
     k = Part(cv, SKIN)
     n1, n2 = np.array([-d1[1], d1[0]]), np.array([-d2[1], d2[0]])
-    slim = spec.get("near_wrap", False)
+    slim = spec.get("near_wrap", False) and not far
     k.limb(sh, elbow, [(0, 3.3), (0.45, 3.0), (1, 2.5)] if slim else [(0, 3.8 * b), (0.45, 3.4 * b), (1, 2.9 * b)], z, z + 1)
     wrist = hand - d2 * 1.8
     k.limb(elbow, wrist, [(0, 2.5), (0.32, 3.0), (0.75, 2.5), (1, 2.1)] if slim else [(0, 2.8 * b), (0.32, 3.4 * b), (0.75, 2.5 * b), (1, 2.1 * b)], z + 1, zf, bow=0.3)
@@ -380,7 +380,7 @@ def arm(cv, spec, sh, elbow, hand, z, kind, b, far, sleeve, wrist_on):
         g.done(0.4)
     if sleeve:
         g = Part(cv, GI)
-        tip = sh + d1 * l1 * (0.36 if slim else 0.92)
+        tip = sh + d1 * l1 * (0.36 if spec.get("near_wrap") else 0.92)
         g.limb(sh, tip, [(0, 4.2), (0.5, 3.9), (1, 3.9)] if slim else [(0, 4.5 * b), (0.5, 4.3 * b), (1, 4.2 * b)], z + 0.6, z + 1.9)
         g.fold(sh + d1 * l1 * 0.3 + n1 * 4, sh + d1 * l1 * 0.62 - n1 * 1.5, 0.7, 1.2)
         g.fold(sh + d1 * l1 * 0.55 - n1 * 4, sh + d1 * l1 * 0.85 + n1 * 1.0, 0.7, 1.1)
