@@ -1,6 +1,6 @@
 """色番号と色の対応。ゲーム側（scripts/sprites.gd の _ramp）と同じ式。"""
 import colorsys
-FIXED = ["140c14", "6e1420", "b8a8a0", "f8f4ea", "ffffff", "ff00ff"]
+FIXED = ["140c14", "6e1420", "b8a8a0", "f8f4ea", "ffdc64", "d89620"]   # 黒目, 口の中, 白目の影, 白目・歯, 金（明るい）, 金
 
 
 def hexc(s):

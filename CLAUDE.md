@@ -53,6 +53,7 @@
   コマは `sprites.gd pick()` が `pose_name()` 行きのコマ（key / mid=中割り / loop=待機・歩き・しゃがみ・勝ち / roll）から `draw_pose` に一番近いものを選ぶ（状態を持たないので巻き戻しでも同じ絵）。
   絵は色番号（素材6×濃さ6）で持ち、`palette()` が9色のカラー・被弾の白・残像の色を作る。テクスチャは使うときに1コマずつ作る（約0.4ms）。シートのないキャラは従来の描画になる。
   **poses.gd のポーズや技を足した・変えたら `python tools/sprites/build.py` で作り直す**（約20秒。コマの一覧は frames.py、体の描き方とキャラの設定は figure.py）。
+  REN の見た目（2026-12-31 ユーザーが Gemini で作った絵が手本）: 手前の腕は袖なし＋赤い布、奥の腕は袖あり、肩から斜めの赤い市松の紐、もみあげの編み髪と金の飾り、長い鉢巻。頭は `tools/sprites/heads/ren_<normal/hurt/shout>.png` を貼る（この PNG を直して build.py で全コマに反映。色は palette.py の REN の色だけ）。体は figure.py の `near_bare` / `sash` / `stamp`。左右非対称だが左向きは反転なので袖の腕が入れ替わる。従来のコード描画（GRAPHICS を切り替えた側）は前のデザインのまま
   PNG を手で直したら `python tools/sprites/pack.py` で反映（build.py は手直しした PNG を上書きしない。`--force` で上書き）。exe には `include_filter="*.dat"` で入る。
   残る弱点: ズームが 1.2〜1.7 倍で連続に変わるので、ドットの大きさが場所により1画面ドットずれる。テスト `test_pixel` / `shot_pixel`
 

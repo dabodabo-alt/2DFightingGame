@@ -6,7 +6,7 @@ extends RefCounted
 ## crouch / win cycles, "roll" = the ukemi roll. The one whose skeleton is closest to draw_pose is shown.
 
 const TONES := 6
-const FIXED := ["140c14", "6e1420", "b8a8a0", "f8f4ea", "ffffff", "ff00ff"]   # eyes, mouth, teeth
+const FIXED := ["140c14", "6e1420", "b8a8a0", "f8f4ea", "ffdc64", "d89620"]   # eyes, mouth, teeth, gold
 const COOL := Color(0.10, 0.04, 0.16)
 const WARM := Color(1.0, 0.97, 0.84)
 const LOOP_STEP := {"idle": 6, "walk": 3, "crouch": 12, "win": 10}   # game frames per picture

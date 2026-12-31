@@ -5,6 +5,8 @@
 色番号 = 素材 * 6 + 濃さ + 1（0 は透明）。素材と濃さの並びは MATS / TONES を参照。
 """
 import math
+from pathlib import Path
+
 import numpy as np
 from PIL import Image, ImageDraw
 
@@ -14,7 +16,7 @@ R = S * SS       # 計算用の細かさ（サンプル / ワールド単位）
 MATS = ["gi", "skin", "hair", "band", "belt", "misc"]
 GI, SKIN, HAIR, BAND, BELT, MISC = range(6)
 TONES = 6        # 0 輪郭 1 濃い影 2 影 3 基本 4 明るい 5 ハイライト
-# misc の6色（固定）: 黒目, 口の中, 白目の影, 白目, 歯, 未使用
+# misc の6色（固定）: 黒目, 口の中, 白目の影, 白目・歯, 金（明るい）, 金
 LIGHT = np.array([0.46, -0.70, 0.55])
 LIGHT = LIGHT / np.linalg.norm(LIGHT)
 NONE = -1e6
@@ -217,7 +219,7 @@ class Canvas:
             no = np.roll(out, (ay, ax), (0, 1)); ni = np.roll(pid, (ay, ax), (0, 1)); nh = np.roll(hz, (ay, ax), (0, 1))
             edge = (out > 0) & (no == 0) & ~misc
             res[edge] = mat[edge] * TONES + 1
-            inner = (out > 0) & (no > 0) & (ni != pid) & (nh > hz + 1.0) & ~misc & ~fixed
+            inner = (out > 0) & (no > 0) & (ni != pid) & (nh > hz + 1.0) & ~misc & ~(fixed & (mat != BAND))
             res[inner] = np.minimum(res[inner], mat[inner] * TONES + 1 + (nh[inner] < hz[inner] + 2.2))
         return res.astype(np.uint8)
 
@@ -230,7 +232,7 @@ def draw_figure(joints, spec, size=None, face="normal", hands=("fist", "fist"), 
     hip, chest, head = J[0], J[1], J[2]
     if size is None:
         xs, ys = [p[0] for p in J], [p[1] for p in J]
-        x0 = math.floor((min(min(xs) - 12, head[0] - 26)) * S) / S
+        x0 = math.floor((min(min(xs) - 12, head[0] - 31)) * S) / S
         y0 = math.floor((min(ys) - 17) * S) / S
         w = int(math.ceil((max(max(xs) + 13, head[0] + 12) - x0) * S)); h = int(math.ceil((max(max(ys), -1) + 6 - y0) * S))
     cv = Canvas(x0, y0, w, h)
@@ -242,16 +244,24 @@ def draw_figure(joints, spec, size=None, face="normal", hands=("fist", "fist"), 
     P = lambda fx, uy, o=hip: o + f * fx + u * uy
     down = np.array([0.0, 1.0])
 
-    sh_n = P(-5.6 * yaw * b, -3.0, chest)          # 手前の肩（奥の手 = 引き手）
+    sh_n = P(-(6.5 if spec.get("near_bare") else 5.6) * yaw * b, -3.0, chest)          # 手前の肩（奥の手 = 引き手）
     sh_f = P(5.0 * yaw * b, -2.6, chest)           # 奥の肩（前に出す手）
     hip_n, hip_f = P(-2.2, -0.5), P(2.4, -0.5)
 
     leg(cv, spec, hip_f, J[7], J[8], -5.0, True, b)
-    arm(cv, spec, sh_f, J[3], J[4], -5.5, hands[0], b, True)
+    arm(cv, spec, sh_f, J[3], J[4], -5.5, hands[0], b, True, spec["sleeves"], spec["wrist"])
     leg(cv, spec, hip_n, J[9], J[10], 1.5, False, b)
     torso(cv, spec, P, u, f, L, b, yaw, wind, phase, down)
     head_(cv, spec, head, chest, u, face, wind, phase)
-    arm(cv, spec, sh_n, J[5], J[6], 6.5, hands[1], b, False)
+    bare = spec.get("near_bare", False)
+    if bare:
+        shoulder_rag(cv, sh_n, u, f, J[5])
+        d = J[6] - J[5]                            # 曲げて構えた腕は、ひじを引いて前腕を見せる（伸ばした腕はそのまま）
+        q = min(1.0, max(0.0, (14.0 - math.hypot(*d)) / 3.0))
+        if d[0] * f[0] + d[1] * f[1] > 4:
+            J[5] = J[5] - f * 1.2 * q - u * 1.4 * q
+            J[6] = J[6] + f * 2.0 * q
+    arm(cv, spec, sh_n, J[5], J[6], 9.5 if bare else 6.5, hands[1], b, False, spec["sleeves"] and not bare, spec["wrist"] or bare)
     return cv.finish(), (x0, y0)
 
 
@@ -304,7 +314,23 @@ def leg(cv, spec, hip, knee, foot, z, far, b):
     g.done(0.5, 1.15)
 
 
-def arm(cv, spec, sh, elbow, hand, z, kind, b, far):
+def shoulder_rag(cv, sh, u, f, elbow):
+    """袖をちぎった肩口。腕の後ろから布の端がのぞく。"""
+    d = elbow - sh
+    d = d / max(1.0, math.hypot(*d))
+    d = d * 0.6 - u * 0.4                          # 布は肩から少し垂れる
+    d = d / math.hypot(*d)
+    n = np.array([d[1], -d[0]])
+    n = n if n @ f < 0 else -n                     # 背中側が +
+    Q = lambda s, t: sh + n * s + d * t
+    g = Part(cv, GI)
+    g.poly([Q(-2.8, -4.4), Q(0, -5.4), Q(4.4, -4.6), Q(5.6, -1.6), Q(7.4, 0.6), Q(5.7, 1.4), Q(6.6, 4.4), Q(4.6, 3.2), Q(3.6, 5.6), Q(2.0, 2.0),
+            Q(-2.0, 2.0), Q(-4.9, 8.0), Q(-4.6, 2.0)], 5.4, 3.0, 2.4)
+    g.off += 0.35
+    g.done(0.35, 1.1)
+
+
+def arm(cv, spec, sh, elbow, hand, z, kind, b, far, sleeve, wrist_on):
     d1 = elbow - sh
     l1 = max(1.0, math.hypot(*d1)); d1 = d1 / l1
     d2 = hand - elbow
@@ -312,14 +338,23 @@ def arm(cv, spec, sh, elbow, hand, z, kind, b, far):
     zf = z + 2.5
     k = Part(cv, SKIN)
     n1, n2 = np.array([-d1[1], d1[0]]), np.array([-d2[1], d2[0]])
-    k.limb(sh, elbow, [(0, 3.8 * b), (0.45, 3.5 * b), (1, 2.7 * b)], z, z + 1)
+    r0 = 3.45 if spec.get("near_bare") and not far else 3.8
+    k.limb(sh, elbow, [(0, r0 * b), (0.45, 3.4 * b), (1, 2.9 * b)], z, z + 1)
     wrist = hand - d2 * 1.8
     k.limb(elbow, wrist, [(0, 2.8 * b), (0.32, 3.4 * b), (0.75, 2.5 * b), (1, 2.1 * b)], z + 1, zf, bow=0.3)
-    if not spec["sleeves"]:
-        k.bump(sh + d1 * 0.4, 4.2 * b, 3.6 * b, math.atan2(d1[1], d1[0]), 1.5)
+    if not sleeve:
+        k.bump(sh + d1 * 0.4, 4.2 * b, 3.6 * b, math.atan2(d1[1], d1[0]), 0.7 if spec.get("near_bare") else 1.5)
         k.fold(sh + d1 * 3.9 + n1 * 3.0, sh + d1 * 4.6 - n1 * 2.4, 0.55, 1.3)
+    if spec.get("near_bare") and not far:          # 肩・力こぶ・前腕の盛り上がりと、間の溝
+        fr = n1 if n1 @ d2 > 0 else -n1            # ひじの内側
+        k.bump(sh + d1 * 0.6, 3.6, 3.3, 0, 1.0)
+        k.bump(sh + d1 * l1 * 0.62 + fr * 0.9, 2.7, 2.2, math.atan2(d1[1], d1[0]), 1.2)
+        k.bump(elbow + d2 * 3.0, 3.4, 2.4, math.atan2(d2[1], d2[0]), 1.0)
+        k.fold(sh + d1 * l1 * 0.40 - fr * 3.2, sh + d1 * l1 * 0.34 + fr * 2.6, 0.5, 1.2)
+        k.fold(elbow - d1 * 2.2 + fr * 3.4, elbow - d1 * 1.2 - fr * 0.8, 0.55, 1.6)
+        k.fold(elbow + d2 * 0.4 + d1 * 1.2, elbow + d2 * 4.6 + d1 * 0.9, 0.5, 0.8)
     k.fold(elbow + d2 * 1.2 + n2 * 2.2, elbow + d2 * l2 * 0.55 + n2 * 0.2, 0.55, 1.0)
-    if spec["wrist"]:
+    if wrist_on and not spec.get("near_bare"):
         a, c = hand - d2 * 5.6, hand - d2 * 2.2
         w = 3.1 * b
         k.paint([a + n2 * w, c + n2 * w, c - n2 * w, a - n2 * w], mat=BAND)
@@ -328,7 +363,16 @@ def arm(cv, spec, sh, elbow, hand, z, kind, b, far):
             q = a + (c - a) * t
             k.fold(q + n2 * w, q - n2 * w + d2 * 0.8, 0.3, 0.6)
     k.done(0.4, 1.1)
-    if spec["sleeves"]:
+    if wrist_on and spec.get("near_bare"):         # 前腕に巻いた布
+        g = Part(cv, BAND)
+        a, c = hand - d2 * min(7.2, l2 * 0.62), hand - d2 * 1.7
+        g.limb(a, c, [(0, 3.7), (0.5, 3.6), (1, 3.2)], z + 1.6, zf + 0.7)
+        m = max(3, int(round(math.hypot(*(c - a)) / 1.7)))
+        for i in range(m):
+            q = a + (c - a) * ((i + 0.5) / m)
+            g.line(q + n2 * 4 - d2 * 0.5, q - n2 * 4 + d2 * 0.5, 0.36, tone=2 if i % 2 else 1)
+        g.done(0.4)
+    if sleeve:
         g = Part(cv, GI)
         tip = sh + d1 * l1 * 0.92
         g.limb(sh, tip, [(0, 4.5 * b), (0.5, 4.3 * b), (1, 4.2 * b)], z + 0.6, z + 1.9)
@@ -360,6 +404,16 @@ def hand_(cv, p, a, z, kind, b):
     k.fold(F(1.0, -2.8), F(1.0, 2.6), 0.4, 0.7)
     k.limb(F(-0.8, 2.0), F(1.8, 1.0), [(0, 1.3 * b), (1, 1.0 * b)], z + 2.2, z + 2.4)
     k.done(0.3)
+
+
+def rope(part, a, b, r=1.5, cell=0.67):
+    d = b - a
+    ln = math.hypot(*d); d = d / ln
+    X, Y = part.cv.X - a[0], part.cv.Y - a[1]
+    t, s = X * d[0] + Y * d[1], -X * d[1] + Y * d[0]
+    on = (t > 0) & (t < ln) & (np.abs(s) < r)
+    part.m[on] = BAND
+    part.abs[on] = np.where((np.floor(t / cell) + np.floor((s + 9) / cell)) % 2 == 0, 3, 1)[on]
 
 
 def torso(cv, spec, P, u, f, L, b, yaw, wind, phase, down):
@@ -406,7 +460,12 @@ def torso(cv, spec, P, u, f, L, b, yaw, wind, phase, down):
                 s = 1.0 if i < 4 else 1.0
                 t.line(op[i] - q * s, op[i + 1] - q * s, 0.5, mat=GI, off=0.8)
         t.fold(P(-7 * b, L * 0.60), P(-5.0, L * 0.36), 0.6, 1.0)
-    # 首と僧帽筋
+    if spec.get("sash"):                           # 肩から斜めに掛けた市松の紐
+        p, q = P(-5.4, L + 2.4), P(5.4, L * 0.30)
+        o = Part(cv, BAND)
+        o.limb(p, q, [(0, 1.55), (1, 1.55)], 8.6, 7.4, 0.35)
+        rope(o, p, q)
+        o.done(0.3)
     t.done(0.5, 1.1)
     # 道着のすそ（帯の下）。重力で下がる
     hang = -u * 0.45 + down * 0.55
@@ -432,9 +491,60 @@ def torso(cv, spec, P, u, f, L, b, yaw, wind, phase, down):
     o.done(0.3)
 
 
+_heads = {}
+
+
+def stamp_angle(a):
+    return 0.0 if abs(a) < math.radians(8) else a
+
+
+def stamp(cv, spec, h, a, face):
+    """手描きの頭（heads/<キャラ>_<表情>.png）を貼る。中心 STAMP_C が頭の関節。"""
+    key = spec["name"] + "_" + face
+    if key not in _heads:
+        from palette import BASE
+        im = np.array(Image.open(Path(__file__).parent / "heads" / (key + ".png")).convert("RGBA")).astype(int)
+        pal = np.array(BASE[spec["name"]]).astype(int)
+        i = ((im[:, :, None, :3] - pal[None, None, 1:, :3]) ** 2).sum(3).argmin(2) + 1
+        _heads[key] = np.where(im[:, :, 3] >= 128, i, 0)
+    tex = _heads[key]
+    c, s = math.cos(-a), math.sin(-a)
+    X, Y = (cv.X - h[0]) * S, (cv.Y - h[1]) * S
+    tx = np.floor(X * c - Y * s + spec["stamp"][0]).astype(int)
+    ty = np.floor(X * s + Y * c + spec["stamp"][1]).astype(int)
+    on = (tx >= 0) & (ty >= 0) & (tx < tex.shape[1]) & (ty < tex.shape[0])
+    v = np.where(on, tex[ty.clip(0, tex.shape[0] - 1), tx.clip(0, tex.shape[1] - 1)], 0)
+    p = Part(cv, SKIN)
+    p.box = [0, cv.shape[0], 0, cv.shape[1]]
+    p.h[v > 0] = 7.5
+    p.m[v > 0] = ((v - 1) // TONES)[v > 0]
+    p.abs[v > 0] = ((v - 1) % TONES)[v > 0]
+    p.done(0.2)
+
+
+def ribbons(cv, k, a, wind, phase):
+    """長い鉢巻のたなびき。上の1本は山なり、下の1本は垂れる。"""
+    back = rot((-1, 0), a * 0.6)
+    up = np.array([-back[1], back[0]])
+    up = up if up[1] < 0 else -up
+    for i, (ln, rise, drop) in enumerate(((16.5, 5.2, 2.0), (14.0, -1.6, 9.0))):
+        t = Part(cv, BAND)
+        pts = []
+        for j in range(8):
+            q = j / 7
+            y = rise * math.sin(math.pi * min(1, q * 1.25)) - drop * q * q * (1 - 0.7 * abs(wind))
+            y += math.sin(phase - j * 0.95 + i * 1.6) * 1.0 * q
+            pts.append(k + back * ln * q * (1 + 0.12 * abs(wind)) + up * y + np.array([0, i * 1.0]))
+        t.chain(pts, [0.9, 1.05, 1.25, 1.45, 1.6, 1.65, 1.6, 1.3], 1.0 + i, 0.6)
+        e = pts[-1] - pts[-2]; e = e / math.hypot(*e); n = np.array([-e[1], e[0]])
+        t.cut(cv.mask([pts[-1] + e * 2.4 + n * 1.1, pts[-1] + e * 2.4 - n * 1.1, pts[-1] - e * 0.9]))   # 先は二股
+        t.off += 0.1
+        t.done(0.45, 0.6)
+
+
 def head_(cv, spec, h, chest, u, face, wind, phase):
     # 顔の細部がコマごとに揺れないよう、頭の位置はドットの升目にそろえる
-    h = np.array([cv.x0 + round((h[0] - cv.x0) * S) / S, cv.y0 + round((h[1] - cv.y0) * S) / S])
+    h = np.array([cv.x0 + math.floor((h[0] - cv.x0) * S + 0.01) / S, cv.y0 + math.floor((h[1] - cv.y0) * S + 0.01) / S])
     d = h - chest
     a = math.atan2(d[1], d[0]) + math.pi / 2 - math.radians(14)
     if abs(a) < 1.0:
@@ -447,6 +557,10 @@ def head_(cv, spec, h, chest, u, face, wind, phase):
     k.fold(F(1.2, 5.5), chest + rot((1.4, -0.5), 0), 0.5, 1.0)
     k.off -= 0.35
     k.done(0.4)
+    if spec.get("stamp"):
+        ribbons(cv, h + rot((-7.2, -1.2), stamp_angle(a)), stamp_angle(a), wind, phase)
+        stamp(cv, spec, h, stamp_angle(a), face)
+        return
     # 鉢巻のたなびき
     kx = F(-5.9, -1.4)
     back = rot((-1, 0), a * 0.5)
@@ -473,7 +587,7 @@ def head_(cv, spec, h, chest, u, face, wind, phase):
         k.line(F(1.3, 0.5), F(3.6, 1.1), 0.36, mat=MISC, tone=0)      # つぶった目
         k.line(F(1.0, -0.9), F(3.7, -1.2), 0.36, mat=HAIR, tone=1)
         k.paint([F(2.6, 3.2), F(5.4, 2.9), F(5.2, 5.0), F(3.2, 5.2)], mat=MISC, tone=1)
-        k.line(F(3.0, 3.4), F(5.2, 3.2), 0.34, mat=MISC, tone=4)
+        k.line(F(3.0, 3.4), F(5.2, 3.2), 0.34, mat=MISC, tone=3)
     else:
         # 白目2ドット + 黒目1ドット、その上に1ドットのまゆ（間に肌を残す）
         k.paint([F(1.3, 0.4), F(3.3, 0.4), F(3.3, 1.5), F(1.6, 1.5)], mat=MISC, tone=3)
@@ -482,7 +596,7 @@ def head_(cv, spec, h, chest, u, face, wind, phase):
         k.line(F(4.95, 0.7), F(4.95, 1.1), 0.3, mat=MISC, tone=0)
         if face == "shout":
             k.paint([F(2.7, 3.0), F(5.5, 2.8), F(5.1, 5.1), F(3.2, 5.0)], mat=MISC, tone=1)
-            k.line(F(3.0, 3.2), F(5.3, 3.0), 0.36, mat=MISC, tone=4)
+            k.line(F(3.0, 3.2), F(5.3, 3.0), 0.36, mat=MISC, tone=3)
         else:
             k.line(F(2.9, 4.0), F(5.4, 3.7), 0.36, tone=1)
     k.done(0.35, 0.9)
@@ -516,10 +630,8 @@ def head_(cv, spec, h, chest, u, face, wind, phase):
 
 REN = {
     "name": "ren", "bulk": 1.0, "head": 0.93, "sleeves": True, "wrist": False,
-    "hair": [([(-5.4, 0.2), (-8.6, 1.2), (-5.6, 3.0)], 3.0), ([(-5.6, -2.6), (-9.2, -3.0), (-5.8, 0.0)], 3.2), ([(-4.8, 1.8), (-7.0, 4.6), (-3.2, 3.8)], 2.8),
-             ([(-5.6, -5.0), (-8.4, -7.0), (-3.4, -7.2)], 3.0), ([(-3.4, -6.8), (-4.6, -9.8), (-0.4, -7.8)], 3.0), ([(-0.6, -7.4), (0.2, -10.0), (2.8, -7.0)], 3.0)],
-    "strands": [((-4.6, -4.2), (-1.0, -6.6)), ((-1.0, -4.0), (2.4, -6.0)), ((-5.6, -0.4), (-3.0, 1.8))],
-    "fringe": [[(0.2, -6.2), (3.6, -6.4), (6.2, -3.6), (4.4, -4.2), (3.4, -2.6), (2.4, -4.4), (1.2, -3.6)]],
+    "near_bare": True, "sash": True,               # 手前の腕は袖なし + 赤い布、斜めの紐
+    "stamp": (15, 15),                         # 頭は heads/ren_*.png。数字は絵の中での頭の関節の位置
 }
 TORA = {
     "name": "tora", "bulk": 1.13, "head": 0.93, "sleeves": False, "wrist": True,
