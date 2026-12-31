@@ -68,11 +68,11 @@ const MOVES := {
 	# passed over (who must then guard the other way)
 	"j_mk": {"s": 4, "a": 6, "r": 0, "p1": "jump", "p2": "jmk", "box": [-18, -36, 53, 14], "cross": true,
 		"dmg": 6, "hs": 17, "bs": 12, "push": 2.5, "lvl": "high", "stop": 8, "air": true},
-	# j.HK swings the rear leg in a circle over the head and down in front: the longest jump
+	# j.HK is a flying kick (knee up, then the leg thrust out while the other is tucked under): the longest jump
 	# attack, but the box starts well in front of the body (past any hurtbox), so it never crosses up.
 	# anim = [last move_t, pose] steps (drawing only).
 	"j_hk": {"s": 7, "a": 7, "r": 0, "p1": "jhk1", "p2": "jhk", "box": [16, -42, 30, 26],
-		"anim": [[1, "jhk1"], [2, "jhk2"], [3, "jhk3"], [4, "jhk4"], [5, "jhk5"], [6, "jhk6"], [7, "jhk7"], [10, "jhk"], [12, "jhk8"], [99, "jhk9"]],
+		"anim": [[1, "jhk1"], [3, "jhk2"], [5, "jhk3"], [7, "jhk4"], [14, "jhk"], [17, "jhk5"], [99, "jhk6"]],
 		"dmg": 8.5, "hs": 20, "bs": 14, "push": 3.0, "lvl": "high", "stop": 10, "air": true},
 	# --- specials (punch strength changes speed / height / damage)
 	"fireball": {"s": 12, "a": 2, "r": 31, "p1": "fb1", "p2": "fb2", "p3": "fb2"},

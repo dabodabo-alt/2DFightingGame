@@ -94,10 +94,10 @@ for _c in LOOK:
 OUT = {c: {n: 1.0 for n in ("idle", "lp1", "lp2", "mp1", "mp2", "hp1", "hp2", "block")} for c in ("ren", "tora")}
 ROLL_CENTER = (3.0, -15.0)       # fighter.gd の ROLL_CENTER
 
-SHOUT = {"hp2", "hk2", "chp2", "chk2", "fb2", "up2", "ov2", "sr2", "jhp", "jhk", "jhk5", "jhk6", "jhk7", "jhk8", "jhk9", "toss_f", "toss_b", "win"}
+SHOUT = {"hp2", "hk2", "chp2", "chk2", "fb2", "up2", "ov2", "sr2", "jhp", "jhk4", "jhk", "jhk5", "toss_f", "toss_b", "win"}
 HURT = {"hurt", "churt", "air_hurt", "down"}
 OPEN = {"fb2", "grab1", "grab2", "grab_miss", "throw_hold", "toss_f", "toss_b", "sr2"}
-AIR = {"jump", "jump_up", "jlp", "jmp", "jhp", "jlk", "jmk", "jhk", *("jhk%d" % i for i in range(1, 10)), "up2", "air_hurt"}
+AIR = {"jump", "jump_up", "jlp", "jmp", "jhp", "jlk", "jmk", "jhk", *("jhk%d" % i for i in range(1, 7)), "up2", "air_hurt"}
 MOVING = {"dash_f": 1.0, "dash_b": -0.5, "up2": 0.2, "jump_up": 0.1}
 
 # (元のポーズ, 行き先のポーズ, 中割りの位置)
