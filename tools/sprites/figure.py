@@ -261,7 +261,8 @@ def draw_figure(joints, spec, size=None, face="normal", hands=("fist", "fist"), 
     leg(cv, spec, hip_f, J[7], J[8], -5.0, True, b)
     bare = "vest" in spec                          # 袖なしの上着
     arm(cv, spec, sh_f, J[3], J[4], -5.5, hands[0], b, True, spec["sleeves"] and not bare, True)   # REN は肩先だけの短い袖。両腕とも同じ太さ・同じ布
-    leg(cv, spec, hip_n, J[9], J[10], 1.5, False, b, heel, out)
+    over = J[10][1] < hip[1] - 14 and math.hypot(*(J[10] - hip)) > 34                   # 高く振り上げた手前の脚は、体と頭の手前を通る
+    leg(cv, spec, hip_n, J[9], J[10], 14.0 if over else 1.5, False, b, heel, out)
     torso(cv, spec, P, u, f, L, b, yaw, wind, phase, down)
     head_(cv, spec, head, chest, u, face, wind, phase)
     wrap = spec.get("near_wrap", False)
@@ -304,6 +305,8 @@ def leg(cv, spec, hip, knee, foot, z, far, b, heel=0.0, out=0.0):
     k = Part(cv, SKIN)
     k.limb(knee + d * ln * 0.55, ankle, [(0, 2.9), (0.6, 2.2), (1, 2.0)], z, z)
     ta = 0.0 if ground else math.atan2(d[1], d[0]) - math.radians(68)
+    if not far and d[0] < 0.2 and foot[1] <= hip[1] and math.hypot(*(foot - hip)) > 34:      # 後ろから頭の上へ回す脚は、つま先を伸ばす
+        ta = math.atan2(d[1], d[0]) - math.radians(18)
     o = foot + (np.array([0, 0.4]) if ground else d * 1.2)
     F = lambda x, y: o + rot((x, y), ta)
     if heel:

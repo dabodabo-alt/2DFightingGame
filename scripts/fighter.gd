@@ -68,9 +68,11 @@ const MOVES := {
 	# passed over (who must then guard the other way)
 	"j_mk": {"s": 4, "a": 6, "r": 0, "p1": "jump", "p2": "jmk", "box": [-18, -36, 53, 14], "cross": true,
 		"dmg": 6, "hs": 17, "bs": 12, "push": 2.5, "lvl": "high", "stop": 8, "air": true},
-	# j.HK swings the leg down from above: the longest jump attack, but the box starts well in front of the body
-	# (past any hurtbox), so it never crosses up. anim = [last move_t, pose] steps (drawing only).
-	"j_hk": {"s": 7, "a": 7, "r": 0, "p1": "jhk1", "p2": "jhk", "anim": [[5, "jhk1"], [7, "jhk2"], [10, "jhk"], [99, "jhk3"]], "box": [16, -42, 30, 26],
+	# j.HK swings the rear leg in a circle over the head and down in front: the longest jump
+	# attack, but the box starts well in front of the body (past any hurtbox), so it never crosses up.
+	# anim = [last move_t, pose] steps (drawing only).
+	"j_hk": {"s": 7, "a": 7, "r": 0, "p1": "jhk1", "p2": "jhk", "box": [16, -42, 30, 26],
+		"anim": [[1, "jhk1"], [2, "jhk2"], [3, "jhk3"], [4, "jhk4"], [5, "jhk5"], [6, "jhk6"], [7, "jhk7"], [10, "jhk"], [12, "jhk8"], [99, "jhk9"]],
 		"dmg": 8.5, "hs": 20, "bs": 14, "push": 3.0, "lvl": "high", "stop": 10, "air": true},
 	# --- specials (punch strength changes speed / height / damage)
 	"fireball": {"s": 12, "a": 2, "r": 31, "p1": "fb1", "p2": "fb2", "p3": "fb2"},
@@ -1330,6 +1332,9 @@ func _colors(white: bool) -> Dictionary:
 ## The skeleton the picture is chosen by. While a blow can land it is the fully extended pose: hitstop freezes the
 ## screen on that frame, and the blended one has only come about 60% of the way by then (drawing only).
 func shown_pose(pose: PackedVector2Array) -> PackedVector2Array:
+	# a move with "anim" steps through its pictures one by one (the blend would lag behind a fast swing)
+	if state == "attack" and move.has("anim") and move_t > int(move["anim"][0][0]):
+		return Poses.get_pose(pose_name())
 	if state == "attack" and move_t > int(move["s"]) and move_t <= int(move["s"]) + int(move["a"]):
 		return Poses.get_pose(pose_name())
 	return pose

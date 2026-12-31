@@ -1,10 +1,10 @@
 extends SceneTree
-## ジャンプ中K・大K を実際のボタン入力で出し、2フレームごとに撮って1枚に並べる: jumpkick.png（上から REN 中K・REN 大K・TORA 中K・TORA 大K・従来描画の中K・大K）。
+## ジャンプ中K・大K を実際のボタン入力で出し、1フレームごとに撮って1枚に並べる: jumpkick.png（上から REN 中K・REN 大K・TORA 大K・従来描画の大K）。
 ## ウィンドウを出して実行する
 const Config = preload("res://scripts/config.gd")
 var OUT := ProjectSettings.globalize_path("res://") + "tests/shots/"
 var main
-var rows := [[0, "mk", true], [0, "hk", true], [1, "mk", true], [1, "hk", true], [0, "mk", false], [0, "hk", false]]
+var rows := [[0, "mk", true], [0, "hk", true], [1, "hk", true], [0, "hk", false]]
 var row := 0
 var t := 0
 var wait := 0
@@ -38,16 +38,17 @@ func _process(_d: float) -> bool:
 			var im := root.get_texture().get_image()
 			im.convert(Image.FORMAT_RGBA8)
 			var s := im.get_width() / 960.0
-			var w := Vector2i(int(220 * s), int(240 * s))
+			var w := Vector2i(int(270 * s), int(300 * s))
 			if sheet == null:
-				sheet = Image.create(w.x * 9, w.y * rows.size(), false, Image.FORMAT_RGBA8)
-			var o := Vector2i(int(330 * s), int(110 * s))
-			sheet.blit_rect(im, Rect2i(o, w), Vector2i((t - 25) / 2 * w.x, row * w.y))
-			if t >= 41:
+				sheet = Image.create(w.x * 15, w.y * rows.size(), false, Image.FORMAT_RGBA8)
+			var o := Vector2i(int(240 * s), int(60 * s))
+			sheet.blit_rect(im, Rect2i(o, w), Vector2i((t - 25) * w.x, row * w.y))
+			if t >= 39:
 				row += 1
 				t = 0
 				if row == rows.size():
 					Config.pixel_art = true
+					sheet.resize(sheet.get_width() / 2, sheet.get_height() / 2, Image.INTERPOLATE_BILINEAR)
 					sheet.save_png(OUT + "jumpkick.png")
 					return true
 		return false
@@ -65,6 +66,6 @@ func _process(_d: float) -> bool:
 	main._update_game()
 	main.queue_redraw()
 	main._redraw_world()
-	if t >= 25 and t % 2 == 1:
+	if t >= 25:
 		wait = 3
 	return false
