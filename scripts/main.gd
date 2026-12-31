@@ -337,15 +337,15 @@ func _init_chars() -> void:
 		{"name": "TORA", "walk": 1.95, "power": 1.12, "fb_speed": 2.9, "sleeves": false, "hair": "spiky",
 			"style": "POWER", "fb_name": "TIGER FLARE", "up_name": "TIGER RISE", "super_name": "TIGER CANNON", "super2_name": "TIGER FANG",
 			"pals": [
-				_pal("e8682a", "a8461a", "d99a6c", "a8704a", "f2d23a", "2a2a2a", "2a1a10", "ffb02a", "fff0a0"),
-				_pal("3aa84a", "267a32", "d99a6c", "a8704a", "e8e8e8", "c83a3a", "2a1a10", "ff5ad2", "ffe0f8"),
-				_pal("3a6ae8", "264aa8", "d99a6c", "a8704a", "f2d23a", "2a2a2a", "2a1a10", "6ad8ff", "e0f8ff"),
-				_pal("2e2e36", "1c1c22", "d99a6c", "a8704a", "e8e8e8", "c83a3a", "c83a3a", "ff4a4a", "ffe0e0"),
-				_pal("c8302a", "88201a", "d99a6c", "a8704a", "2a2a2a", "f2d23a", "2a1a10", "ff8a2a", "fff0a0"),
-				_pal("7a3ac8", "52268a", "d99a6c", "a8704a", "f25ab0", "2a2a2a", "2a1a10", "c86aff", "f8e0ff"),
-				_pal("ececf2", "a0a0b4", "d99a6c", "a8704a", "f2d23a", "e8682a", "2a1a10", "ffb02a", "fff0a0"),
-				_pal("2aa8a0", "1a7a74", "d99a6c", "a8704a", "f2d23a", "2a2a2a", "2a1a10", "6affe0", "e0fff8"),
-				_pal("e8b82a", "a8801a", "d99a6c", "a8704a", "2a1a10", "c83a3a", "2a1a10", "fff06a", "ffffff")]},
+				_pal("437049", "2a4a33", "f8ba8a", "c98762", "343238", "36343a", "eba424", "ffb02a", "fff0a0"),
+				_pal("e8682a", "a8461a", "f8ba8a", "c98762", "3a2414", "ececf2", "3a2a20", "ff5ad2", "ffe0f8"),
+				_pal("3a6ae8", "264aa8", "f8ba8a", "c98762", "e8e8e8", "26304e", "eba424", "6ad8ff", "e0f8ff"),
+				_pal("2e2e36", "1c1c22", "f8ba8a", "c98762", "e8e8e8", "b8302e", "d8d8e0", "ff4a4a", "ffe0e0"),
+				_pal("c8302a", "88201a", "f8ba8a", "c98762", "2a2a2a", "2e2c34", "f2d23a", "ff8a2a", "fff0a0"),
+				_pal("7a3ac8", "52268a", "f8ba8a", "c98762", "f25ab0", "2c2838", "eba424", "c86aff", "f8e0ff"),
+				_pal("ececf2", "a0a0b4", "f8ba8a", "c98762", "3a2414", "b83028", "2a1a10", "ffb02a", "fff0a0"),
+				_pal("2aa8a0", "1a7a74", "f8ba8a", "c98762", "f2d23a", "24345c", "f0f0f4", "6affe0", "e0fff8"),
+				_pal("e8b82a", "a8801a", "f8ba8a", "c98762", "2a1a10", "6e2a1c", "3a2414", "fff06a", "ffffff")]},
 	]
 	previews = []
 	for i in 2:

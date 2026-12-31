@@ -64,10 +64,12 @@ _HEEL_C = {**{n: 1.0 for n in _SQUAT}, "chp2": 0.5}
 
 _IDLE = _stance("idle")
 _IDLE[3:5] = [(9.2, -43.0), (18.6, -52.4)]         # 奥の腕も、手前の腕と同じ長さに見える曲げ方
-LOOK = {"ren": {**_SQUAT, **_ACT, "idle": _IDLE, "lp1": _stance("lp1"), "lp2": _stance("lp2", -0.8, 1.8, (27.5, -56.5)), "mp1": _stance("mp1"),
-                "mp2": _stance("mp2", -0.8, 1.8, RAW["mp2"][4]), "hp1": _stance("hp1"), "block": _stance("block")},
-        "tora": {**_SQUAT, **_ACT}}
-HEEL = {"ren": {**_HEEL_C, "idle": 0.42, "lp1": 0.42, "lp2": 0.5, "mp1": 0.42, "mp2": 0.5, "hp1": 0.42, "block": 0.42}, "tora": _HEEL_C}
+_STAND = {"idle": _IDLE, "lp1": _stance("lp1"), "lp2": _stance("lp2", -0.8, 1.8, (27.5, -56.5)), "mp1": _stance("mp1"),
+                "mp2": _stance("mp2", -0.8, 1.8, RAW["mp2"][4]), "hp1": _stance("hp1"), "block": _stance("block")}
+LOOK = {c: {**_SQUAT, **_ACT, **_STAND} for c in ("ren", "tora")}   # 2人とも同じ構え（2026-12-31 に TORA も REN に合わせた）
+HEEL = {c: {**_HEEL_C, "idle": 0.42, "lp1": 0.42, "lp2": 0.5, "mp1": 0.42, "mp2": 0.5, "hp1": 0.42, "block": 0.42} for c in ("ren", "tora")}
+
+
 def _lean(p, deg, back=0.8, keep_hand=False):
     """上体を腰から前へ傾ける（腰→胸の角度を deg に）。背中は丸めず、腕は胸と一緒に平行に動かす。腰は少し後ろへ引いてつり合わせる"""
     p = [tuple(q) for q in p]
@@ -89,7 +91,7 @@ for _c in LOOK:
     LOOK[_c] = {**LOOK[_c], **{_n: _lean(LOOK[_c].get(_n, RAW[_n]), _d, keep_hand=_n in ("lp2", "mp2")) for _n, _d in LEAN.items()}}
 
 # 手前の足（右足）を外（画面の手前側）へ開く度合い。ひざとつま先が斜め手前を向く（2026-12-31 ユーザー依頼）
-OUT = {"ren": {n: 1.0 for n in ("idle", "lp1", "lp2", "mp1", "mp2", "hp1", "hp2", "block")}}
+OUT = {c: {n: 1.0 for n in ("idle", "lp1", "lp2", "mp1", "mp2", "hp1", "hp2", "block")} for c in ("ren", "tora")}
 ROLL_CENTER = (3.0, -15.0)       # fighter.gd の ROLL_CENTER
 
 SHOUT = {"hp2", "hk2", "chp2", "chk2", "fb2", "up2", "ov2", "sr2", "jhp", "jhk", "toss_f", "toss_b", "win"}

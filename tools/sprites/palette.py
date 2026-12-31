@@ -27,4 +27,4 @@ def palette(gi, gid, skin, skind, hair, band, belt):
 
 
 BASE = {"ren": palette("3d6fe0", "2a4aa0", "f2bd94", "c98e6a", "2b1a14", "e83a3a", "1a1a24"),
-        "tora": palette("e8682a", "a8461a", "d99a6c", "a8704a", "f2d23a", "2a2a2a", "2a1a10")}
+        "tora": palette("437049", "2a4a33", "f8ba8a", "c98762", "343238", "36343a", "eba424")}

@@ -177,6 +177,7 @@ class Canvas:
         self.I = np.zeros(self.shape, np.int16)
         self.B = np.zeros(self.shape, bool)
         self.n = 0
+        self.cap = {}                                  # 素材ごとの一番明るい段階（黒い布が灰色に浮かないように）
 
     def mask(self, pts):
         im = Image.new("1", (self.shape[1], self.shape[0]))
@@ -193,6 +194,8 @@ class Canvas:
             si = np.roll(self.I, (-dy, -dx), (0, 1))
             lum = np.where((sh > self.H + 1.2 + dist * 0.7) & (si != self.I) & (sh > NONE / 2), np.minimum(lum, 0.2), lum)
         tone = np.digitize(lum, [-0.12, 0.30, 0.70, 0.93]) + 1
+        for m, t in self.cap.items():
+            tone = np.where(self.M == m, np.minimum(tone, t), tone)
         tone = np.where(self.A >= 0, self.A, tone)
         col = np.where(solid, self.M * TONES + tone + 1, 0)
 
@@ -241,6 +244,8 @@ def draw_figure(joints, spec, size=None, face="normal", hands=("fist", "fist"), 
         y0 = math.floor((min(ys) - 17) * S) / S
         w = int(math.ceil((max(max(xs) + 13, head[0] + (31 if head[1] > hip[1] - 12 else 12)) - x0) * S)); h = int(math.ceil((max(max(ys), -1, head[1] + 14 if head[1] > hip[1] - 12 else -1) + 6 - y0) * S))
     cv = Canvas(x0, y0, w, h)
+    if "vest" in spec:
+        cv.cap = {spec["vest"]: 3}
     ax = chest - hip
     L = max(6.0, math.hypot(*ax))
     u = ax / math.hypot(*ax)                      # 腰から胸へ
@@ -254,19 +259,23 @@ def draw_figure(joints, spec, size=None, face="normal", hands=("fist", "fist"), 
     hip_n, hip_f = P(-2.2, -0.5), P(2.4, -0.5)
 
     leg(cv, spec, hip_f, J[7], J[8], -5.0, True, b)
-    arm(cv, spec, sh_f, J[3], J[4], -5.5, hands[0], b, True, spec["sleeves"], True)   # REN は肩先だけの短い袖。両腕とも同じ太さ・同じ布
+    bare = "vest" in spec                          # 袖なしの上着
+    arm(cv, spec, sh_f, J[3], J[4], -5.5, hands[0], b, True, spec["sleeves"] and not bare, True)   # REN は肩先だけの短い袖。両腕とも同じ太さ・同じ布
     leg(cv, spec, hip_n, J[9], J[10], 1.5, False, b, heel, out)
     torso(cv, spec, P, u, f, L, b, yaw, wind, phase, down)
     head_(cv, spec, head, chest, u, face, wind, phase)
     wrap = spec.get("near_wrap", False)
     if wrap:
         shoulder_rag(cv, sh_n, u, f, J[5])
+    if wrap or bare:
         d = J[6] - J[5]                            # 曲げて構えた腕は、ひじを引いて前腕を見せる（伸ばした腕はそのまま）
         q = min(1.0, max(0.0, (14.0 - math.hypot(*d)) / 3.0))
         if d[0] * f[0] + d[1] * f[1] > 4:
             J[5] = J[5] - f * 1.2 * q - u * 1.4 * q
             J[6] = J[6] + f * 2.0 * q
-    arm(cv, spec, sh_n, J[5], J[6], 9.5 if wrap else 6.5, hands[1], b, False, spec["sleeves"] and not wrap, spec["wrist"] or wrap)
+    arm(cv, spec, sh_n, J[5], J[6], 9.5 if wrap or bare else 6.5, hands[1], b, False, spec["sleeves"] and not wrap and not bare, spec["wrist"] or wrap)
+    if bare:
+        shoulder_strap(cv, spec, sh_n, chest, u, f, b)
     return cv.finish(), (x0, y0)
 
 
@@ -362,6 +371,16 @@ def shoulder_rag(cv, sh, u, f, elbow):
     g.done(0.35, 1.1)
 
 
+def shoulder_strap(cv, spec, sh, chest, u, f, b):
+    """袖なしの上着の肩: 首の横から肩の付け根にかぶさり、腕の前を通ってわきへ下りる。"""
+    Q = lambda x, y: sh + f * x + u * y
+    g = Part(cv, spec["vest"])
+    g.poly([Q(-3.4, 3.6), Q(-0.6, 6.2), Q(3.6, 7.0), Q(6.0, 5.4), Q(7.0, 1.0), Q(7.4, -4.4), Q(5.0, -5.4), Q(3.9, -1.0), Q(2.0, 2.0), Q(-0.6, 3.2)],
+           13.6, 2.4, 1.8)
+    g.fold(Q(1.6, 5.6), Q(5.2, 0.6), 0.5, 0.9)
+    g.done(0.35)
+
+
 def arm(cv, spec, sh, elbow, hand, z, kind, b, far, sleeve, wrist_on):
     d1 = elbow - sh
     l1 = max(1.0, math.hypot(*d1)); d1 = d1 / l1
@@ -386,11 +405,31 @@ def arm(cv, spec, sh, elbow, hand, z, kind, b, far, sleeve, wrist_on):
     if wrist_on and not spec.get("near_wrap"):
         a, c = hand - d2 * 5.6, hand - d2 * 2.2
         w = 3.1 * b
-        k.paint([a + n2 * w, c + n2 * w, c - n2 * w, a - n2 * w], mat=BAND)
+        if spec.get("stripes"):                    # 茶色の革バンド（帯の色の影で塗る）
+            k.paint([a + n2 * w, c + n2 * w, c - n2 * w, a - n2 * w], mat=BELT, tone=1)
+            k.line(a + d2 * 0.5 + n2 * w, a + d2 * 0.5 - n2 * w, 0.34, mat=BELT, tone=0)
+            up = n2 if n2[1] < 0 else -n2
+            k.line(a + d2 * 1.6 + up * 1.3 * b, c - d2 * 0.4 + up * 1.3 * b, 0.42, mat=BELT, tone=2)
+        else:
+            k.paint([a + n2 * w, c + n2 * w, c - n2 * w, a - n2 * w], mat=BAND)
         k.fold(a + n2 * w, a - n2 * w, 0.4, 0.8)
         for t in (0.35, 0.68):
             q = a + (c - a) * t
             k.fold(q + n2 * w, q - n2 * w + d2 * 0.8, 0.3, 0.6)
+    if spec.get("stripes"):                        # 虎じま: 腕の両側から中へ向かう、先の細い短い筋
+        for o, d, n, r, marks in ((sh, d1, n1, 3.9 * b, ((0.12, 1), (0.34, -1), (0.56, 1), (0.80, -1))),
+                                  (elbow, d2, n2, 3.3 * b, ((0.06, -1), (0.24, 1), (0.42, -1)))):
+            ln = l1 if d is d1 else l2
+            last = -9.0
+            for t, s in marks:
+                if ln * t - last < 2.3:            # 縮んで見える腕では間引く
+                    continue
+                last = ln * t
+                p = o + d * ln * t + n * s * r
+                q = p - n * s * r * 0.55 + d * 1.2
+                e = q - n * s * r * 0.38 - d * 0.5
+                k.line(p, q, 0.46, tone=0)
+                k.line(q, e, 0.40, tone=0)
     k.done(0.4, 1.1)
     if wrist_on and spec.get("near_wrap"):         # 前腕に巻いた布
         g = Part(cv, BAND)
@@ -472,9 +511,10 @@ def rope(part, a, b, r=1.35, cell=0.67):
 
 def torso(cv, spec, P, u, f, L, b, yaw, wind, phase, down):
     y = yaw
+    cloth = spec.get("vest", GI)
     cx = 1.3                                      # 体の中心線は少し前（斜め向き）
     # 胴
-    t = Part(cv, GI if spec["sleeves"] else GI)
+    t = Part(cv, cloth)
     t.poly([P(-5.4 * b, -1), P(-5.3 * b, L * 0.3), P(-7.6 * b * y, L * 0.66), P(-8.0 * b * y, L * 0.86), P(-5.6 * b * y, L + 0.6),
             P(-2.2, L + 2.6), P(2.8, L + 2.4), P(5.6 * b * y, L + 0.4), P(7.4 * b * y, L * 0.84), P(7.0 * b * y, L * 0.64),
             P(5.2 * b, L * 0.3), P(5.2 * b, -1)], 0.0, 5.6, 6.0)
@@ -489,10 +529,10 @@ def torso(cv, spec, P, u, f, L, b, yaw, wind, phase, down):
         # えり
         for p, q in ((P(cx - 4.4, top), P(cx - 3.9, L * 0.84)), (P(cx - 3.9, L * 0.84), P(cx + 3.4, L * 0.12)),
                      (P(cx + 3.8, top - 0.4), P(cx + 3.6, L * 0.84)), (P(cx + 3.6, L * 0.84), P(cx + 0.9, v0 + 0.6))):
-            t.line(p, q, 0.95, mat=GI, off=0.75)
+            t.line(p, q, 0.95, mat=cloth, off=0.75)
             o = (q - p) / max(1e-3, math.hypot(*(q - p)))
             o = np.array([-o[1], o[0]]) * 1.15
-            t.line(p + o, q + o, 0.33, mat=GI, tone=1)
+            t.line(p + o, q + o, 0.33, mat=cloth, tone=1)
         t.fold(P(-7 * b, L * 0.70), P(-2.8, L * 0.46), 0.75, 1.2)
         t.fold(P(-6 * b, L * 0.44), P(-1.0, L * 0.26), 0.75, 1.2)
         t.fold(P(-5 * b, L * 0.22), P(-0.6, L * 0.14), 0.6, 1.0)
@@ -521,13 +561,17 @@ def torso(cv, spec, P, u, f, L, b, yaw, wind, phase, down):
         rope(o, p, q)
         o.done(0.3)
     t.done(0.5, 1.1)
+    if "vest" in spec:                            # 腰まわり: 上着の下にズボンの上端がのぞかないようにする
+        s = Part(cv, cloth)
+        s.poly([P(-5.8 * b, 2.6), P(-5.6 * b, 7.4), P(5.3 * b, 7.0), P(5.4 * b, 2.6)], 6.6, 1.6, 2.0)
+        s.done(0.45)
     # 道着のすそ（帯の下）。重力で下がる
     hang = -u * 0.45 + down * 0.55
     hang = hang / math.hypot(*hang)
-    s = Part(cv, GI)
+    s = Part(cv, cloth)
     w0 = 5.5 * b
     H = lambda fx, l: P(fx, 1.6) + hang * l + f * (fx * 0.10 * l / 3)
-    s.poly([H(-w0, 0), H(w0, 0), H(w0 + 0.4, 6.2), H(2.6, 7.6), H(1.4, 4.6), H(-0.4, 8.0), H(-w0 - 0.6, 6.6)], 3.6, 5.2, 4.5)
+    s.poly([H(-w0, 0), H(w0, 0), H(w0 + 0.4, 6.2), H(2.6, 7.6), H(1.4, 4.6), H(-0.4, 8.0), H(-w0 - 0.6, 6.6)], *((7.4, 1.8, 2.4) if "vest" in spec else (3.6, 5.2, 4.5)))
     s.fold(H(-3.4, 1), H(-4.4, 6), 0.6, 1.1).fold(H(-1.2, 1), H(-1.6, 6.5), 0.6, 1.1).fold(H(3.0, 1), H(3.8, 5.5), 0.6, 1.0)
     s.done(0.45, 1.1)
     # 帯
@@ -618,7 +662,8 @@ def head_(cv, spec, h, chest, u, face, wind, phase):
     k.off -= 0.35
     k.done(0.4)
     if spec.get("stamp"):
-        ribbons(cv, h + rot((-7.2, -0.5), stamp_angle(a)), stamp_angle(a), wind, phase)
+        if spec.get("ribbon", True):
+            ribbons(cv, h + rot((-7.2, -0.5), stamp_angle(a)), stamp_angle(a), wind, phase)
         stamp(cv, spec, h, stamp_angle(a), face)
         return
     # 鉢巻のたなびき
@@ -694,9 +739,8 @@ REN = {
     "stamp": (15, 15),                         # 頭は heads/ren_*.png。数字は絵の中での頭の関節の位置
 }
 TORA = {
-    "name": "tora", "bulk": 1.13, "head": 0.93, "sleeves": False, "wrist": True,
-    "hair": [([(-3.6, 1.0), (-9.4, 6.4), (-3.0, 5.4)], 2.8), ([(-4.6, -2.2), (-12.2, 1.6), (-4.0, 3.2)], 3.0), ([(-4.4, -5.6), (-13.4, -4.6), (-5.0, 0.4)], 3.2),
-             ([(-2.4, -7.6), (-11.6, -10.6), (-5.4, -2.6)], 3.4), ([(1.8, -7.8), (-6.4, -13.4), (-4.4, -5.0)], 3.6), ([(4.6, -5.6), (0.8, -12.0), (-2.4, -6.4)], 3.6)],
-    "strands": [((-10.6, -4.2), (-3.0, -3.0)), ((-9.0, -8.8), (-2.4, -4.8)), ((-4.4, -11.0), (0.6, -5.4)), ((-9.4, 0.8), (-3.8, 0.4)), ((1.2, -9.4), (3.0, -5.0))],
-    "fringe": [[(1.0, -6.0), (4.6, -6.4), (6.8, -3.2), (4.8, -4.2), (3.4, -2.4), (2.4, -4.4)]],
+    "name": "tora", "bulk": 1.13, "head": 0.93, "sleeves": True, "wrist": True,
+    "vest": BAND,                                  # 袖なしの黒い上着（帯の下のすそも同じ色）
+    "stripes": True,                               # 腕の虎じま
+    "stamp": (17, 13), "ribbon": False,            # 頭は heads/tora_*.png。鉢巻なし
 }
