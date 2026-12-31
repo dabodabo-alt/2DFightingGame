@@ -22,8 +22,8 @@ SHEET_W = 1024
 
 def render(a):
     char, fr = a
-    idx, (x0, y0) = figure.draw_figure(fr["joints"], getattr(figure, char.upper()), face=fr["face"], hands=fr["hands"],
-                                       yaw=fr["yaw"], wind=fr["wind"], phase=fr["phase"])
+    idx, (x0, y0) = figure.draw_figure(fr["draw"], getattr(figure, char.upper()), face=fr["face"], hands=fr["hands"],
+                                       yaw=fr["yaw"], wind=fr["wind"], phase=fr["phase"], heel=fr["heel"])
     ys, xs = np.nonzero(idx)
     a, b, c, d = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
     return idx[c:d, a:b], (x0 + a / figure.S, y0 + c / figure.S)
@@ -44,9 +44,9 @@ def layout(sizes):
 def main():
     chars = [c for c in sys.argv[1:] if not c.startswith("-")] or ["ren", "tora"]
     pack.SHEETS.mkdir(exist_ok=True)
-    fl = frame_list()
     with Pool(10) as pool:
         for c in chars:
+            fl = frame_list(c)
             png, js = pack.SHEETS / (c + ".png"), pack.SHEETS / (c + ".json")
             if png.exists() and js.exists() and "--force" not in sys.argv:
                 if hashlib.sha1(np.array(Image.open(png).convert("RGBA")).tobytes()).hexdigest() != json.loads(js.read_text(encoding="utf-8"))["sha1"]:

@@ -226,7 +226,7 @@ class Canvas:
 
 # ------------------------------------------------------------------ 人体
 
-def draw_figure(joints, spec, size=None, face="normal", hands=("fist", "fist"), yaw=1.0, wind=0.0, phase=0.0, power=0.0):
+def draw_figure(joints, spec, size=None, face="normal", hands=("fist", "fist"), yaw=1.0, wind=0.0, phase=0.0, power=0.0, heel=0.0):
     """joints: 11個の (x, y)。spec: キャラごとの設定。戻り値: (色番号の配列, 左上のワールド座標)"""
     J = [np.array(p, float) for p in joints]
     hip, chest, head = J[0], J[1], J[2]
@@ -244,32 +244,40 @@ def draw_figure(joints, spec, size=None, face="normal", hands=("fist", "fist"), 
     P = lambda fx, uy, o=hip: o + f * fx + u * uy
     down = np.array([0.0, 1.0])
 
-    sh_n = P(-(6.2 if spec.get("near_wrap") else 5.6) * yaw * b, -3.0, chest)          # 手前の肩（奥の手 = 引き手）
+    sh_n = P(-(6.5 if spec.get("near_wrap") else 5.6) * yaw * b, -3.0, chest)          # 手前の肩（奥の手 = 引き手）
     sh_f = P(5.0 * yaw * b, -2.6, chest)           # 奥の肩（前に出す手）
     hip_n, hip_f = P(-2.2, -0.5), P(2.4, -0.5)
 
     leg(cv, spec, hip_f, J[7], J[8], -5.0, True, b)
-    arm(cv, spec, sh_f, J[3], J[4], -5.5, hands[0], b, True, spec["sleeves"], spec["wrist"])
-    leg(cv, spec, hip_n, J[9], J[10], 1.5, False, b)
+    arm(cv, spec, sh_f, J[3], J[4], -5.5, hands[0], b, True, spec["sleeves"], spec["wrist"])   # REN は肩先だけの短い袖
+    leg(cv, spec, hip_n, J[9], J[10], 1.5, False, b, heel)
     torso(cv, spec, P, u, f, L, b, yaw, wind, phase, down)
     head_(cv, spec, head, chest, u, face, wind, phase)
     wrap = spec.get("near_wrap", False)
     if wrap:
+        shoulder_rag(cv, sh_n, u, f, J[5])
         d = J[6] - J[5]                            # 曲げて構えた腕は、ひじを引いて前腕を見せる（伸ばした腕はそのまま）
         q = min(1.0, max(0.0, (14.0 - math.hypot(*d)) / 3.0))
         if d[0] * f[0] + d[1] * f[1] > 4:
             J[5] = J[5] - f * 1.2 * q - u * 1.4 * q
             J[6] = J[6] + f * 2.0 * q
-    arm(cv, spec, sh_n, J[5], J[6], 9.5 if wrap else 6.5, hands[1], b, False, spec["sleeves"], spec["wrist"] or wrap)
+    arm(cv, spec, sh_n, J[5], J[6], 9.5 if wrap else 6.5, hands[1], b, False, spec["sleeves"] and not wrap, spec["wrist"] or wrap)
     return cv.finish(), (x0, y0)
 
 
-def leg(cv, spec, hip, knee, foot, z, far, b):
+def leg(cv, spec, hip, knee, foot, z, far, b, heel=0.0):
     ground = foot[1] > -4.5 and foot[1] > knee[1]
     d = foot - knee
     ln = max(1.0, math.hypot(*d))
     d = d / ln
     ankle = foot - d * (3.4 if ground else 1.0)
+    if not ground:
+        heel = 0.0
+    if heel:                                      # かかとを上げる（つま先の付け根が支点）
+        ball = foot + np.array([5.6, 0.0])
+        ankle = ball + rot((-5.8, -3.2), heel)
+        d = ankle - knee
+        ln = max(1.0, math.hypot(*d)); d = d / ln
     n = np.array([-d[1], d[0]])                   # すねの後ろ側が +（右向きに立ったとき -x）
     # 足首と足
     k = Part(cv, SKIN)
@@ -277,6 +285,8 @@ def leg(cv, spec, hip, knee, foot, z, far, b):
     ta = 0.0 if ground else math.atan2(d[1], d[0]) - math.radians(68)
     o = foot + (np.array([0, 0.4]) if ground else d * 1.2)
     F = lambda x, y: o + rot((x, y), ta)
+    if heel:
+        F = lambda x, y: ball + (rot((x - 5.6, y), heel) if x < 5.6 else np.array([x - 5.6, y])) + np.array([0, 0.4])
     k.poly([F(-3.0, -0.4), F(-2.9, -2.6), F(-1.6, -4.6), F(1.6, -4.7), F(4.4, -3.1), F(7.4, -2.1), F(8.6, -1.0), F(8.4, 0.2), F(-2.2, 0.3)],
            z, 2.6, 2.4)
     k.fold(F(5.9, -0.2), F(6.1, -1.9), 0.4, 0.8)
@@ -313,6 +323,22 @@ def leg(cv, spec, hip, knee, foot, z, far, b):
     g.done(0.5, 1.15)
 
 
+def shoulder_rag(cv, sh, u, f, elbow):
+    """袖をちぎった肩口。腕の後ろから布の端がのぞく。"""
+    d = elbow - sh
+    d = d / max(1.0, math.hypot(*d))
+    d = d * 0.6 - u * 0.4                          # 布は肩から少し垂れる
+    d = d / math.hypot(*d)
+    n = np.array([d[1], -d[0]])
+    n = n if n @ f < 0 else -n                     # 背中側が +
+    Q = lambda s, t: sh + n * s + d * t
+    g = Part(cv, GI)
+    g.poly([Q(-2.8, -4.4), Q(0, -5.4), Q(4.4, -4.6), Q(5.6, -1.6), Q(7.4, 0.6), Q(5.7, 1.4), Q(6.6, 4.4), Q(4.6, 3.2), Q(3.6, 5.6), Q(2.0, 2.0),
+            Q(-2.0, 2.0), Q(-4.9, 8.0), Q(-4.6, 2.0)], 5.4, 3.0, 2.4)
+    g.off += 0.35
+    g.done(0.35, 1.1)
+
+
 def arm(cv, spec, sh, elbow, hand, z, kind, b, far, sleeve, wrist_on):
     d1 = elbow - sh
     l1 = max(1.0, math.hypot(*d1)); d1 = d1 / l1
@@ -321,7 +347,7 @@ def arm(cv, spec, sh, elbow, hand, z, kind, b, far, sleeve, wrist_on):
     zf = z + 2.5
     k = Part(cv, SKIN)
     n1, n2 = np.array([-d1[1], d1[0]]), np.array([-d2[1], d2[0]])
-    slim = spec.get("near_wrap") and not far
+    slim = spec.get("near_wrap", False)
     k.limb(sh, elbow, [(0, 3.3), (0.45, 3.0), (1, 2.5)] if slim else [(0, 3.8 * b), (0.45, 3.4 * b), (1, 2.9 * b)], z, z + 1)
     wrist = hand - d2 * 1.8
     k.limb(elbow, wrist, [(0, 2.5), (0.32, 3.0), (0.75, 2.5), (1, 2.1)] if slim else [(0, 2.8 * b), (0.32, 3.4 * b), (0.75, 2.5 * b), (1, 2.1 * b)], z + 1, zf, bow=0.3)
@@ -354,7 +380,7 @@ def arm(cv, spec, sh, elbow, hand, z, kind, b, far, sleeve, wrist_on):
         g.done(0.4)
     if sleeve:
         g = Part(cv, GI)
-        tip = sh + d1 * l1 * (0.70 if slim else 0.92)
+        tip = sh + d1 * l1 * (0.36 if slim else 0.92)
         g.limb(sh, tip, [(0, 4.2), (0.5, 3.9), (1, 3.9)] if slim else [(0, 4.5 * b), (0.5, 4.3 * b), (1, 4.2 * b)], z + 0.6, z + 1.9)
         g.fold(sh + d1 * l1 * 0.3 + n1 * 4, sh + d1 * l1 * 0.62 - n1 * 1.5, 0.7, 1.2)
         g.fold(sh + d1 * l1 * 0.55 - n1 * 4, sh + d1 * l1 * 0.85 + n1 * 1.0, 0.7, 1.1)
@@ -505,21 +531,27 @@ def stamp(cv, spec, h, a, face):
 
 
 def ribbons(cv, k, a, wind, phase):
-    """長い鉢巻のたなびき。上の1本は山なり、下の1本は垂れる。"""
-    back = rot((-1, 0), a * 0.6)
-    up = np.array([-back[1], back[0]])
-    up = up if up[1] < 0 else -up
-    for i, (ln, rise, drop) in enumerate(((16.5, 5.2, 2.0), (14.0, -1.6, 9.0))):
+    """長い鉢巻の垂れ。結び目から後ろへ少し出て、重みで下へ垂れる。wind が強いほど後ろへ流れる。"""
+    back = rot((-1, 0), a)
+    w = min(1.0, abs(wind))
+    n = 9
+    for i, ln in enumerate((23.0, 17.5)):
         t = Part(cv, BAND)
-        pts = []
-        for j in range(8):
-            q = j / 7
-            y = rise * math.sin(math.pi * min(1, q * 1.25)) - drop * q * q * (1 - 0.7 * abs(wind))
-            y += math.sin(phase - j * 0.95 + i * 1.6) * 1.0 * q
-            pts.append(k + back * ln * q * (1 + 0.12 * abs(wind)) + up * y + np.array([0, i * 1.0]))
-        t.chain(pts, [0.9, 1.05, 1.25, 1.45, 1.6, 1.65, 1.6, 1.3], 1.0 + i, 0.6)
-        e = pts[-1] - pts[-2]; e = e / math.hypot(*e); n = np.array([-e[1], e[0]])
-        t.cut(cv.mask([pts[-1] + e * 2.4 + n * 1.1, pts[-1] + e * 2.4 - n * 1.1, pts[-1] - e * 0.9]))   # 先は二股
+        p = k + np.array([0, i * 0.9])
+        pts = [p]
+        for j in range(1, n):
+            q = j / (n - 1)
+            g = (0.20 + 0.18 * i) * (1 - q) + (0.92 + 0.08 * i) * q      # 0 = 後ろ、1 = 真下
+            g = g * (1 - 0.62 * w) + math.sin(phase - j * 0.75 + i * 1.3) * 0.13 * (0.3 + q)
+            d = back * (1 - g) + np.array([0.0, 1.0]) * g
+            if p[1] > -2.0 and d[1] > 0:                                # 床に着いたら床にそう
+                d = np.array([back[0] if abs(back[0]) > 0.2 else -1.0, 0.0])
+            d = d / max(1e-6, math.hypot(*d))
+            p = p + d * ln / (n - 1)
+            pts.append(p)
+        t.chain(pts, [0.8, 0.9, 1.0, 1.1, 1.25, 1.35, 1.4, 1.35, 1.2], 4.6 - i, 0.6)
+        e = pts[-1] - pts[-2]; e = e / math.hypot(*e); m = np.array([-e[1], e[0]])
+        t.cut(cv.mask([pts[-1] + e * 2.4 + m * 1.1, pts[-1] + e * 2.4 - m * 1.1, pts[-1] - e * 0.9]))   # 先は二股
         t.off += 0.1
         t.done(0.45, 0.6)
 

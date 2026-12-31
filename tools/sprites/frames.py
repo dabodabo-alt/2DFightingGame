@@ -9,6 +9,20 @@ RAW = {}
 for k, v in re.findall(r'"(\w+)":\s*\[([^\]]+)\]', _src):
     n = [float(x) for x in v.split(",")]
     RAW[k] = list(zip(n[::2], n[1::2]))
+BASE = dict(RAW)
+
+# キャラごとの絵だけの構え。コマ選びはこれまでどおり poses.gd の座標で行うので、ゲーム側は変わらない。
+# REN: 総合格闘技の構え（足を前後に開いてひざを曲げ、後ろのかかとを上げ、あごを引いて両拳を顔の前に）
+_LEGS = [(12, -17.5), (14, 0), (-6.5, -17), (-15, 0)]
+LOOK = {"ren": {
+    "idle": [(-1, -33), (3, -51.5), (7.5, -58.5), (13.5, -43), (20.5, -55.5), (1.5, -40), (14, -50)] + _LEGS,
+    "lp1":  [(-1, -33), (3, -51.5), (7.5, -58.5), (11, -43), (16.5, -54), (1.5, -40), (14, -50)] + _LEGS,
+    "lp2":  [(0, -33), (5.5, -51.5), (9.5, -58.5), (17, -53.5), (28, -56), (2.5, -40), (15.5, -50.5)] + _LEGS,
+    "mp1":  [(-2, -33), (1, -51.5), (5, -58.5), (7, -44), (11, -54), (0.5, -40), (12, -49.5)] + _LEGS,
+    "mp2":  RAW["mp2"][:5] + [(3, -44), (14.5, -55)] + RAW["mp2"][7:],
+    "hp2":  RAW["hp2"][:5] + [(8, -43), (19.5, -53.5)] + RAW["hp2"][7:],
+}}
+HEEL = {"ren": {"idle": 0.42, "lp1": 0.42, "lp2": 0.5, "mp1": 0.42, "mp2": 0.3}}
 ROLL_CENTER = (3.0, -15.0)       # fighter.gd の ROLL_CENTER
 
 SHOUT = {"hp2", "hk2", "chp2", "chk2", "fb2", "up2", "ov2", "sr2", "jhp", "jhk", "toss_f", "toss_b", "win"}
@@ -83,8 +97,19 @@ def breathe(name, i, n, amp=1.0):
     return [tuple(p) for p in j]
 
 
-def frame_list():
-    """[{name, to, kind, joints, face, hands, wind, phase, yaw}]。kind: key / mid / loop / roll"""
+def frame_list(char=""):
+    """[{name, to, kind, joints, draw, face, hands, wind, phase, yaw, heel}]。kind: key / mid / loop / roll
+    joints = コマ選び用（poses.gd）、draw = 絵にするときの姿勢（LOOK）"""
+    base = _frames()
+    if char not in LOOK:
+        return [{**x, "draw": x["joints"], "heel": 0.0} for x in base]
+    RAW.update(LOOK[char])
+    look = _frames(HEEL.get(char, {}))
+    RAW.update(BASE)
+    return [{**x, "draw": y["joints"], "heel": y["heel"]} for x, y in zip(base, look)]
+
+
+def _frames(heel={}):
     out = []
 
     def add(name, to, kind, joints, src=None, **kw):
@@ -92,9 +117,9 @@ def frame_list():
         out.append({"name": name, "to": to, "kind": kind, "joints": [[round(x, 2), round(y, 2)] for x, y in joints],
                     "face": "hurt" if s in HURT else ("shout" if s in SHOUT else "normal"),
                     "hands": ["open" if s in OPEN else "fist"] * 2,
-                    "wind": MOVING.get(to, 0.0), "phase": (len(out) * 1.7) % 6.28, "yaw": 1.0, **kw})
+                    "wind": MOVING.get(to, 0.0), "phase": (len(out) * 1.7) % 6.28, "yaw": 1.0, "heel": heel.get(name, 0.0), **kw})
     for i in range(8):
-        add("idle_%d" % i, "idle", "loop", breathe("idle", i, 8, 1.3), phase=i * math.pi / 4)
+        add("idle_%d" % i, "idle", "loop", breathe("idle", i, 8, 1.3), phase=i * math.pi / 4, heel=heel.get("idle", 0.0))
     for i in range(8):
         add("walk_%d" % i, "walk", "loop", walk(i), phase=i * math.pi / 4, wind=0.35)
     for i in range(4):
@@ -113,5 +138,6 @@ def frame_list():
             add(k, k, "key", RAW[k])
     for a, b, ts in TRANS:
         for t in ts:
-            add("%s_to_%s_%d" % (a, b, round(t * 100)), b, "mid", lerp(RAW[a], RAW[b], t), src=b if t >= 0.5 else a)
+            add("%s_to_%s_%d" % (a, b, round(t * 100)), b, "mid", lerp(RAW[a], RAW[b], t), src=b if t >= 0.5 else a,
+                heel=heel.get(a, 0.0) * (1 - t) + heel.get(b, 0.0) * t)
     return out
