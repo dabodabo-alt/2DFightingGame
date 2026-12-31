@@ -45,6 +45,7 @@ class Part:
         self.m = np.full(cv.shape, mat, np.int8)
         self.off = np.zeros(cv.shape, np.float32)
         self.abs = np.full(cv.shape, -1, np.int8)
+        self.bare = False                              # True なら輪郭をつけない（細い指。下地が輪郭になる）
         self.box = [cv.shape[0], 0, cv.shape[1], 0]    # 使った範囲（計算をここだけに絞る）
 
     def _win(self, x0, y0, x1, y1):
@@ -160,6 +161,7 @@ class Part:
         for dst, v in ((cv.H, h), (cv.M, self.m[w]), (cv.L, lum + self.off[w] * 0.3), (cv.A, self.abs[w])):
             dst[w][front] = v[front]
         cv.I[w][front] = cv.n
+        cv.B[w][front] = self.bare
 
 
 class Canvas:
@@ -173,6 +175,7 @@ class Canvas:
         self.L = np.zeros(self.shape)
         self.A = np.full(self.shape, -1, np.int8)
         self.I = np.zeros(self.shape, np.int16)
+        self.B = np.zeros(self.shape, bool)
         self.n = 0
 
     def mask(self, pts):
@@ -215,7 +218,7 @@ class Canvas:
         res = out.copy()
         mat = (out - 1) // TONES
         misc = mat == MISC
-        thin = (mat == SKIN) & (np.median(ab, 2) == 4)
+        thin = cells(self.B).mean(2) > 0.4
         for ay, ax in ((0, 1), (0, -1), (1, 0), (-1, 0)):
             no = np.roll(out, (ay, ax), (0, 1)); ni = np.roll(pid, (ay, ax), (0, 1)); nh = np.roll(hz, (ay, ax), (0, 1))
             edge = (out > 0) & (no == 0) & ~misc
@@ -420,21 +423,33 @@ def hand_(cv, p, a, z, kind, b):
         thumb = (-0.4, -1.6, -80, 3.6)
         if kind != "open":
             v = 1 if kind == "up" else -1
-            F = lambda x, y: p + rot((x * b, y * b), math.radians(-52)) * np.array([1, v])
+            e = 0.80 * b                          # 玉の手は少し小さめ
+            F = lambda x, y: p + rot((x * e, y * e), math.radians(-52)) * np.array([1, v])
             thumb = (1.0, 1.9, 62, 3.0)
-        k.poly([F(-2.2, -1.9), F(0.4, -2.5), F(2.2, -2.3), F(2.8, -0.4), F(2.4, 1.9), F(0.8, 2.6), F(-2.0, 1.9)], z, 2.0, 2.0)
-        k.off += 0.3
-        k.done(0.25)
+        k.poly([F(-2.2, -1.9), F(0.4, -2.5), F(2.2, -2.3), F(2.8, -0.4), F(2.4, 1.9), F(0.8, 2.6), F(-2.0, 1.9)], z, 2.4, 2.4)
+        for y in (1.2, -0.1, -1.3):               # 指の付け根のくぼみ
+            k.fold(F(0.7, y * 0.8), F(2.6, y), 0.42, 0.8)
+        k.fold(F(-1.4, 1.5), F(0.6, 0.6), 0.6, 0.8)      # 親指の付け根のふくらみの影
+        k.done(0.25, 1.1)
         # 細い指: 輪郭色の下地を1本ごとに敷き、その上に肌を細くのせる。指の間にも輪郭が残って1本ずつ見える
-        for x, y, t, l in (thumb, (1.6, 1.8, 22, 3.6), (2.2, 0.6, 5, 4.8), (2.0, -0.7, -12, 5.2), (1.5, -1.8, -30, 4.7)):
+        q = 1.0 if kind == "open" else 0.88
+        for i, (x, y, t, l) in enumerate((thumb, (1.6, 1.8, 22, 3.6), (2.2, 0.6, 5, 4.8), (2.0, -0.7, -12, 5.2), (1.5, -1.8, -30, 4.7))):
             t1, t2 = math.radians(t), math.radians(t - 12)      # 先は少し反る
             m = (x + math.cos(t1) * l * 0.55, y + math.sin(t1) * l * 0.55)
             p3 = [F(x, y), F(*m), F(m[0] + math.cos(t2) * l * 0.45, m[1] + math.sin(t2) * l * 0.45)]
-            for rs, tone, dz in (([1.5, 1.5, 1.35], 0, 1.2), ([0.95, 0.85, 0.7], 4, 2.6)):
-                g = Part(cv, SKIN)
-                g.chain(p3, rs, z + dz, 0.3)
-                g.abs[g.h > NONE / 2] = tone
-                g.done(0.2)
+            g = Part(cv, SKIN)
+            g.chain(p3, [1.5 * q, 1.5 * q, 1.35 * q], z + 1.2, 0.3)
+            g.abs[g.h > NONE / 2] = 0
+            g.done(0.2)
+            g = Part(cv, SKIN)
+            g.bare = True
+            g.chain(p3, [0.95 * q, 0.85 * q, 0.72 * q], z + 2.6, 0.5)
+            on = g.h > NONE / 2                   # 付け根は影、関節から先は明るく。奥になる指ほど一段暗い
+            X, Y = cv.X - p3[0][0], cv.Y - p3[0][1]
+            d = p3[2] - p3[0]
+            w = (X * d[0] + Y * d[1]) / (d @ d)
+            g.abs[on] = np.digitize(w, [0.22, 0.66] if i in (0, 3, 4) else [0.42, 0.88])[on] + 2
+            g.done(0.2)
         return
     k.poly([F(-2.4, -2.3), F(-0.6, -3.3), F(2.6, -3.2), F(3.9, -1.9), F(4.0, 1.7), F(2.8, 3.1), F(-0.4, 3.2), F(-2.4, 2.2)], z, 1.9, 2.2)
     k.off += 0.5                                  # 先まで肌色を保つ（以前は茶色くつぶれていた）
