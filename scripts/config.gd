@@ -93,9 +93,22 @@ static func pad_name(b: int) -> String:
 	return names.get(b, "B" + str(b))
 
 
-## The game was called DOT FIST until 2026-12-24 and user:// follows the project name.
+## Earlier names of the game, newest first. user:// follows the project name, so a new name means an empty folder.
+const OLD_NAMES := ["SIGRUN BOUT", "DOT FIST"]
+
+## The folder of the newest earlier name that has settings or replays ("" = none).
+static func _old_data_dir(base := OS.get_user_data_dir().get_base_dir()) -> String:
+	for n in OLD_NAMES:
+		var d: String = base.path_join(n)
+		if FileAccess.file_exists(d.path_join("settings.cfg")) or DirAccess.dir_exists_absolute(d.path_join("replays")):
+			return d
+	return ""
+
+
 ## On the first launch under the new name, copy the old settings and replays (the old folder is left alone).
-static func import_old_data(old_dir := OS.get_user_data_dir().get_base_dir().path_join("DOT FIST"), new_dir := "user://") -> void:
+static func import_old_data(old_dir := _old_data_dir(), new_dir := "user://") -> void:
+	if old_dir == "":
+		return
 	var new_replays := new_dir.path_join("replays")
 	if FileAccess.file_exists(new_dir.path_join("settings.cfg")) or DirAccess.dir_exists_absolute(new_replays):
 		return

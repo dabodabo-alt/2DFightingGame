@@ -1,5 +1,5 @@
 extends SceneTree
-# 旧名 DOT FIST の設定・リプレイの引き継ぎ: 新しい保存先が空ならコピー、2回目以降は上書きしない、旧データがなくても平気
+# 旧名（SIGRUN BOUT、なければ DOT FIST）の設定・リプレイの引き継ぎ: 新しい保存先が空ならコピー、2回目以降は上書きしない、旧データがなくても平気
 const Config = preload("res://scripts/config.gd")
 func _w(p: String, t: String) -> void:
 	DirAccess.make_dir_recursive_absolute(p.get_base_dir())
@@ -30,5 +30,11 @@ func _initialize() -> void:
 	Config.import_old_data(o, n)
 	print("IMPORT second launch keeps new settings %s" % (FileAccess.get_file_as_string(n.path_join("settings.cfg")) == "new"))
 	print("IMPORT old data kept %s" % FileAccess.file_exists(o.path_join("replays/b.json")))
+	# which old name is taken
+	print("IMPORT no old name: \"%s\"" % Config._old_data_dir(base))
+	_w(base.path_join("DOT FIST/settings.cfg"), "1")
+	print("IMPORT only DOT FIST: %s" % Config._old_data_dir(base).get_file())
+	_w(base.path_join("SIGRUN BOUT/settings.cfg"), "2")
+	print("IMPORT both: %s" % Config._old_data_dir(base).get_file())
 	_wipe(base)
 	quit()

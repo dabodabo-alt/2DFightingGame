@@ -409,7 +409,7 @@ func _video(ci: CanvasItem, cam_x: float, cam_y: float, frame: int) -> void:
 			ci.draw_arc(mid, minf(r, 17.0), 0.0, TAU, 5, AMBER, 1.0)
 			ci.draw_arc(mid, minf(r * 0.6, 17.0), frame * 0.03, frame * 0.03 + TAU, 5, PINK, 1.5)
 			if frame % 40 < 26:
-				PF.draw_centered(ci, mid.x, mid.y - 3.0, "BOUT", 1, Color.WHITE)
+				PF.draw_centered(ci, mid.x, mid.y - 3.0, "FIGHT", 1, Color.WHITE)
 	for k in 12:   # scan lines
 		ci.draw_rect(Rect2(o.x, o.y + k * 3.0, SCREEN.size.x, 0.5), Color(0, 0, 0, 0.35))
 	_glow(ci, mid, Vector2(58, 40), Color(bg.lightened(0.5), 0.16))

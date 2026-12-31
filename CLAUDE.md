@@ -1,11 +1,11 @@
-# SIGRUN BOUT — Claude 用プロジェクトメモ
+# SIGRUN FIGHT — Claude 用プロジェクトメモ
 
 このファイルは Claude がセッション開始時に読む引き継ぎメモです。
 デスクトップPCとノートPCの両方で、Git（GitHub の非公開リポジトリ）を通して同じ内容を共有します。
 
 ## 概要
-- ゲーム名: **SIGRUN BOUT（シグルーンバウト）**。2026-12-24 に旧名 DOT FIST から変更（ユーザー決定。Sigrún＝北欧神話の戦乙女、sigr 勝利＋rún 秘密、BOUT＝一戦）。ロゴはどの言語でも英字、日本語では副題にカタカナ。
-  保存先 `user://` はゲーム名で決まるので、初回起動時に config.gd `import_old_data()` が旧 `DOT FIST` フォルダの設定とリプレイをコピーする（旧フォルダは残す。テスト `test_import`）。作業フォルダ名と GitHub のリポジトリ名は変えていない
+- ゲーム名: **SIGRUN FIGHT（シグルーンファイト）**。DOT FIST →（2026-12-24）SIGRUN BOUT →（2026-12-31）SIGRUN FIGHT と変更（どちらもユーザー決定。Sigrún＝北欧神話の戦乙女、sigr 勝利＋rún 秘密）。ロゴはどの言語でも英字、日本語では副題にカタカナ。
+  保存先 `user://` はゲーム名で決まるので、初回起動時に config.gd `import_old_data()` が旧名のフォルダ（`OLD_NAMES`、新しい順に最初に見つかったもの）の設定とリプレイをコピーする（旧フォルダは残す。テスト `test_import`）。名前をまた変えたら `OLD_NAMES` の先頭に足す。作業フォルダ名と GitHub のリポジトリ名は変えていない
 - 道着以外のいろいろなテイストのキャラも追加する予定（世界観を和風に限定しない）
 - Godot **4.7.2** 製のオリジナル2D対戦格闘ゲーム（夕焼けの山寺ステージ）。両方のPCで同じバージョンを使うこと
 - 音声ファイルは使っていない。背景・効果音・BGM はコードで生成。キャラはドット絵（`art/*.dat`、試作）か、従来のコード描画（OPTIONS の GRAPHICS で切り替え）
@@ -209,7 +209,7 @@
 
 ## exe の書き出し
 - `export_presets.cfg` の "Windows Desktop"（x86_64、PCK を exe に埋め込み、リソース書き換えなし）
-- コマンド: `--headless --path "C:\2D格ゲー" --export-release "Windows Desktop" "C:/2D格ゲー/export/SIGRUN_BOUT.exe"`
+- コマンド: `--headless --path "C:\2D格ゲー" --export-release "Windows Desktop" "C:/2D格ゲー/export/SIGRUN_FIGHT.exe"`
 - テンプレートは `%APPDATA%\Godot\export_templates\4.7.2.stable\`（デスクトップPC・ノートPCとも Windows x86_64 用のみ導入済み。ノートPCの Godot 4.5.1 では開かないこと）
 - 実測: exe 104.3MB / zip 36.4MB、実行時メモリ約186MB。書き出した exe でも `-- --demo` などの起動オプションは使える
 

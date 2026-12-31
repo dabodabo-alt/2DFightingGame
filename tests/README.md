@@ -61,7 +61,7 @@ CPU の行動回数を数える行（`SRCPU`、`CPU vs fireball` など）は乱
 | test_inputbits | 10ビット入力（全1024通りが以前の入力と同じになるか、実際のキーで） |
 | test_determinism | 決定性（同じシードで2回動かして全フレーム一致するか、見た目用の乱数で試合がずれるか） |
 | test_rematch | 試合後の再戦メニュー（再戦・キャラ選択・タイトル、VS CPU / VS 2P） |
-| test_import | 旧名 DOT FIST の設定・リプレイの引き継ぎ（初回だけコピー、上書きしない） |
+| test_import | 旧名（SIGRUN BOUT、なければ DOT FIST）の設定・リプレイの引き継ぎ（初回だけコピー、上書きしない） |
 | test_stage / shot_stage | ステージ選択の流れ・リプレイ・どのステージでも同じ試合結果になること／全ステージと選択画面の撮影（描画回数・準備時間も表示） |
 | test_music | ステージごとの BGM（長さ・音量・ループ・切り替え）。`-- --wav` で tests/shots/ に書き出し |
 | test_pixel | ドット絵（全ポーズにコマがあるか、読み込みとコマ選びの時間、絵の切り替えで試合結果が変わらないか）。画面は shot_pixel。当たった瞬間の絵（全通常技）と歩きは shot_hit、歩く速さの測定と連続写真は shot_walk、玉を撃つ絵は shot_fireball |
