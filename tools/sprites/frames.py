@@ -23,12 +23,11 @@ def knee(hip, foot, l1=18.0, l2=18.6):
 # キャラごとの絵だけの構え。コマ選びはこれまでどおり poses.gd の座標で行うので、ゲーム側は変わらない。
 # REN: 総合格闘技の構え（足を前後に開いてひざを曲げ、後ろのかかとを上げ、あごを引いて両拳を顔の前に）
 # 腕と頭は元の構えの形のまま、体ごと少し下げる
-# 手前の足（右足）は後ろへ大きめに開く（2026-12-31 ユーザー依頼）
-_HIP = (-2.2, -33.0)
-_LEGS = [knee(_HIP, (14, -1)), (14, 0), knee(_HIP, (-19.5, -2.5)), (-19.5, 0)]
+_HIP = (-1.0, -33.8)
+_LEGS = [(12, -17.8), (14, 0), (-6.8, -17.4), (-14.5, 0)]
 
 
-def _stance(name, dx=-2.0, dy=2.8, hand=None):
+def _stance(name, dx=-1.5, dy=2.2, hand=None):
     up = [(x + dx, y + dy) for x, y in RAW[name][:7]]
     up[0] = _HIP
     if hand:
@@ -60,10 +59,12 @@ _HEEL_C = {**{n: 1.0 for n in _SQUAT}, "chp2": 0.5}
 
 _IDLE = _stance("idle")
 _IDLE[3:5] = [(9.2, -43.0), (18.6, -52.4)]         # 奥の腕も、手前の腕と同じ長さに見える曲げ方
-LOOK = {"ren": {**_SQUAT, "idle": _IDLE, "lp1": _stance("lp1"), "lp2": _stance("lp2", -0.8, 2.2, (27.5, -56.5)), "mp1": _stance("mp1"),
-                "mp2": _stance("mp2", -0.8, 2.2, RAW["mp2"][4]), "hp1": _stance("hp1"), "block": _stance("block")},
+LOOK = {"ren": {**_SQUAT, "idle": _IDLE, "lp1": _stance("lp1"), "lp2": _stance("lp2", -0.8, 1.8, (27.5, -56.5)), "mp1": _stance("mp1"),
+                "mp2": _stance("mp2", -0.8, 1.8, RAW["mp2"][4]), "hp1": _stance("hp1"), "block": _stance("block")},
         "tora": _SQUAT}
 HEEL = {"ren": {**_HEEL_C, "idle": 0.42, "lp1": 0.42, "lp2": 0.5, "mp1": 0.42, "mp2": 0.5, "hp1": 0.42, "block": 0.42}, "tora": _HEEL_C}
+# 手前の足（右足）を外（画面の手前側）へ開く度合い。ひざとつま先が斜め手前を向く（2026-12-31 ユーザー依頼）
+OUT = {"ren": {n: 1.0 for n in ("idle", "lp1", "lp2", "mp1", "mp2", "hp1", "hp2", "block")}}
 ROLL_CENTER = (3.0, -15.0)       # fighter.gd の ROLL_CENTER
 
 SHOUT = {"hp2", "hk2", "chp2", "chk2", "fb2", "up2", "ov2", "sr2", "jhp", "jhk", "toss_f", "toss_b", "win"}
@@ -141,14 +142,14 @@ def frame_list(char=""):
     joints = コマ選び用（poses.gd）、draw = 絵にするときの姿勢（LOOK）"""
     base = _frames()
     if char not in LOOK:
-        return [{**x, "draw": x["joints"], "heel": 0.0} for x in base]
+        return [{**x, "draw": x["joints"], "heel": 0.0, "out": 0.0} for x in base]
     RAW.update(LOOK[char])
-    look = _frames(HEEL.get(char, {}))
+    look = _frames(HEEL.get(char, {}), OUT.get(char, {}))
     RAW.update(BASE)
-    return [{**x, "draw": y["joints"], "heel": y["heel"]} for x, y in zip(base, look)]
+    return [{**x, "draw": y["joints"], "heel": y["heel"], "out": y["out"]} for x, y in zip(base, look)]
 
 
-def _frames(heel={}):
+def _frames(heel={}, turn={}):
     out = []
 
     def add(name, to, kind, joints, src=None, **kw):
@@ -156,11 +157,11 @@ def _frames(heel={}):
         out.append({"name": name, "to": to, "kind": kind, "joints": [[round(x, 2), round(y, 2)] for x, y in joints],
                     "face": "hurt" if s in HURT else ("shout" if s in SHOUT else "normal"),
                     "hands": ["open" if s in OPEN else "fist"] * 2,
-                    "wind": MOVING.get(to, 0.0), "phase": (len(out) * 1.7) % 6.28, "yaw": 1.0, "heel": heel.get(name, 0.0), **kw})
+                    "wind": MOVING.get(to, 0.0), "phase": (len(out) * 1.7) % 6.28, "yaw": 1.0, "heel": heel.get(name, 0.0), "out": turn.get(name, 0.0), **kw})
     for i in range(8):
-        add("idle_%d" % i, "idle", "loop", breathe("idle", i, 8, 1.3), phase=i * math.pi / 4, heel=heel.get("idle", 0.0))
+        add("idle_%d" % i, "idle", "loop", breathe("idle", i, 8, 1.3), phase=i * math.pi / 4, heel=heel.get("idle", 0.0), out=turn.get("idle", 0.0))
     for i in range(8):
-        add("walk_%d" % i, "walk", "loop", walk(i), phase=i * math.pi / 4, wind=0.2, heel=heel.get("idle", 0.0) * 0.8)
+        add("walk_%d" % i, "walk", "loop", walk(i), phase=i * math.pi / 4, wind=0.2, heel=heel.get("idle", 0.0) * 0.8, out=turn.get("idle", 0.0))
     for i in range(4):
         add("crouch_%d" % i, "crouch", "loop", breathe("crouch", i, 4, 0.8), phase=i * math.pi / 2, heel=heel.get("crouch", 0.0))
     for i in range(4):
@@ -178,5 +179,6 @@ def _frames(heel={}):
     for a, b, ts in TRANS:
         for t in ts:
             add("%s_to_%s_%d" % (a, b, round(t * 100)), b, "mid", lerp(RAW[a], RAW[b], t), src=b if t >= 0.5 else a,
-                heel=heel.get(a, 0.0) * (1 - t) + heel.get(b, 0.0) * t)
+                heel=heel.get(a, 0.0) * (1 - t) + heel.get(b, 0.0) * t,
+                out=turn.get(a, 0.0) * (1 - t) + turn.get(b, 0.0) * t)
     return out

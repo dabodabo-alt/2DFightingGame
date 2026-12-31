@@ -226,7 +226,7 @@ class Canvas:
 
 # ------------------------------------------------------------------ 人体
 
-def draw_figure(joints, spec, size=None, face="normal", hands=("fist", "fist"), yaw=1.0, wind=0.0, phase=0.0, power=0.0, heel=0.0):
+def draw_figure(joints, spec, size=None, face="normal", hands=("fist", "fist"), yaw=1.0, wind=0.0, phase=0.0, power=0.0, heel=0.0, out=0.0):
     """joints: 11個の (x, y)。spec: キャラごとの設定。戻り値: (色番号の配列, 左上のワールド座標)"""
     J = [np.array(p, float) for p in joints]
     hip, chest, head = J[0], J[1], J[2]
@@ -250,7 +250,7 @@ def draw_figure(joints, spec, size=None, face="normal", hands=("fist", "fist"), 
 
     leg(cv, spec, hip_f, J[7], J[8], -5.0, True, b)
     arm(cv, spec, sh_f, J[3], J[4], -5.5, hands[0], b, True, spec["sleeves"], True)   # REN は肩先だけの短い袖。両腕とも同じ太さ・同じ布
-    leg(cv, spec, hip_n, J[9], J[10], 1.5, False, b, heel)
+    leg(cv, spec, hip_n, J[9], J[10], 1.5, False, b, heel, out)
     torso(cv, spec, P, u, f, L, b, yaw, wind, phase, down)
     head_(cv, spec, head, chest, u, face, wind, phase)
     wrap = spec.get("near_wrap", False)
@@ -265,8 +265,15 @@ def draw_figure(joints, spec, size=None, face="normal", hands=("fist", "fist"), 
     return cv.finish(), (x0, y0)
 
 
-def leg(cv, spec, hip, knee, foot, z, far, b, heel=0.0):
+def leg(cv, spec, hip, knee, foot, z, far, b, heel=0.0, out=0.0):
+    """out: 脚を外（画面の手前側）へ開く度合い。ひざは手前へ出るので横から見るとまっすぐに近く、足先は斜め手前を向く"""
     ground = foot[1] > -4.5 and foot[1] > knee[1]
+    if out and ground:
+        knee = knee + ((hip + foot) / 2 - knee) * 0.7 * out
+        foot = foot + np.array([0, 1.0 * out])     # 手前の床を踏むので、画面では少し下
+    turned = ground and out >= 0.5
+    if turned:
+        heel = 0.0
     d = foot - knee
     ln = max(1.0, math.hypot(*d))
     d = d / ln
@@ -287,12 +294,20 @@ def leg(cv, spec, hip, knee, foot, z, far, b, heel=0.0):
     F = lambda x, y: o + rot((x, y), ta)
     if heel:
         F = lambda x, y: ball + (rot((x - 5.6, y), heel) if x < 5.6 else np.array([x - 5.6, y])) + np.array([0, 0.4])
-    k.poly([F(-3.0, -0.4), F(-2.9, -2.6), F(-1.6, -4.6), F(1.6, -4.7), F(4.4, -3.1), F(7.4, -2.1), F(8.6, -1.0), F(8.4, 0.2), F(-2.2, 0.3)],
-           z, 2.6, 2.4)
-    k.fold(F(5.9, -0.2), F(6.1, -1.9), 0.4, 0.8)
-    k.line(F(7.0, 0.1), F(7.1, -1.3), 0.3, tone=1)
-    k.line(F(5.7, 0.1), F(5.8, -1.0), 0.3, tone=1)
-    k.fold(F(-0.6, -2.0), F(1.4, -1.8), 0.7, 0.8)
+    if turned:                                    # 斜め手前を向いた足: 甲が見え、つま先が下に並ぶ（右端が親指）
+        k.poly([F(-2.7, -4.8), F(1.9, -4.9), F(4.4, -3.0), F(6.8, -1.3), F(7.4, 0.2), F(6.4, 1.5), F(1.6, 1.7), F(-1.2, 0.9), F(-3.0, -1.4)],
+               z, 2.6, 2.4)
+        k.paint([F(0.4, 0.0), F(7.6, -0.7), F(7.6, 1.1), F(0.8, 1.2)], tone=3)      # 指先は明るく、間に短い線
+        for x in (2.0, 4.0, 6.0):
+            k.line(F(x, 1.2), F(x - 0.2, 0.0), 0.36, tone=1)
+        k.fold(F(-1.0, -1.6), F(2.6, -2.2), 0.7, 0.7)
+    else:
+        k.poly([F(-3.0, -0.4), F(-2.9, -2.6), F(-1.6, -4.6), F(1.6, -4.7), F(4.4, -3.1), F(7.4, -2.1), F(8.6, -1.0), F(8.4, 0.2), F(-2.2, 0.3)],
+               z, 2.6, 2.4)
+        k.fold(F(5.9, -0.2), F(6.1, -1.9), 0.4, 0.8)
+        k.line(F(7.0, 0.1), F(7.1, -1.3), 0.3, tone=1)
+        k.line(F(5.7, 0.1), F(5.8, -1.0), 0.3, tone=1)
+        k.fold(F(-0.6, -2.0), F(1.4, -1.8), 0.7, 0.8)
     k.done(0.35)
     # ズボン
     g = Part(cv, GI)
@@ -312,6 +327,9 @@ def leg(cv, spec, hip, knee, foot, z, far, b, heel=0.0):
     g.fold(C(0.22, 3.8), C(0.48, -0.8), 0.7, 1.1)
     g.fold(C(0.44, -4.2), C(0.72, 0.8), 0.7, 1.0)
     g.fold(C(0.70, 4.2), C(0.92, -0.6), 0.7, 1.1)
+    if turned:                                    # 手前を向いたひざの丸みと、その下のしわ
+        g.bump(knee + tn * -0.6, 3.6, 3.8, 0, 1.5)
+        g.fold(knee + td * 3.4 + tn * 2.6, knee + td * 3.4 - tn * 2.8, 0.6, 1.1)
     # すそはぎざぎざに切れている
     e = (hem - knee) / max(1e-3, math.hypot(*(hem - knee)))
     en = np.array([-e[1], e[0]])
