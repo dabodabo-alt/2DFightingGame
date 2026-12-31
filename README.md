@@ -1,7 +1,7 @@
 # SIGRUN BOUT（シグルーンバウト）
 
 夕焼けの寺院を舞台にした、ドット絵の2D対戦格闘ゲームです（Godot 4.7 製）。
-画像・音声ファイルは使っておらず、キャラクター・背景・効果音・BGM はすべてプログラムで生成しています。
+キャラクターはオリジナルのドット絵（試作）です。背景・効果音・BGM はプログラムで生成しており、外部の素材は使っていません。
 
 ## 起動方法
 
@@ -109,6 +109,7 @@ VS CPU・VS 2P・CPU VS CPU の試合は、終わるたびに自動でリプレ�
 | ROUNDS | 1 / 2 / 3 本先取 | 勝利に必要なラウンド数 |
 | TIME LIMIT | 30 / 60 / 99 / NONE | 1ラウンドの制限時間（NONE は時間切れなし） |
 | BGM VOLUME / SE VOLUME | 0〜10 | BGM・効果音の音量（0 で無音） |
+| GRAPHICS（キャラの絵） | ドット絵（試作）/ これまでの絵。見た目だけの設定で、当たり判定や性能は同じ |
 | KEY CONFIG | | キー設定を開く |
 
 ## キー設定
@@ -486,4 +487,4 @@ scripts/replay.gd    リプレイの記録・保存・読み込み
 - **キャラの色やスピード**：`scripts/main.gd` の `_init_chars()`
 - **ポーズの形**：`scripts/poses.gd` の数値（関節の座標）
 - **CPU の強さ**：`scripts/ai.gd` の `skill`（0.0〜1.0）
-- **Pixelorama で描いたドット絵に差し替える**：`fighter.gd` の `draw()` を、スプライト画像を描く処理に置き換えれば対応できます
+- **ドット絵を直す**：`tools/sprites/sheets/ren.png`・`tora.png` を Pixelorama などで開いて描き直し、`python tools/sprites/pack.py` を実行するとゲームに反映されます（Python と numpy・Pillow が必要。シートの中の色だけを使い、コマの位置と大きさは変えないでください）

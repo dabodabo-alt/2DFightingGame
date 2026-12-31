@@ -2,6 +2,8 @@ extends RefCounted
 ## One fighter: state machine, move data, hit/hurt boxes and pixel drawing.
 
 const Poses = preload("res://scripts/poses.gd")
+const Config = preload("res://scripts/config.gd")
+const Sprites = preload("res://scripts/sprites.gd")
 
 const GRAVITY := 0.42
 const JUMP_VY := -7.6
@@ -1320,6 +1322,23 @@ func _colors(white: bool) -> Dictionary:
 	return c
 
 
+## Pixel art version (OPTIONS > GRAPHICS). false = this character has no sprite sheet, draw the parts instead.
+func _draw_sprite(ci: CanvasItem, origin: Vector2, pose: PackedVector2Array) -> bool:
+	var sh := Sprites.sheet(data["name"])
+	if sh.is_empty():
+		return false
+	var turn := -1.0
+	if is_rolling():
+		var kk := clampf(float(state_t - roll_start_t) / float(ROLL_END - roll_start_t), 0.0, 1.0)
+		turn = kk * kk * (3.0 - 2.0 * kk)
+		if rise_kind != "fwd":
+			turn = 1.0 - turn
+	var back := state == "walk" and vel.x * facing < 0.0
+	var i := Sprites.pick(sh, pose_name(), pose, anim_t, back, turn)
+	Sprites.blit(ci, origin, facing, sh, i, Sprites.texture(data["name"], sh, i, pal, "white" if hit_flash > 0 else ""))
+	return true
+
+
 ## A PHANTOM STEP afterimage: the skeleton as thick translucent strokes in the fighter's effect colour.
 func draw_ghost(ci: CanvasItem, origin: Vector2, g: Dictionary) -> void:
 	var pose: PackedVector2Array = g["pose"]
@@ -1328,6 +1347,12 @@ func draw_ghost(ci: CanvasItem, origin: Vector2, g: Dictionary) -> void:
 	var a := 0.42 * (1.0 - float(g["t"]) / 11.0)
 	var col: Color = pal["fx"]
 	col.a = a
+	if Config.pixel_art:
+		var sh := Sprites.sheet(data["name"])
+		if not sh.is_empty():
+			var i := Sprites.pick(sh, "dash_b" if step_back else "dash_f", pose, 0)
+			Sprites.blit(ci, origin, int(g["f"]), sh, i, Sprites.texture(data["name"], sh, i, pal, "flat"), col)
+			return
 	var f := float(g["f"])
 	var j: Array[Vector2] = []
 	for v in pose:
@@ -1341,6 +1366,8 @@ func draw(ci: CanvasItem, origin: Vector2, frame: int) -> void:
 	var pose := Poses.get_pose(pose_name())
 	if draw_pose.size() == pose.size():
 		pose = draw_pose
+	if Config.pixel_art and _draw_sprite(ci, origin, pose):
+		return
 	var f := float(facing)
 	var j: Array[Vector2] = []
 	for v in pose:

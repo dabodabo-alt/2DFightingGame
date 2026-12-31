@@ -64,6 +64,7 @@ CPU の行動回数を数える行（`SRCPU`、`CPU vs fireball` など）は乱
 | test_import | 旧名 DOT FIST の設定・リプレイの引き継ぎ（初回だけコピー、上書きしない） |
 | test_stage / shot_stage | ステージ選択の流れ・リプレイ・どのステージでも同じ試合結果になること／全ステージと選択画面の撮影（描画回数・準備時間も表示） |
 | test_music | ステージごとの BGM（長さ・音量・ループ・切り替え）。`-- --wav` で tests/shots/ に書き出し |
+| test_pixel | ドット絵（全ポーズにコマがあるか、読み込みとコマ選びの時間、絵の切り替えで試合結果が変わらないか）。画面は shot_pixel |
 | test_vp | SubViewport への描き込み（画素を読むので、shot_* と同じく `--headless` なしで動かす） |
 | shot_cmdlist | コマンド表の2ページを4言語で（`cmdlist_<言語>_<ページ>.png`） |
 | shot_select | キャラクター選択画面（キャラ・カラー・ボタン確認・決定後・VS 2P） |

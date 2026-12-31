@@ -669,7 +669,7 @@ func _menu_confirm(item: String) -> void:
 
 
 ## OPTIONS rows (left / right changes the value). Saved to user://settings.cfg when leaving.
-const OPT_ROWS := ["LANGUAGE", "CPU LEVEL", "ROUNDS", "TIME LIMIT", "BGM VOLUME", "SE VOLUME", "KEY CONFIG", "BACK"]
+const OPT_ROWS := ["LANGUAGE", "CPU LEVEL", "ROUNDS", "TIME LIMIT", "BGM VOLUME", "SE VOLUME", "GRAPHICS", "KEY CONFIG", "BACK"]
 
 
 func _update_options() -> void:
@@ -710,6 +710,8 @@ func _update_options() -> void:
 			Config.bgm_vol = clampi(Config.bgm_vol + step, 0, 10)
 		"SE VOLUME":
 			Config.se_vol = clampi(Config.se_vol + step, 0, 10)
+		"GRAPHICS":
+			Config.pixel_art = not Config.pixel_art
 	sfx.set_volumes(Config.bgm_vol, Config.se_vol)
 	sfx.play("select")
 
@@ -729,6 +731,8 @@ func _opt_value(row: String) -> String:
 			return str(Config.bgm_vol)
 		"SE VOLUME":
 			return str(Config.se_vol)
+		"GRAPHICS":
+			return Loc.t("PIXEL ART") if Config.pixel_art else Loc.t("CLASSIC")
 	return ""
 
 
@@ -3044,7 +3048,7 @@ func _draw_options() -> void:
 	Loc.draw_centered(self, W / 2.0, 24, Loc.t("OPTIONS"), 3, Color.WHITE, OUTLINE, gold_rows)
 	for i in OPT_ROWS.size():
 		var row: String = OPT_ROWS[i]
-		var y := 62.0 + i * 20.0
+		var y := 52.0 + i * 20.0
 		var on := i == opt_idx
 		var col := Color(1, 0.9, 0.3) if on else Color(0.75, 0.7, 0.85)
 		if on:

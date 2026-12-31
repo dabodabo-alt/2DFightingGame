@@ -29,6 +29,7 @@ static var rounds_idx := 1     # 2 rounds to win
 static var time_idx := 2       # 99
 static var bgm_vol := 10       # 0..10
 static var se_vol := 10
+static var pixel_art := true   # GRAPHICS: true = pixel art sprites, false = the drawn parts (looks only)
 static var keys: Array = []    # per player: action -> Array of physical keycodes
 static var pad: Array = []     # per player: attack action -> pad button (or PAD_LT / PAD_RT)
 static var pad_dev: Array = [-1, -1]   # -1 = auto (connection order), -2 = none, 0.. = joypad index
@@ -118,6 +119,7 @@ static func load_all() -> void:
 	time_idx = clampi(int(cf.get_value("general", "time_idx", 2)), 0, TIME_CHOICES.size() - 1)
 	bgm_vol = clampi(int(cf.get_value("general", "bgm_vol", 10)), 0, 10)
 	se_vol = clampi(int(cf.get_value("general", "se_vol", 10)), 0, 10)
+	pixel_art = bool(cf.get_value("general", "pixel_art", true))
 	for pi in 2:
 		var key := "p%d" % (pi + 1)
 		var k = cf.get_value("keys", key) if cf.has_section_key("keys", key) else null
@@ -141,6 +143,7 @@ static func save_all() -> void:
 	cf.set_value("general", "time_idx", time_idx)
 	cf.set_value("general", "bgm_vol", bgm_vol)
 	cf.set_value("general", "se_vol", se_vol)
+	cf.set_value("general", "pixel_art", pixel_art)
 	for pi in 2:
 		cf.set_value("keys", "p%d" % (pi + 1), keys[pi])
 		cf.set_value("pad", "p%d" % (pi + 1), pad[pi])
