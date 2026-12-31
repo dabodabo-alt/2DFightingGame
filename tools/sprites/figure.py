@@ -416,12 +416,17 @@ def arm(cv, spec, sh, elbow, hand, z, kind, b, far, sleeve, wrist_on):
 def hand_(cv, p, a, z, kind, b):
     F = lambda x, y: p + rot((x * b, y * b), a)
     k = Part(cv, SKIN)
-    if kind == "open":                            # 開いた手: 指は上へ
+    if kind in ("open", "up", "down"):            # 開いた手。up / down は手のひらを前へ向け、指を上 / 下へ
+        thumb = (-0.4, -1.6, -80, 3.6)
+        if kind != "open":
+            v = 1 if kind == "up" else -1
+            F = lambda x, y: p + rot((x * b, y * b), math.radians(-52)) * np.array([1, v])
+            thumb = (1.0, 1.9, 62, 3.0)
         k.poly([F(-2.2, -1.9), F(0.4, -2.5), F(2.2, -2.3), F(2.8, -0.4), F(2.4, 1.9), F(0.8, 2.6), F(-2.0, 1.9)], z, 2.0, 2.0)
         k.off += 0.3
         k.done(0.25)
         # 細い指: 輪郭色の下地を1本ごとに敷き、その上に肌を細くのせる。指の間にも輪郭が残って1本ずつ見える
-        for x, y, t, l in ((-0.4, -1.6, -80, 3.6), (1.6, 1.8, 22, 3.6), (2.2, 0.6, 5, 4.8), (2.0, -0.7, -12, 5.2), (1.5, -1.8, -30, 4.7)):
+        for x, y, t, l in (thumb, (1.6, 1.8, 22, 3.6), (2.2, 0.6, 5, 4.8), (2.0, -0.7, -12, 5.2), (1.5, -1.8, -30, 4.7)):
             t1, t2 = math.radians(t), math.radians(t - 12)      # 先は少し反る
             m = (x + math.cos(t1) * l * 0.55, y + math.sin(t1) * l * 0.55)
             p3 = [F(x, y), F(*m), F(m[0] + math.cos(t2) * l * 0.45, m[1] + math.sin(t2) * l * 0.45)]

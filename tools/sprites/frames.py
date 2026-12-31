@@ -56,15 +56,17 @@ _SQUAT["chk1"] = _squat("chk1", hip=(-3, -17), dx=-1.0, dy=0.0)
 _SQUAT["chp2"] = RAW["chp2"][:7] + [knee((1, -26), (12, -1)), (12, 0), knee((1, -26), (-10, -3)), (-12, 0)]
 _SQUAT["crouch"][3:5] = [(12, -30.5), (21, -39.5)]
 # けりの構え: 太ももを上げ、すねを下に折りたたむ
-_KICK = {"lk1": RAW["lk1"][:8] + [(11, -17)] + RAW["lk1"][9:], "hk1": RAW["hk1"][:8] + [(10, -24)] + RAW["hk1"][9:],
+_ACT = {"lk1": RAW["lk1"][:8] + [(11, -17)] + RAW["lk1"][9:], "hk1": RAW["hk1"][:8] + [(10, -24)] + RAW["hk1"][9:],
          "jlk": RAW["jlk"][:8] + [(12, -23)] + RAW["jlk"][9:]}
+# 玉: 両手を上下に重ねて前へ出す（上の手は指を上、下の手は指を下へ。2026-12-31 ユーザー依頼）
+_ACT["fb2"] = RAW["fb2"][:3] + [(16.5, -51.5), (25.5, -53.5), (14, -46.5), (25.0, -45.0)] + RAW["fb2"][7:]
 _HEEL_C = {**{n: 1.0 for n in _SQUAT}, "chp2": 0.5}
 
 _IDLE = _stance("idle")
 _IDLE[3:5] = [(9.2, -43.0), (18.6, -52.4)]         # 奥の腕も、手前の腕と同じ長さに見える曲げ方
-LOOK = {"ren": {**_SQUAT, **_KICK, "idle": _IDLE, "lp1": _stance("lp1"), "lp2": _stance("lp2", -0.8, 1.8, (27.5, -56.5)), "mp1": _stance("mp1"),
+LOOK = {"ren": {**_SQUAT, **_ACT, "idle": _IDLE, "lp1": _stance("lp1"), "lp2": _stance("lp2", -0.8, 1.8, (27.5, -56.5)), "mp1": _stance("mp1"),
                 "mp2": _stance("mp2", -0.8, 1.8, RAW["mp2"][4]), "hp1": _stance("hp1"), "block": _stance("block")},
-        "tora": {**_SQUAT, **_KICK}}
+        "tora": {**_SQUAT, **_ACT}}
 HEEL = {"ren": {**_HEEL_C, "idle": 0.42, "lp1": 0.42, "lp2": 0.5, "mp1": 0.42, "mp2": 0.5, "hp1": 0.42, "block": 0.42}, "tora": _HEEL_C}
 # 手前の足（右足）を外（画面の手前側）へ開く度合い。ひざとつま先が斜め手前を向く（2026-12-31 ユーザー依頼）
 OUT = {"ren": {n: 1.0 for n in ("idle", "lp1", "lp2", "mp1", "mp2", "hp1", "hp2", "block")}}
@@ -181,7 +183,7 @@ def _frames(heel={}, turn={}):
         s = src or to
         out.append({"name": name, "to": to, "kind": kind, "joints": [[round(x, 2), round(y, 2)] for x, y in joints],
                     "face": "hurt" if s in HURT else ("shout" if s in SHOUT else "normal"),
-                    "hands": ["open" if s in OPEN else "fist"] * 2,
+                    "hands": ["up", "down"] if s == "fb2" else ["open" if s in OPEN else "fist"] * 2,
                     "wind": MOVING.get(to, 0.0), "phase": (len(out) * 1.7) % 6.28, "yaw": 1.0, "heel": heel.get(name, 0.0), "out": turn.get(name, 0.0), **kw})
     for i in range(8):
         add("idle_%d" % i, "idle", "loop", breathe("idle", i, 8, 1.3), phase=i * math.pi / 4, heel=heel.get("idle", 0.0), out=turn.get("idle", 0.0))
