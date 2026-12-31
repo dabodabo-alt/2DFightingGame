@@ -7,6 +7,7 @@ var OUT := ProjectSettings.globalize_path("res://") + "tests/shots/"
 var main
 var n := 0
 var k := 0
+var tick := -1
 func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(OUT)
 	main = load("res://main.tscn").instantiate()
@@ -14,6 +15,9 @@ func _initialize() -> void:
 func _save(nm: String) -> void:
 	root.get_texture().get_image().save_png(OUT + nm + ".png")
 func _process(_d: float) -> bool:
+	if Engine.get_physics_frames() == tick:
+		return false   # 描画だけが先に進んだときは数えない
+	tick = Engine.get_physics_frames()
 	n += 1
 	if n < 6:
 		return false
