@@ -68,7 +68,9 @@ const MOVES := {
 	# passed over (who must then guard the other way)
 	"j_mk": {"s": 4, "a": 6, "r": 0, "p1": "jump", "p2": "jmk", "box": [-18, -36, 53, 14], "cross": true,
 		"dmg": 6, "hs": 17, "bs": 12, "push": 2.5, "lvl": "high", "stop": 8, "air": true},
-	"j_hk": {"s": 7, "a": 7, "r": 0, "p1": "jump", "p2": "jhk", "box": [10, -34, 30, 16],
+	# j.HK swings the leg down from above: the longest jump attack, but the box starts well in front of the body
+	# (past any hurtbox), so it never crosses up. anim = [last move_t, pose] steps (drawing only).
+	"j_hk": {"s": 7, "a": 7, "r": 0, "p1": "jhk1", "p2": "jhk", "anim": [[5, "jhk1"], [7, "jhk2"], [10, "jhk"], [99, "jhk3"]], "box": [16, -42, 30, 26],
 		"dmg": 8.5, "hs": 20, "bs": 14, "push": 3.0, "lvl": "high", "stop": 10, "air": true},
 	# --- specials (punch strength changes speed / height / damage)
 	"fireball": {"s": 12, "a": 2, "r": 31, "p1": "fb1", "p2": "fb2", "p3": "fb2"},
@@ -1262,6 +1264,9 @@ func pose_name() -> String:
 		"attack":
 			var s: int = move["s"]
 			var a: int = move["a"]
+			for step in move.get("anim", []):
+				if move_t <= int(step[0]):
+					return step[1]
 			if move_t <= s:
 				return move["p1"]
 			if move_t <= s + a or airborne:
