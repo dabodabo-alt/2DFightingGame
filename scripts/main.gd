@@ -526,6 +526,15 @@ func open_key_config() -> void:
 	sfx.play("confirm")
 
 
+## Asks for a new picture. Not while the window is minimized: nothing is shown then, and the graphics driver keeps
+## everything that is drawn until the window comes back (it grew by about 1 GB per second). The game itself goes on.
+func _redraw_all() -> void:
+	if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_MINIMIZED:
+		return
+	queue_redraw()
+	_redraw_world()
+
+
 func _physics_process(_delta: float) -> void:
 	frame += 1
 	_poll()
@@ -536,8 +545,7 @@ func _physics_process(_delta: float) -> void:
 			kc_hold = 2
 		else:
 			kc_hold -= 1
-		queue_redraw()
-		_redraw_world()
+		_redraw_all()
 		return
 	if frame == 3 and music_on:
 		sfx.play_music()
@@ -574,8 +582,7 @@ func _physics_process(_delta: float) -> void:
 			else:
 				_update_game()
 	_update_petals()
-	queue_redraw()
-	_redraw_world()
+	_redraw_all()
 	_debug_shots()
 
 
