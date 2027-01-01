@@ -154,6 +154,7 @@
   `SUB_SEGMENTS`(3) 本に分割表示（33.3ずつ、ラベルは本数）。HUD はパワーゲージの右（`_draw_meter2`）。トレーニングは POWER GAUGE 設定に従う
 - エアリセット（2026-12-10）: 空中の相手（juggle 以外）に通常技・ジャンプ攻撃が当たると state "air_reset"（着地まで当たり判定なし、着地後 `AIR_RESET_LAND`=3F の land）。
   必殺技・飛び道具・超必殺技・kd 技・落下中の対空技への攻撃はこれまでどおり juggle（ダウン）。判定は main `_apply_attack`
+- 最初の画面（2027-01-01 ユーザー依頼）: 起動直後は `menu_page` "start"（ロゴと点滅する「GAME START」だけ。どの言語でも英語）。Enter・攻撃ボタン・パッド×で "home"（モード選択）へ、"home" で Esc / ○ を押すと戻る。試合後やオプションからは "start" ではなく "home" に戻る
 - タイトルの階層メニュー（2026-12-24 ユーザー依頼）: main `MENUS`（"home"＝BATTLE / TRAINING / OPTIONS、"battle"＝OFFLINE / ONLINE、"offline"＝VS CPU / VS 2P / CPU VS CPU、"training"＝TRAINING / COMBO DOJO / REPLAY、各サブに BACK）と `menu_page`。画面を出て戻るときは `mode = "title"` を直接書かず `_to_menu(ページ)`（カーソル位置を `menu_pos` に記憶、training / demo を消す）。試合後の「タイトル」などの `_to_title()` は home へ。コンボ道場は `MENU_SOON`（薄い色＋「今後実装予定」、決定しても開かない）。実装したら `MENU_SOON` から外して `_menu_confirm` に行き先を足す。テスト `test_menu` / `shot_title`
 - 再戦（2026-12-20 ユーザー依頼）: VS CPU / VS 2P の `"matchend"` で `END_MENU_T`(90F) 後に `_update_end_menu()`（`END_ITEMS` REMATCH / CHARACTER SELECT / TITLE、`end_idx`、1P・2P どちらの入力でも可、Esc・パッド○でタイトル）。REMATCH は `_start_match(sel[0], sel[1])`（CPU のキャラも同じ、設定は読み直し）、CHARACTER SELECT は前回の `sel` のまま選択画面へ。デモは従来どおり。テスト `test_rematch` / `shot_rematch`
 - キャラ選択画面の配置（2026-12-20 ユーザー依頼）: 画面中央にキャラの箱を平行四辺形（`SEL_BOX`・`SEL_SLANT`=-12＝上辺が左へずれる向き、`_draw_slant`）で横に並べ、1P のキャラを左下（`SEL_P1_FEET`）、2P（CPU・ダミー）を右上（`SEL_P2_FEET`、左向き）に大きく描く（`_sel_fighter(side)` がキャラ・色違いの変化で作り直す）。2P が未定のときは「?」。技の表示はなし
@@ -186,7 +187,7 @@
   `pad_dev`（-1 自動・-2 なし・0〜 パッド番号）。言語と一緒に user://settings.cfg に保存（`Config.load_all / save_all`）。入力は main `_raw()` がここを見る
 - フルスクリーン（2026-12 以前は F11 のみ。2027-01-01 ユーザー依頼「バーがない状態をデフォルトに」）: `Config.fullscreen`（初期値オン、OPTIONS の FULLSCREEN）。起動時に main `_ready` が全画面にする。書き出した exe は project.godot の `window/size/mode.template=3` で最初の画面（Godot のロゴ）から全画面。
   ただし `_player_launch()` が false のとき（テスト `-s`、`--` の後に起動オプションがある、エディタ内の表示）はウィンドウのまま。切り替えは `_input` の Alt+Enter / F11（ユーザーのノートPCは F11 が機内モード）。
-  このとき `Config.save_fullscreen()` でこの項目だけ保存する（オンライン対戦中・リプレイ中は他の設定が一時的に変わっているので `save_all` は使わない）。全画面だと×ボタンがないので、ホーム画面の下に「ALT+F4: QUIT」を出す。テスト `test_fullscreen`
+  このとき `Config.save_fullscreen()` でこの項目だけ保存する（オンライン対戦中・リプレイ中は他の設定が一時的に変わっているので `save_all` は使わない）。全画面だと×ボタンがないので、最初の画面（"start"）の下に「ALT+F4: QUIT」を出す。テスト `test_fullscreen`
 - キー設定画面: scripts/keyconfig.gd。main の `_input()` から生のイベントを渡す（キー割り当てに関係なく矢印・Enter・Esc で操作できる）
 - トレーニング（2026-12-10）: DUMMY WAKEUP の SPECIFIC MOVE（wake=5）+ REVERSAL MOVE（`REVERSAL` 表）。起き上がりの最後の3Fと最初に動けるフレームにボタン／special を入れ、
   着地から51F目（最速）に技が出る。START POSITION は `tr.start_position()` を `_start_round` で使う（R のリセットも同じ）

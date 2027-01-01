@@ -53,7 +53,7 @@ func _go() -> void:
 	await _key(KEY_ENTER, true)
 	_expect("Alt+Enter: full screen, size %s of %s" % [DisplayServer.window_get_size(), DisplayServer.screen_get_size()],
 		_full() and DisplayServer.window_get_size() == DisplayServer.screen_get_size())
-	_expect("Alt+Enter confirms nothing", main.mode == "title" and main.menu_page == "home")
+	_expect("Alt+Enter confirms nothing", main.mode == "title" and main.menu_page == "start")
 	await _key(KEY_ENTER, true)
 	_expect("Alt+Enter again: window %s" % DisplayServer.window_get_size(), not _full() and not Config.fullscreen)
 	await _key(KEY_F11, false)
@@ -65,7 +65,7 @@ func _go() -> void:
 	for i in 6:
 		await physics_frame
 	await _key(KEY_ENTER, false)
-	_expect("Enter alone still confirms", main.menu_page == "battle")
+	_expect("Enter alone still confirms", main.menu_page == "home")
 	# saving: only this setting is written, the others stay as they are in the file
 	Config.cpu_level = 5
 	Config.save_all()

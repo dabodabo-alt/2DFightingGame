@@ -34,8 +34,13 @@ func _process(_d: float) -> bool:
 	n += 1
 	if n < 3: return false
 	main.set_physics_process(false)
-	_expect("start", "title/home > BATTLE")
-	_step("esc"); _expect("esc at home", "title/home > BATTLE")
+	_expect("first screen", "title/start > GAME START")
+	_step("esc"); _expect("esc on the first screen", "title/start > GAME START")
+	_go(["up", "down"]); _expect("up / down on the first screen", "title/start > GAME START")
+	_step("enter"); _expect("enter: modes", "title/home > BATTLE")
+	_step("esc"); _expect("esc at home", "title/start > GAME START")
+	_step("padback"); _expect("pad back on the first screen", "title/start > GAME START")
+	_step("p"); _expect("x button: modes", "title/home > BATTLE")
 	_step("p"); _expect("battle", "title/battle > OFFLINE")
 	_step("p"); _expect("offline", "title/offline > VS CPU")
 	_step("p"); _expect("vs cpu", "select cpu=true tr=false demo=false")

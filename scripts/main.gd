@@ -75,15 +75,16 @@ var tr = Training.new()
 var cmdlist = CmdList.new()   # COMMAND LIST screen, opened from the training settings menu
 # title menu (2026-12-24): "home" branches into sub menus; leaving a screen returns to the page it was opened from
 const MENUS := {
+	"start": ["GAME START"],   # the first screen: no modes yet, Enter / × goes on to "home"
 	"home": ["BATTLE", "TRAINING", "OPTIONS"],
 	"battle": ["OFFLINE", "ONLINE", "BACK"],
 	"offline": ["VS CPU", "VS 2P", "CPU VS CPU", "BACK"],
 	"training": ["TRAINING", "COMBO DOJO", "REPLAY", "BACK"],
 }
-const MENU_PARENT := {"battle": "home", "offline": "battle", "training": "home"}
+const MENU_PARENT := {"home": "start", "battle": "home", "offline": "battle", "training": "home"}
 const MENU_HEAD := {"battle": "BATTLE", "offline": "OFFLINE", "training": "TRAINING"}
 const MENU_SOON := ["COMBO DOJO"]   # planned, cannot be opened yet
-var menu_page := "home"
+var menu_page := "start"
 var menu_idx := 0
 var menu_pos := {}         # page -> the row the cursor was on when it was left
 # after a match (VS CPU / VS 2P): 0 REMATCH, 1 CHARACTER SELECT, 2 TITLE
@@ -623,13 +624,13 @@ func _update_title() -> void:
 	var dn: bool = inputs[0]["down"] or inputs[1]["down"]
 	var items: Array = MENUS[menu_page]
 	var n := items.size()
-	if up:
+	if up and n > 1:
 		menu_idx = (menu_idx + n - 1) % n
 		sfx.play("select")
-	if dn:
+	if dn and n > 1:
 		menu_idx = (menu_idx + 1) % n
 		sfx.play("select")
-	if (gk["esc"] or gk["back"] or gk["padback"]) and menu_page != "home":
+	if (gk["esc"] or gk["back"] or gk["padback"]) and menu_page != "start":
 		sfx.play("select")
 		_to_menu(MENU_PARENT[menu_page])
 		return
@@ -658,6 +659,9 @@ func _menu_confirm(item: String) -> void:
 		_to_menu(MENU_PARENT[menu_page])
 		return
 	sfx.play("confirm")
+	if item == "GAME START":
+		_to_menu("home")
+		return
 	if menu_page == "home" and item in ["BATTLE", "TRAINING"]:
 		_to_menu(item.to_lower(), true)
 		return
@@ -3049,10 +3053,15 @@ func _draw_title() -> void:
 	draw_rect(Rect2(0, 0, W, H), Color(0.05, 0.02, 0.1, 0.45))
 	var bob := roundf(sin(frame * 0.05) * 2.0)
 	Loc.draw_centered(self, W / 2.0, 30 + bob, "SIGRUN FIGHT", 6, Color.WHITE, OUTLINE, gold_rows)
-	if menu_page == "home":
+	if menu_page in ["start", "home"]:
 		Loc.draw_centered(self, W / 2.0, 88, Loc.t("- PIXEL FIGHTING ACTION -"), 1, Color(1, 0.7, 0.85), OUTLINE)
 	else:
 		Loc.draw_centered(self, W / 2.0, 88, "- " + Loc.t(MENU_HEAD[menu_page]) + " -", 1, Color(1, 0.7, 0.85), OUTLINE)
+	if menu_page == "start":
+		if frame % 60 < 42:
+			Loc.draw_centered(self, W / 2.0, 140.0, "GAME START", 3, Color(1, 0.9, 0.3), OUTLINE)
+		Loc.draw_centered(self, W / 2.0, 200, Loc.t("ENTER / × BUTTON: START    ALT+F4: QUIT"), 1, Color.WHITE, OUTLINE)
+		return
 	var items: Array = MENUS[menu_page]
 	for i in items.size():
 		var y := 112.0 + i * 19.0
@@ -3068,7 +3077,7 @@ func _draw_title() -> void:
 			Loc.draw_text(self, Vector2(W / 2.0 + tw / 2.0 + 10, y + 4), Loc.t("COMING SOON"), 1, Color(1, 0.95, 0.8), OUTLINE)
 		if on and frame % 30 < 20:
 			Loc.draw_text(self, Vector2(W / 2.0 - tw / 2.0 - 18, y), ">", 2, col, OUTLINE)
-	var hint := "W/S: SELECT    J OR ENTER: START    ALT+F4: QUIT" if menu_page == "home" else "W/S: SELECT    J OR ENTER: START    ESC: BACK"
+	var hint := "W/S: SELECT    J OR ENTER: START    ESC: BACK"
 	Loc.draw_centered(self, W / 2.0, 200, Loc.t(hint), 1, Color.WHITE, OUTLINE)
 
 
