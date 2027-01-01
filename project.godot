@@ -20,6 +20,7 @@ window/size/viewport_width=960
 window/size/viewport_height=540
 window/size/window_width_override=1440
 window/size/window_height_override=810
+window/size/mode.template=3
 window/stretch/mode="viewport"
 
 [physics]

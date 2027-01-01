@@ -220,8 +220,11 @@ var shot_end := 0
 func _ready() -> void:
 	randomize()
 	Config.load_all()
-	if Config.fullscreen and _player_launch():
-		_set_fullscreen(true)
+	# the exported game opens in full screen from its first picture (project.godot, window/size/mode.template)
+	if _player_launch():
+		_set_fullscreen(Config.fullscreen)
+	elif DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 	scale = Vector2(RS, RS)
 	_init_chars()
 	sfx = Sfx.new()

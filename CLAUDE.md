@@ -184,7 +184,7 @@
 - 全体設定（2026-12-10）: scripts/config.gd（static）。CPU LEVEL 1〜5 → `CPU_SKILL`（ai.skill。3 = 0.65 が以前の固定値）、ROUNDS（1/2/3本先取、最大 2N+1 ラウンド）、
   TIME LIMIT（30/60/99/なし=-1）、BGM/SE 音量 0〜10（`sfx.set_volumes`、10 = 元の音量）、キー割り当て `keys`（物理キーコード）と `pad`（攻撃ボタン、LT/RT は 100/101）、
   `pad_dev`（-1 自動・-2 なし・0〜 パッド番号）。言語と一緒に user://settings.cfg に保存（`Config.load_all / save_all`）。入力は main `_raw()` がここを見る
-- フルスクリーン（2026-12 以前は F11 のみ。2027-01-01 ユーザー依頼「バーがない状態をデフォルトに」）: `Config.fullscreen`（初期値オン、OPTIONS の FULLSCREEN）。起動時に main `_ready` が全画面にする。
+- フルスクリーン（2026-12 以前は F11 のみ。2027-01-01 ユーザー依頼「バーがない状態をデフォルトに」）: `Config.fullscreen`（初期値オン、OPTIONS の FULLSCREEN）。起動時に main `_ready` が全画面にする。書き出した exe は project.godot の `window/size/mode.template=3` で最初の画面（Godot のロゴ）から全画面。
   ただし `_player_launch()` が false のとき（テスト `-s`、`--` の後に起動オプションがある、エディタ内の表示）はウィンドウのまま。切り替えは `_input` の Alt+Enter / F11（ユーザーのノートPCは F11 が機内モード）。
   このとき `Config.save_fullscreen()` でこの項目だけ保存する（オンライン対戦中・リプレイ中は他の設定が一時的に変わっているので `save_all` は使わない）。全画面だと×ボタンがないので、ホーム画面の下に「ALT+F4: QUIT」を出す。テスト `test_fullscreen`
 - キー設定画面: scripts/keyconfig.gd。main の `_input()` から生のイベントを渡す（キー割り当てに関係なく矢印・Enter・Esc で操作できる）
@@ -219,6 +219,7 @@
 - `export_presets.cfg` の "Windows Desktop"（x86_64、PCK を exe に埋め込み、リソース書き換えなし）
 - コマンド: `--headless --path "C:\2D格ゲー" --export-release "Windows Desktop" "C:/2D格ゲー/export/SIGRUN_FIGHT.exe"`
 - テンプレートは `%APPDATA%\Godot\export_templates\4.7.2.stable\`（デスクトップPC・ノートPCとも Windows x86_64 用のみ導入済み。ノートPCの Godot 4.5.1 では開かないこと）
+- ユーザーのデスクトップのショートカットは `C:\1323\export\SIGRUN_FIGHT.exe` を開く（2026年末〜）。見た目や動きを変えて exe を作ったら、別名で残さず必ずこのファイルを置き換える（別名にしたため古い版が開かれ「直っていない」となった。2027-01-01）。起動中で置き換えられないときは閉じてもらう
 - 実測: exe 104.3MB / zip 36.4MB、実行時メモリ約186MB。書き出した exe でも `-- --demo` などの起動オプションは使える
 
 ## Git の運用
