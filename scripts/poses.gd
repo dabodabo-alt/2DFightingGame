@@ -80,7 +80,7 @@ const RAW := {
 }
 
 ## Characters with their own skeletons: set name (chars[c]["poses"]) -> table. Joint order is the same.
-const SETS := {"kintana": preload("res://scripts/poses_kintana.gd").RAW}
+const SETS := {"pamuo": preload("res://scripts/poses_pamuo.gd").RAW}
 
 static var _cache := {}   # "" -> the common poses, set name -> that character's
 

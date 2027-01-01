@@ -125,9 +125,9 @@ func _process(_d: float) -> bool:
 	Config.rounds_idx = 1
 	Config.time_idx = 0
 	rng.seed = 4242
-	# 引数なし = REN / TORA、`-- kin` = KINTANA 入り
-	var kin := "kin" in OS.get_cmdline_user_args()
-	var cases: Array = ([["2p", 2, 1], ["cpu", 0, 2], ["demo", 2, 2]] if kin else [["2p", 0, 1], ["cpu", 1, 0], ["demo", 0, 0]])
+	# 引数なし = REN / TORA、`-- pamuo` = PAMUO 入り
+	var pamuo := "pamuo" in OS.get_cmdline_user_args()
+	var cases: Array = ([["2p", 2, 1], ["cpu", 0, 2], ["demo", 2, 2]] if pamuo else [["2p", 0, 1], ["cpu", 1, 0], ["demo", 0, 0]])
 	# `only=0〜2` で1種類だけ（分けて同時に動かすと早い）
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("only="):

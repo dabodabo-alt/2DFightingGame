@@ -28,12 +28,12 @@ func _process(_d: float) -> bool:
 		main = load("res://main.tscn").instantiate()
 		root.add_child(main)
 		return false
-	for nm in ["REN", "TORA", "KINTANA"]:
+	for nm in ["REN", "TORA", "PAMUO"]:
 		var t := Time.get_ticks_usec()
 		var sh: Dictionary = Sprites.sheet(nm)
 		var load_ms := (Time.get_ticks_usec() - t) / 1000.0
 		var missing := []
-		var set_name := "kintana" if nm == "KINTANA" else ""   # KINTANA は専用の骨格（poses_kintana.gd）
+		var set_name := "pamuo" if nm == "PAMUO" else ""   # PAMUO は専用の骨格（poses_pamuo.gd）
 		for p in (Poses.SETS[set_name] if set_name != "" else Poses.RAW):
 			var pose := Poses.get_pose(p, set_name)
 			var i := Sprites.pick(sh, p, pose, 0)
@@ -53,5 +53,5 @@ func _process(_d: float) -> bool:
 	print("frames compared %d / %d, same match with and without pixel art: %s" % [a.size(), b.size(), str(a == b)])
 	a = _run(true, 2)
 	b = _run(false, 2)
-	print("KINTANA: frames compared %d / %d, same match with and without pixel art: %s" % [a.size(), b.size(), str(a == b)])
+	print("PAMUO: frames compared %d / %d, same match with and without pixel art: %s" % [a.size(), b.size(), str(a == b)])
 	return true

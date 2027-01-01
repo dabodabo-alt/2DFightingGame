@@ -1,6 +1,6 @@
 extends SceneTree
-## KINTANA: 全技の発生・有利・ダメージ（直接出す）、実際のコマンド入力で出るか、突進停止、超必殺の全ヒット・ガード、吸い込み、玉くぐり、体力
-## 実行: Godot --headless --path . -s tests/test_kintana.gd -- part=1〜4（1 フレーム・コマンド / 2 リーチ・連打・キャンセル / 3・4 2技の交互ループ 中央・画面端。なし = 1と2）
+## PAMUO: 全技の発生・有利・ダメージ（直接出す）、実際のコマンド入力で出るか、突進停止、超必殺の全ヒット・ガード、吸い込み、玉くぐり、体力
+## 実行: Godot --headless --path . -s tests/test_pamuo.gd -- part=1〜4（1 フレーム・コマンド / 2 リーチ・連打・キャンセル / 3・4 2技の交互ループ 中央・画面端。なし = 1と2）
 var main
 var n := 0
 const BTN := ["lp", "mp", "hp", "lk", "mk", "hk"]
@@ -207,10 +207,10 @@ func _process(_d: float) -> bool:
 				continue
 			var h := _measure(m, false)
 			var b := _measure(m, true)
-			print("KIN %s startup %d(table %d) hit %s block %s dmg %.1f hits %d chip %.1f blocked %d total %d" % [m, h[0], int(mv["s"]) + 2, h[1], b[1], h[2], h[3], b[2], b[3], b[4]])
+			print("PAM %s startup %d(table %d) hit %s block %s dmg %.1f hits %d chip %.1f blocked %d total %d" % [m, h[0], int(mv["s"]) + 2, h[1], b[1], h[2], h[3], b[2], b[3], b[4]])
 		for c in [[[2, 3, 6], "lp"], [[2, 3, 6], "hp"], [[2, 3, 6], "lk"], [[2, 3, 6], "hk"], [[6, 2, 3], "mp"], [[2, 1, 4], "mk"], [[2, 1, 4], "lp"],
 				[[2, 3, 6, 2, 3, 6], "hp"], [[2, 3, 6, 2, 3, 6], "lk"], [[6], "mp"], [[5], "hk"], [[2], "hk"]]:
-			print("KINCMD %s+%s -> %s" % [str(c[0]), c[1], _cmd(c[0], c[1])])
+			print("PAMCMD %s+%s -> %s" % [str(c[0]), c[1], _cmd(c[0], c[1])])
 		# 突進中に K で停止
 		_begin(200.0)
 		main.p1.move_str = "m"
@@ -219,11 +219,11 @@ func _process(_d: float) -> bool:
 			_go(_n(), _n())
 		_go(_n(0, 0, "lk"), _n())
 		var t1 := 0
-		print("KINSTOP state ", main.p1.move_name, " moved ", snappedf(main.p1.pos.x - 160.0, 0.1))
+		print("PAMSTOP state ", main.p1.move_name, " moved ", snappedf(main.p1.pos.x - 160.0, 0.1))
 		while not main.p1.is_actionable() and t1 < 60:
 			t1 += 1
 			_go(_n(), _n())
-		print("KINSTOP free after ", t1)
+		print("PAMSTOP free after ", t1)
 	if part == 3 or part == 4:
 		var all := [[0, "lp"], [0, "mp"], [0, "hp"], [0, "lk"], [0, "mk"], [0, "hk"], [1, "lp"], [1, "mp"], [1, "lk"], [1, "mk"]]
 		for c in [0, 2]:
@@ -232,14 +232,14 @@ func _process(_d: float) -> bool:
 				for b in all:
 					top.append([_pair(c, a, b, part == 4), "%s%s>%s%s" % ["cr_" if a[0] else "st_", a[1], "cr_" if b[0] else "st_", b[1]]])
 			top.sort_custom(func(x, y): return x[0] > y[0])
-			print("KINPAIR %s %s longest: %s" % [main.chars[c]["name"], "corner" if part == 4 else "midscreen", str(top.slice(0, 6))])
+			print("PAMPAIR %s %s longest: %s" % [main.chars[c]["name"], "corner" if part == 4 else "midscreen", str(top.slice(0, 6))])
 		return true
 	if part != 1:
 		for c in [0, 2]:
 			for m in ["st_lp", "st_mp", "st_hp", "st_lk", "st_mk", "st_hk", "cr_lp", "cr_mp", "cr_lk", "cr_mk", "cr_hk"]:
-				print("KINREACH %s %s %.0f" % [main.chars[c]["name"], m, _reach(m, c)])
+				print("PAMREACH %s %s %.0f" % [main.chars[c]["name"], m, _reach(m, c)])
 		for m in ["rush_l", "rush_m", "rush_h", "slide_l", "slide_m", "slide_h", "flip_l", "flip_m", "flip_h", "breach_h", "gulp1", "star1"]:
-			print("KINREACH KINTANA %s %.0f" % [m, _reach(m, 2)])
+			print("PAMREACH PAMUO %s %.0f" % [m, _reach(m, 2)])
 		# すべり込みで玉をくぐる
 		for m in ["slide_m", "rush_m"]:
 			_begin(150.0)
@@ -253,7 +253,7 @@ func _process(_d: float) -> bool:
 			for t in 45:
 				_go(_n(), _n())
 				got = got or main.p1.state == "hitstun"
-			print("KINUNDER %s hit by fireball: %s" % [m, got])
+			print("PAMUNDER %s hit by fireball: %s" % [m, got])
 		# めくり: 中K は通り過ぎた相手に当たる、大K は当たらない
 		for m in ["j_mk", "j_hk"]:
 			var crossed := 0
@@ -265,15 +265,15 @@ func _process(_d: float) -> bool:
 					if main.p2.state == "hitstun" and p.pos.x > main.p2.pos.x:
 						crossed += 1
 						break
-			print("KINCROSS %s cross-up hits %d" % [m, crossed])
+			print("PAMCROSS %s cross-up hits %d" % [m, crossed])
 		for c in [0, 2]:
 			for k in [[0, "lp"], [0, "mp"], [0, "hp"], [0, "lk"], [0, "mk"], [1, "lp"], [1, "mp"], [1, "lk"]]:
-				print("KINLOOP %s %s%s midscreen %d corner %d" % [main.chars[c]["name"], "cr_" if k[0] else "st_", k[1], _loop(c, k[0], k[1], false), _loop(c, k[0], k[1], true)])
+				print("PAMLOOP %s %s%s midscreen %d corner %d" % [main.chars[c]["name"], "cr_" if k[0] else "st_", k[1], _loop(c, k[0], k[1], false), _loop(c, k[0], k[1], true)])
 		for m in ["st_lp", "cr_lp", "st_lk", "cr_lk", "st_mp", "cr_mp", "st_mk", "cr_mk", "st_hp", "st_hk"]:
 			var line := ""
 			for sp in [["fireball", "l"], ["fireball", "m"], ["fireball", "h"], ["slide", "l"], ["slide", "m"], ["upper", "l"], ["super", "h"], ["super2", "h"]]:
 				line += " %s_%s=%s" % [sp[0], sp[1], _cancel_m(m, sp)]
-			print("KINCANCEL ", m, line)
+			print("PAMCANCEL ", m, line)
 		_begin(60.0)
-		print("KINHP ", main.p1.hp, "/", main.p1.max_hp(), " vs ", main.p2.hp)
+		print("PAMHP ", main.p1.hp, "/", main.p1.max_hp(), " vs ", main.p2.hp)
 	return true

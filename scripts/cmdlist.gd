@@ -45,7 +45,7 @@ const CHAR_ROWS := [
 	["supers", "236236+K", "@super2_name", 1],
 ]
 
-const KINTANA_ROWS := [
+const PAMUO_ROWS := [
 	["unique", ["6+MP", "6+中P", "6+중P", "6+中拳"], ["OVERHEAD", "中段攻撃", "중단 공격", "中段攻击"], 0],
 	["special", "236+P", "@fb_name", 0],
 	["special", ["RUSH > K", "突進中に K", "돌진 중 K", "突进中 K"], ["RUSH STOP", "突進を途中で止める", "돌진 멈춤", "突进急停"], 0],
@@ -55,7 +55,7 @@ const KINTANA_ROWS := [
 	["supers", "236236+P", "@super_name", 2],
 	["supers", "236236+K", "@super2_name", 1],
 ]
-const OWN_ROWS := {"kintana": KINTANA_ROWS}   # by chars[c]["cmds"]; everyone else uses CHAR_ROWS
+const OWN_ROWS := {"pamuo": PAMUO_ROWS}   # by chars[c]["cmds"]; everyone else uses CHAR_ROWS
 
 ## System page: [command, name, one-line note]
 const SYS_ROWS := [

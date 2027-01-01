@@ -2,7 +2,7 @@ extends Node2D
 ## SIGRUN FIGHT - game manager: menus, rounds, input, collisions, camera, effects and HUD.
 
 const Fighter = preload("res://scripts/fighter.gd")
-const Kintana = preload("res://scripts/kintana.gd")
+const Pamuo = preload("res://scripts/pamuo.gd")
 const PF = preload("res://scripts/pixel_font.gd")
 const Loc = preload("res://scripts/loc.gd")
 const Config = preload("res://scripts/config.gd")
@@ -353,10 +353,10 @@ func _init_chars() -> void:
 				_pal("ececf2", "a0a0b4", "f8ba8a", "c98762", "3a2414", "b83028", "2a1a10", "ffb02a", "fff0a0"),
 				_pal("2aa8a0", "1a7a74", "f8ba8a", "c98762", "f2d23a", "24345c", "f0f0f4", "6affe0", "e0fff8"),
 				_pal("e8b82a", "a8801a", "f8ba8a", "c98762", "2a1a10", "6e2a1c", "3a2414", "fff06a", "ffffff")]},
-		# whale shark beastman: own move table and poses (kintana.gd, poses_kintana.gd), pixel art only.
+		# whale shark beastman: own move table and poses (pamuo.gd, poses_pamuo.gd), pixel art only.
 		# palette: gi = shorts, skin = back, band = belly and spots, belt = wraps and sash
-		{"name": "KINTANA", "walk": 2.5, "power": 1.0, "hp": 92.0, "fb_speed": 3.0, "sleeves": false, "hair": "short", "sprite_only": true,
-			"poses": "kintana", "moves": Kintana.MOVES, "specials": Kintana.SPECIALS, "cmds": "kintana",
+		{"name": "PAMUO", "walk": 2.5, "power": 1.0, "hp": 92.0, "fb_speed": 3.0, "sleeves": false, "hair": "short", "sprite_only": true,
+			"poses": "pamuo", "moves": Pamuo.MOVES, "specials": Pamuo.SPECIALS, "cmds": "pamuo",
 			"style": "RUSH", "fb_name": "TIDE RUSH", "up_name": "SKY BREACH", "super_name": "STAR TIDE", "super2_name": "DEEP GULP",
 			"slide_name": "REEF GLIDE", "flip_name": "TAIL WHEEL",
 			"pals": [

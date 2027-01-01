@@ -1,5 +1,5 @@
 extends RefCounted
-## KINTANA's poses. Written by tools/sprites/build.py from tools/sprites/kintana.py: edit that file, not this one.
+## PAMUO's poses. Written by tools/sprites/build.py from tools/sprites/pamuo.py: edit that file, not this one.
 
 const RAW := {
 	"idle": [-3,-31.5, 4.6,-48.5, 10.4,-57.1, 15.9,-35.5, 24,-45, -0.7,-37.1, 8.5,-45.5, 9.3,-18.4, 15,0, -2.5,-13.5, -17,0],

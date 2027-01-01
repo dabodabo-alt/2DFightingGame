@@ -1,5 +1,5 @@
 extends SceneTree
-## コマンド表（2ページ）を4言語で撮る（左 KINTANA・右 TORA）: cmdlist_<言語>_<ページ>.png
+## コマンド表（2ページ）を4言語で撮る（左 PAMUO・右 TORA）: cmdlist_<言語>_<ページ>.png
 const Loc = preload("res://scripts/loc.gd")
 var OUT := ProjectSettings.globalize_path("res://") + "tests/shots/"
 var main

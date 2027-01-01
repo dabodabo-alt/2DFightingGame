@@ -1,6 +1,6 @@
-"""KINTANA（ジンベエザメの獣人）のポーズと描き方。
+"""PAMUO（ジンベエザメの獣人）のポーズと描き方。
 
-ポーズはここが元。build.py を実行すると scripts/poses_kintana.gd（ゲーム側のポーズ）も書き出す。
+ポーズはここが元。build.py を実行すると scripts/poses_pamuo.gd（ゲーム側のポーズ）も書き出す。
   pose(腰, 上体の前傾, 奥の手, 手前の手, 奥の足, 手前の足, ...)。ひじとひざの位置は長さから計算する。
   flip=1 は相手に背中を向けた姿勢（自分の前が +x として書き、最後に左右を反転する。尾が相手側へ伸びる）
   tail=(付け根の向き, 先の向き) 度。180 = 真後ろ、90 = 真下、270 = 真上
@@ -185,10 +185,10 @@ TRANS = [(a, b, t) for a, b, ts in [
 
 
 def write_poses():
-    out = ["extends RefCounted", "## KINTANA's poses. Written by tools/sprites/build.py from tools/sprites/kintana.py: edit that file, not this one.", "", "const RAW := {"]
+    out = ["extends RefCounted", "## PAMUO's poses. Written by tools/sprites/build.py from tools/sprites/pamuo.py: edit that file, not this one.", "", "const RAW := {"]
     for k, p in POSES.items():
         out.append('\t"%s": [%s],' % (k, ", ".join("%g,%g" % q for q in p["j"])))
-    (ROOT / "scripts/poses_kintana.gd").write_bytes(("\n".join(out + ["}"]) + "\n").encode("utf-8"))
+    (ROOT / "scripts/poses_pamuo.gd").write_bytes(("\n".join(out + ["}"]) + "\n").encode("utf-8"))
 
 
 def frame_list():

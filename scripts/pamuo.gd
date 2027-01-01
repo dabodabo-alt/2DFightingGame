@@ -1,5 +1,5 @@
 extends RefCounted
-## KINTANA (whale shark beastman): his own move table. Same fields as Fighter.MOVES (see there), plus:
+## PAMUO (whale shark beastman): his own move table. Same fields as Fighter.MOVES (see there), plus:
 ##   sp      special move: can be cancelled into TIME STOP on contact
 ##   dash    [from, to, speed] moves forward on move frames from+1 .. to, until it connects or reaches the opponent
 ##   step    [move frame, speed] one push forward that dies away (like 6+MP)

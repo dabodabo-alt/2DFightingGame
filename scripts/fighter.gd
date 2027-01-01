@@ -1115,7 +1115,7 @@ func _attack_step(special: String, opp) -> void:
 		move = {}
 
 
-## The extra move fields of characters with their own table (see kintana.gd). True = the move changed this frame.
+## The extra move fields of characters with their own table (see pamuo.gd). True = the move changed this frame.
 func _own_move_step(s: int, a: int, opp) -> bool:
 	var ahead: float = (opp.pos.x - pos.x) * facing
 	if move_name.begins_with("rush_") and move_name != "rush_stop" and move_t >= 4 and move_t <= s and _kick_buffered():

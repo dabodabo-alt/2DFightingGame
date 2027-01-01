@@ -1,4 +1,4 @@
-"""ドット絵シートを作る。使い方: python tools/sprites/build.py [ren tora kintana] [--force]
+"""ドット絵シートを作る。使い方: python tools/sprites/build.py [ren tora pamuo] [--force]
 
   1. figure.py で全コマを描き、tools/sprites/sheets/<キャラ>.png と .json に保存
   2. pack.py と同じ処理で、ゲームが読む art/<キャラ>.dat を作る
@@ -13,7 +13,7 @@ import numpy as np
 from PIL import Image
 
 import figure
-import kintana
+import pamuo
 import pack
 from frames import frame_list
 from palette import BASE
@@ -23,7 +23,7 @@ SHEET_W = 1024
 
 def render(a):
     char, fr = a
-    idx, (x0, y0) = kintana.draw(fr["draw"]) if char == "kintana" else figure.draw_figure(fr["draw"], getattr(figure, char.upper()), face=fr["face"], hands=fr["hands"],
+    idx, (x0, y0) = pamuo.draw(fr["draw"]) if char == "pamuo" else figure.draw_figure(fr["draw"], getattr(figure, char.upper()), face=fr["face"], hands=fr["hands"],
                                        yaw=fr["yaw"], wind=fr["wind"], phase=fr["phase"], heel=fr["heel"], out=fr["out"])
     ys, xs = np.nonzero(idx)
     a, b, c, d = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
@@ -43,13 +43,13 @@ def layout(sizes):
 
 
 def main():
-    chars = [c for c in sys.argv[1:] if not c.startswith("-")] or ["ren", "tora", "kintana"]
+    chars = [c for c in sys.argv[1:] if not c.startswith("-")] or ["ren", "tora", "pamuo"]
     pack.SHEETS.mkdir(exist_ok=True)
     with Pool(10) as pool:
         for c in chars:
-            fl = kintana.frame_list() if c == "kintana" else frame_list(c)
-            if c == "kintana":
-                kintana.write_poses()
+            fl = pamuo.frame_list() if c == "pamuo" else frame_list(c)
+            if c == "pamuo":
+                pamuo.write_poses()
             png, js = pack.SHEETS / (c + ".png"), pack.SHEETS / (c + ".json")
             if png.exists() and js.exists() and "--force" not in sys.argv:
                 if hashlib.sha1(np.array(Image.open(png).convert("RGBA")).tobytes()).hexdigest() != json.loads(js.read_text(encoding="utf-8"))["sha1"]:

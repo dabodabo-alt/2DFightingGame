@@ -1,5 +1,5 @@
 extends SceneTree
-## KINTANA の技を1本ずつ出し、途中の8コマを撮って並べる: kintana_<番号>.png。引数: -- part=0〜3。ウィンドウを出して実行する
+## PAMUO の技を1本ずつ出し、途中の8コマを撮って並べる: pamuo_<番号>.png。引数: -- part=0〜3。ウィンドウを出して実行する
 var OUT := ProjectSettings.globalize_path("res://") + "tests/shots/"
 const PARTS := [
 	["st_lp", "st_mp", "st_hp", "st_lk", "st_mk", "st_hk"],
@@ -59,7 +59,7 @@ func _process(_d: float) -> bool:
 				t = 0
 				if row == names.size():
 					sheet.resize(sheet.get_width() / 2, sheet.get_height() / 2, Image.INTERPOLATE_BILINEAR)
-					sheet.save_png(OUT + "kintana_%d.png" % part)
+					sheet.save_png(OUT + "pamuo_%d.png" % part)
 					return true
 		return false
 	var m: String = names[row]
