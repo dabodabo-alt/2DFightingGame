@@ -1,5 +1,5 @@
 extends SceneTree
-## コマンド表（2ページ）を4言語で撮る: cmdlist_<言語>_<ページ>.png
+## コマンド表（2ページ）を4言語で撮る（左 KINTANA・右 TORA）: cmdlist_<言語>_<ページ>.png
 const Loc = preload("res://scripts/loc.gd")
 var OUT := ProjectSettings.globalize_path("res://") + "tests/shots/"
 var main
@@ -15,7 +15,7 @@ func _process(_d: float) -> bool:
 		main.set_physics_process(false)
 		main.training = true
 		main.vs_cpu = true
-		main._start_match(0, 1)
+		main._start_match(2, 1)
 		main.mode = "fight"
 		main.ai = [null, null]
 		main.paused = true

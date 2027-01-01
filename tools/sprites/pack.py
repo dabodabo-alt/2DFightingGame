@@ -1,4 +1,4 @@
-"""シート（PNG + JSON）をゲーム用の art/<キャラ>.dat にまとめる。使い方: python tools/sprites/pack.py [ren tora]
+"""シート（PNG + JSON）をゲーム用の art/<キャラ>.dat にまとめる。使い方: python tools/sprites/pack.py [ren tora kintana]
 
 PNG を Pixelorama などで直したあとに実行する。色は palette.py の BASE の色だけを使う
 （違う色は一番近い色に置き換え、何ドットあったか表示する）。
@@ -44,5 +44,5 @@ def pack(c):
 
 
 if __name__ == "__main__":
-    for c in sys.argv[1:] or ["ren", "tora"]:
+    for c in sys.argv[1:] or ["ren", "tora", "kintana"]:
         pack(c)

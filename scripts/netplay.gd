@@ -16,7 +16,7 @@ extends RefCounted
 
 const DISC_PORT := 47700
 const GAME_PORT := 47701
-const PROTO := 2
+const PROTO := 3
 const DELAY := 2            # local input delay (frames)
 const MAX_AHEAD := 8        # how far the match may run on guessed input before it waits
 const INPUT_RESEND := 12    # inputs sent in every packet (frames)

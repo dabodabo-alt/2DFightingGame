@@ -45,6 +45,18 @@ const CHAR_ROWS := [
 	["supers", "236236+K", "@super2_name", 1],
 ]
 
+const KINTANA_ROWS := [
+	["unique", ["6+MP", "6+中P", "6+중P", "6+中拳"], ["OVERHEAD", "中段攻撃", "중단 공격", "中段攻击"], 0],
+	["special", "236+P", "@fb_name", 0],
+	["special", ["RUSH > K", "突進中に K", "돌진 중 K", "突进中 K"], ["RUSH STOP", "突進を途中で止める", "돌진 멈춤", "突进急停"], 0],
+	["special", "236+K", "@slide_name", 0],
+	["special", "623+P", "@up_name", 0],
+	["special", "214+K", "@flip_name", 0],
+	["supers", "236236+P", "@super_name", 2],
+	["supers", "236236+K", "@super2_name", 1],
+]
+const OWN_ROWS := {"kintana": KINTANA_ROWS}   # by chars[c]["cmds"]; everyone else uses CHAR_ROWS
+
 ## System page: [command, name, one-line note]
 const SYS_ROWS := [
 	["LP+LK", ["THROW", "投げ", "잡기", "投技"], [
@@ -112,7 +124,7 @@ func _pick(arr: Array) -> String:
 	return str(arr[clampi(Loc.lang, 0, arr.size() - 1)])
 
 
-const CHAR_H := 140.0   # height of one character column on page 0
+const CHAR_H := 166.0   # height of one character column on page 0
 
 
 func page_count() -> int:
@@ -164,7 +176,7 @@ func _draw_char(ci: CanvasItem, r: Rect2, d: Dictionary, side: String) -> void:
 	y += 18.0
 	var x_name := x + 84
 	var section := ""
-	for row in CHAR_ROWS:
+	for row in OWN_ROWS.get(d.get("cmds", ""), CHAR_ROWS):
 		if str(row[0]) != section:
 			section = str(row[0])
 			if y > r.position.y + 25:

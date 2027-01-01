@@ -42,11 +42,55 @@ func _special(inp: Dictionary, name: String) -> void:
 	inp["str"] = "l" if r < 0.3 else ("m" if r < 0.7 else "h")
 
 
+## Characters without a fireball (data["specials"] has "slide"): what to cancel a landed normal into.
+func _rush_confirm(me, inp: Dictionary) -> Dictionary:
+	if rng.randf() >= 0.6 * skill:
+		return inp
+	if me.meter >= 100.0 and rng.randf() < 0.3:
+		_special(inp, "super")
+	elif me.meter >= 50.0 and rng.randf() < 0.25:
+		_special(inp, "super2")
+	else:
+		var r := rng.randf()
+		_special(inp, "fireball" if r < 0.6 else ("upper" if r < 0.8 else "slide"))
+		if me.move_name.ends_with("lp") or me.move_name.ends_with("lk"):
+			inp["str"] = "l"   # only the light versions are fast enough after a light normal
+	return inp
+
+
+## The same characters away from the opponent: close in with dashes and lunges. {} = nothing special this frame.
+func _rush_approach(me, opp, inp: Dictionary, dist: float, fwd: int) -> Dictionary:
+	var r := rng.randf()
+	if dist > 150.0:
+		if r < 0.10:
+			inp["dash"] = "f"
+		else:
+			_set_plan({"x": fwd}, rng.randi_range(8, 20))
+		return inp
+	if me.meter >= 100.0 and not opp.airborne and r < 0.01:
+		_special(inp, "super")
+	elif r < 0.02 + 0.01 * skill:
+		_special(inp, "fireball")
+		inp["str"] = "h" if dist > 110.0 else ("m" if dist > 80.0 else "l")
+	elif r < 0.05:
+		_special(inp, "slide")
+		inp["str"] = "h" if dist > 100.0 else ("m" if dist > 80.0 else "l")
+	elif r < 0.062 and dist < 95.0:
+		_special(inp, "flip")
+	elif r < 0.10:
+		inp["dash"] = "f"
+	else:
+		return {}
+	return inp
+
+
 func think(me, opp, projectiles: Array) -> Dictionary:
 	var inp := _neutral()
 	var dx: float = opp.pos.x - me.pos.x
 	var dist := absf(dx)
 	var fwd := 1 if dx >= 0.0 else -1
+
+	var rusher: bool = me.data.has("specials")
 
 	# wakeup: pick a rise once per knockdown (the frame after landing)
 	if me.state == "down":
@@ -75,8 +119,16 @@ func think(me, opp, projectiles: Array) -> Dictionary:
 			inp["hk"] = true
 			inp["ts"] = true
 			return inp
+		if rusher:
+			return _rush_confirm(me, inp)
 		if rng.randf() < 0.3 * skill:
 			_special(inp, "upper" if (me.projectile_out or rng.randf() < 0.4) else "fireball")
+		return inp
+
+	# stop a lunge halfway now and then, to throw or go low instead
+	if rusher and me.state == "attack" and str(me.move_name).begins_with("rush_") and int(me.move_t) == int(me.move["s"]) - 3:
+		if dist < 60.0 and rng.randf() < 0.12 * skill:
+			inp["mk"] = true
 		return inp
 
 	# RESET STRIKE (HP+HK) from block stun, or as a wakeup reversal
@@ -101,6 +153,10 @@ func think(me, opp, projectiles: Array) -> Dictionary:
 				inp["mp"] = true
 				inp["mk"] = true
 				inp["x"] = fwd
+				return inp
+			if rusher and dist < 125.0 and rng.randf() < 0.45 * skill:
+				_special(inp, "slide")   # under the fireball
+				inp["str"] = "h" if dist > 95.0 else "m"
 				return inp
 			var roll := rng.randf()
 			if roll < 0.3 * skill + 0.1:
@@ -150,7 +206,7 @@ func think(me, opp, projectiles: Array) -> Dictionary:
 		return inp
 
 	# super when charged
-	if me.meter >= 100.0 and dist < 220.0 and not me.projectile_out and rng.randf() < 0.012:
+	if me.meter >= 100.0 and dist < (130.0 if rusher else 220.0) and not me.projectile_out and rng.randf() < 0.012:
 		_special(inp, "super")
 		return inp
 	# level 1 super (1 stock) up close, more often against a jump
@@ -158,6 +214,10 @@ func think(me, opp, projectiles: Array) -> Dictionary:
 		_special(inp, "super2")
 		return inp
 
+	if rusher and dist > 62.0:
+		var go := _rush_approach(me, opp, inp, dist, fwd)
+		if not go.is_empty():
+			return go
 	var r := rng.randf()
 	if dist > 170.0:
 		if r < 0.025 + 0.02 * skill and not me.projectile_out:
@@ -167,7 +227,7 @@ func think(me, opp, projectiles: Array) -> Dictionary:
 		else:
 			_set_plan({"x": fwd}, rng.randi_range(10, 30))
 	elif dist > 62.0:
-		if r < 0.02 and not me.projectile_out:
+		if r < 0.02 and not me.projectile_out and not rusher:
 			_special(inp, "fireball")
 		elif r < 0.03:
 			inp["dash"] = "f"

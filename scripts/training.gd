@@ -371,7 +371,7 @@ func after_step(p1, p2) -> void:
 	var fs := [p1, p2]
 	for i in 2:
 		var f = fs[i]
-		var max_hp: float = Fighter.MAX_HP
+		var max_hp: float = f.max_hp()
 		if int(settings["recover"]) == 1 and f.hp < max_hp and f.is_actionable() and f.combo == 0:
 			recover_t[i] += 1
 			if recover_t[i] >= 60:

@@ -9,7 +9,7 @@
 - 道着以外のいろいろなテイストのキャラも追加する予定（世界観を和風に限定しない）
 - Godot **4.7.2** 製のオリジナル2D対戦格闘ゲーム（夕焼けの山寺ステージ）。両方のPCで同じバージョンを使うこと
 - 音声ファイルは使っていない。背景・効果音・BGM はコードで生成。キャラはドット絵（`art/*.dat`、試作）か、従来のコード描画（OPTIONS の GRAPHICS で切り替え）
-- キャラ: REN（青い道着・スピード型）、TORA（黒髪に白い毛束・黒い上着と緑のズボン・パワー型）。同キャラ対戦時は2P側が色違い
+- キャラ: REN（青い道着・スピード型）、TORA（黒髪に白い毛束・黒い上着と緑のズボン・パワー型）、KINTANA（ジンベエザメの獣人・ラッシュ型。2027-01-01 追加）。同キャラ対戦時は2P側が色違い
 - モード: VS CPU / VS 2P / TRAINING / CPU VS CPU（デモ）
 - 2ラウンド先取、99カウント
 - ユーザーは日本語で会話する。説明やメモは日本語で書く
@@ -20,6 +20,7 @@
 - `scripts/main.gd` 進行・入力・当たり判定・カメラ・HUD・メニュー
 - `scripts/fighter.gd` 状態遷移、技データ `MOVES`、キャラ描画
 - `scripts/poses.gd` ポーズ（11関節の座標）
+- `scripts/kintana.gd` KINTANA の専用技データ、`scripts/poses_kintana.gd` 専用ポーズ（`tools/sprites/kintana.py` が書き出すので手で直さない）
 - `scripts/sprites.gd` ドット絵の読み込み・コマ選び・色替え・表示。`art/<キャラ>.dat` がゲーム用データ
 - `tools/sprites/` ドット絵を作る道具（Python、numpy と Pillow。`.gdignore` でゲームには含まれない）。`sheets/*.png` が手直しできるシート
 - `scripts/ai.gd` CPU の思考
@@ -63,6 +64,12 @@
   浮いている脚は `full_legs()` が太ももとすねの長さを保って曲げる（けりの構え・ジャンプ・中割りで縮んで見えないように）。開いた手の指は figure.py `hand_()`（輪郭色の下地＋細い肌。玉は両手を上下に構える＝種類 `up` / `down`、2026-12-31 ユーザー依頼。指は付け根が影・指先が明るい3段階、`Part.bare` は輪郭をつけない印。玉の手は 0.8 倍）。
   攻撃の持続中は fighter.gd `shown_pose()` が伸びきった姿勢でコマを選ぶ（ヒットストップで止まる絵が伸びた絵になる。判定やフレームは変えていない）
 
+- KINTANA（2027-01-01 ユーザー依頼「ラッシュ型・ジンベエザメ・技は全部専用」、見た目は獣人の案を選択）: 名前はマダガスカル語の「星」。体力92・飛び道具なし。
+  キャラ固有の技は `chars[c]` の `"moves"`（`Fighter.MOVES` より先に見る。`move_data()`）、`"specials"`（コマンド名 fireball/upper/slide/flip/super/super2 → 技。末尾 `_` は強さ l/m/h がつく。`_try_own_special()`）、`"poses"`（poses.gd `SETS`）、`"hp"`（`max_hp()`）、`"cmds"`（cmdlist.gd `OWN_ROWS`）、`"sprite_only"`（従来描画がないので常にドット絵）。
+  専用の技データの項目（dash / step / launch / hurt / pull / next / go / string / cost など）の意味は kintana.gd の先頭。処理は `_own_move_step()`。**次の専用キャラもこの仕組みで足せる**
+  236P 突進（中に K で `rush_stop`）、236K すべり込み（下段・玉をくぐる）、623P 頭突き、214K 尾びれ宙返り（中段）、236236P `star1`〜`5`、236236K `gulp1`〜`2`（吸い寄せ）。時間切れの判定は体力の割合で比べる。
+  **弱P・中P のヒットは +4 まで**（中P は踏み込むので、+5 以上にすると中P が自分につながり続け永久コンボになった。`test_kintana part=3/4` で確認）。CPU は ai.gd の `_rush_confirm` / `_rush_approach`（REN・TORA の乱数の消費順は変えていない）。
+  ポーズ・絵は `tools/sprites/kintana.py` を直して `python tools/sprites/build.py kintana`。キャラが増えたので通信の `PROTO` は 3
 ## 技・フレームの決まり
 - `MOVES` の `s` = 発生前フレーム、`a` = 持続、`r` = 硬直、`box` = 攻撃判定 [x, y, w, h]（右向き基準）
 - `lvl`: mid / low（しゃがみガードのみ）/ high（立ちガードのみ）。`kd` = ダウンを奪う

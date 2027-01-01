@@ -2,6 +2,7 @@ extends Node2D
 ## SIGRUN FIGHT - game manager: menus, rounds, input, collisions, camera, effects and HUD.
 
 const Fighter = preload("res://scripts/fighter.gd")
+const Kintana = preload("res://scripts/kintana.gd")
 const PF = preload("res://scripts/pixel_font.gd")
 const Loc = preload("res://scripts/loc.gd")
 const Config = preload("res://scripts/config.gd")
@@ -352,12 +353,28 @@ func _init_chars() -> void:
 				_pal("ececf2", "a0a0b4", "f8ba8a", "c98762", "3a2414", "b83028", "2a1a10", "ffb02a", "fff0a0"),
 				_pal("2aa8a0", "1a7a74", "f8ba8a", "c98762", "f2d23a", "24345c", "f0f0f4", "6affe0", "e0fff8"),
 				_pal("e8b82a", "a8801a", "f8ba8a", "c98762", "2a1a10", "6e2a1c", "3a2414", "fff06a", "ffffff")]},
+		# whale shark beastman: own move table and poses (kintana.gd, poses_kintana.gd), pixel art only.
+		# palette: gi = shorts, skin = back, band = belly and spots, belt = wraps and sash
+		{"name": "KINTANA", "walk": 2.5, "power": 1.0, "hp": 92.0, "fb_speed": 3.0, "sleeves": false, "hair": "short", "sprite_only": true,
+			"poses": "kintana", "moves": Kintana.MOVES, "specials": Kintana.SPECIALS, "cmds": "kintana",
+			"style": "RUSH", "fb_name": "TIDE RUSH", "up_name": "SKY BREACH", "super_name": "STAR TIDE", "super2_name": "DEEP GULP",
+			"slide_name": "REEF GLIDE", "flip_name": "TAIL WHEEL",
+			"pals": [
+				_pal("2b2f45", "1b1d30", "5f86a6", "3d5a7c", "28344c", "eef2ee", "f27a4a", "7fe0ff", "ffffff"),
+				_pal("e4e4ec", "9a9ab0", "3c4150", "262936", "20222c", "f2f2f2", "d8323a", "ff7a7a", "ffffff"),
+				_pal("5a2436", "3a1626", "b85a68", "84384c", "40202c", "f8ece0", "f2c83a", "ff9ab0", "ffffff"),
+				_pal("23402f", "152a20", "4f9a86", "2f6a62", "1e3c38", "f0f4e0", "f2b23a", "8affd0", "ffffff"),
+				_pal("3a2a58", "241a3c", "8a72c8", "5c4898", "2c2250", "f4eefc", "3ae0d0", "c89aff", "ffffff"),
+				_pal("6a3a1e", "462412", "d0a060", "9a7040", "503418", "fff6e0", "2a8aa8", "ffe08a", "ffffff"),
+				_pal("20242e", "12141c", "c8d0dc", "8c98ac", "505868", "5a6c8c", "3a6ae8", "d8f0ff", "ffffff"),
+				_pal("f0f0f4", "a8a8bc", "e88ab0", "b45a84", "6a3450", "fff4f8", "5a4ad8", "ffa8e0", "ffffff"),
+				_pal("7a1e22", "4e1216", "2c4878", "1a2c54", "141e3a", "ffe08a", "f2d23a", "ffd86a", "ffffff")]},
 	]
 	previews = []
-	for i in 2:
+	for i in chars.size():
 		var f = Fighter.new()
 		f.setup(i, chars[i], chars[i]["pals"][0])
-		f.reset_round(0.0, 1 if i == 0 else -1)
+		f.reset_round(0.0, -1 if i == 1 else 1)
 		previews.append(f)
 
 
@@ -685,7 +702,7 @@ func _menu_confirm(item: String) -> void:
 			demo = item == "CPU VS CPU"
 			if demo:
 				set_stage(randi() % STAGE_NAMES.size())
-				_start_match(randi() % 2, randi() % 2)
+				_start_match(randi() % chars.size(), randi() % chars.size())
 			else:
 				mode = "select"
 				mode_t = 0
@@ -818,7 +835,7 @@ func _update_select() -> void:
 		match int(sel_step[i]):
 			0:   # character
 				if inp["left"] or inp["right"]:
-					sel[i] = 1 - int(sel[i])
+					sel[i] = posmod(int(sel[i]) + (1 if inp["right"] else -1), chars.size())
 					sfx.play("select")
 				if ok:
 					sel_step[i] = 1
@@ -852,7 +869,7 @@ func _update_select() -> void:
 						open_key_config()
 						kc.player = i
 	if vs_cpu and not training and sel_done[0] and not sel_done[1]:
-		sel[1] = randi() % 2
+		sel[1] = randi() % chars.size()
 		sel_col[1] = randi() % COLORS
 		if int(sel[1]) == int(sel[0]) and int(sel_col[1]) == int(sel_col[0]):
 			sel_col[1] = (int(sel_col[1]) + 1) % COLORS
@@ -1174,7 +1191,8 @@ func _update_net_select(ok: bool, back: bool) -> void:
 			back = false
 	elif not net_sel["ready"]:
 		if inp["left"] or inp["right"] or inputs[1]["left"] or inputs[1]["right"]:
-			net_sel["c"] = (int(net_sel["c"]) + 1) % chars.size()
+			var cd := 1 if (inp["right"] or inputs[1]["right"]) else -1
+			net_sel["c"] = posmod(int(net_sel["c"]) + cd, chars.size())
 			sfx.play("select")
 		if inp["up"] or inp["down"] or inputs[1]["up"] or inputs[1]["down"]:
 			var d := -1 if (inp["up"] or inputs[1]["up"]) else 1
@@ -1916,7 +1934,7 @@ func _update_game_frame() -> void:
 				var go: bool = gk["enter"] or inputs[0]["p"] or inputs[1]["p"]
 				if (mode_t > END_MENU_T and go) or mode_t > 300:
 					set_stage(randi() % STAGE_NAMES.size())
-					_start_match(randi() % 2, randi() % 2)
+					_start_match(randi() % chars.size(), randi() % chars.size())
 					return
 			elif mode_t > END_MENU_T and _update_end_menu():
 				return
@@ -1984,6 +2002,8 @@ func _handle_events(f) -> void:
 						"chip": 4.0 if sup else 1.5, "kd": sup, "hard": sup, "stop": 14 if sup else 9, "super": sup},
 				})
 				sfx.play("fireball")
+			"inhale":
+				_add_effect("inhale" if int(e["dir"]) > 0 else "inhale_l", Vector2(float(e["x"]), float(e["y"])))
 			"qstep_start":
 				pass   # PHANTOM STEP windup (the burst below is "qstep")
 			"qstep":
@@ -2346,7 +2366,9 @@ func _apply_attack(a, v, m: Dictionary, center: Vector2, dir: int, from_proj: bo
 		push *= CROSS_PUSH
 	if training and v == p2:
 		tr.last_lvl = lvl
-	if v.can_block(lvl, dir) and v.is_just_guard():
+	# the later hits of a multi-hit super are guarded automatically once the first one was
+	var guards: bool = v.can_block(lvl, dir) or (m.has("string") and v.state == "blockstun" and not v.frozen)
+	if guards and v.is_just_guard():
 		v.apply_just_guard(dir, int(m["bs"]), push)
 		push *= Fighter.JG_PUSH   # the attacker's pushback in the corner shrinks too
 		hitstop = maxi(hitstop, 10)
@@ -2356,7 +2378,7 @@ func _apply_attack(a, v, m: Dictionary, center: Vector2, dir: int, from_proj: bo
 		_gain(a, 2.0)
 		_gain(v, 4.0)
 		_gain_sub(v, SUB_JUST)
-	elif v.can_block(lvl, dir):
+	elif guards:
 		v.apply_block(dir, int(m["bs"]), push, float(m.get("chip", 0.0)))
 		hitstop = maxi(hitstop, 6)
 		sfx.play("block")
@@ -2391,7 +2413,7 @@ func _apply_attack(a, v, m: Dictionary, center: Vector2, dir: int, from_proj: bo
 		# Specials / supers / fireballs / knockdown normals still do, and so does hitting a falling uppercut.
 		var air_reset: bool = v.airborne and v.state != "juggle" and not kd and not from_proj \
 			and (a._is_normal() or a.move_name.begins_with("j_") or a.move_name == "ov_mp") \
-			and not (v.state == "attack" and str(v.move_name).begins_with("upper"))
+			and not (v.state == "attack" and (str(v.move_name).begins_with("upper") or v.move.has("upper")))
 		v.apply_hit(dir, dmg, hs, hit_push, kd, air_reset)
 		if m.has("blow") and v.state == "juggle":
 			# RESET STRIKE: blown away, can't be juggled on the way down
@@ -2510,10 +2532,13 @@ func _check_round_end() -> void:
 			elif timer == 0:
 				mode = "ko"
 				mode_t = 0
-				if absf(p1.hp - p2.hp) < 0.5:
+				# compared as a share of each fighter's own maximum
+				var left1: float = p1.hp * (100.0 / p1.max_hp())
+				var left2: float = p2.hp * (100.0 / p2.max_hp())
+				if absf(left1 - left2) < 0.5:
 					round_winner = null
 				else:
-					round_winner = p1 if p1.hp > p2.hp else p2
+					round_winner = p1 if left1 > left2 else p2
 				_announce("TIME UP", 120)
 		"ko":
 			if mode_t > 170:
@@ -2793,6 +2818,14 @@ func _draw_effects(cv: CanvasItem, cx: float, shy: float) -> void:
 				for side in 2:
 					var dx := (side * 2 - 1) * (4.0 + t * 1.2)
 					cv.draw_circle((s + Vector2(dx, -2.0 - t * 0.3)).round(), maxf(1.0, 4.0 - t * 0.2), Color(0.85, 0.78, 0.7, a * 0.8))
+			"inhale", "inhale_l":
+				# streaks of air drawn into the mouth
+				var d := 1.0 if kind == "inhale" else -1.0
+				for i in 5:
+					var h := fmod(float(e["seed"]) * 0.37 + i * 23.0, 60.0) - 30.0
+					var q := 1.0 - t / 10.0
+					var a := s + Vector2(d * (14.0 + i * 12.0) * q, h * q)
+					cv.draw_line(a, a + Vector2(d * 12.0 * q, h * 0.16 * q), Color(0.85, 0.97, 1.0, 0.75 * q), 1.0)
 			"burst":
 				var col: Color = e["c"]
 				col.a = 1.0 - t / 12.0
@@ -2922,8 +2955,8 @@ func _draw_bar(pos: Vector2, w: float, f, flip: bool) -> void:
 	draw_rect(Rect2(pos - Vector2(2, 2), Vector2(w + 4, 13)), OUTLINE)
 	draw_rect(Rect2(pos - Vector2(1, 1), Vector2(w + 2, 11)), Color(0.45, 0.38, 0.55))
 	draw_rect(Rect2(pos, Vector2(w, 9)), Color(0.16, 0.1, 0.18))
-	var tw: float = roundf(w * f.hp_trail / Fighter.MAX_HP)
-	var hw: float = roundf(w * f.hp / Fighter.MAX_HP)
+	var tw: float = roundf(w * f.hp_trail / f.max_hp())
+	var hw: float = roundf(w * f.hp / f.max_hp())
 	var col := Color(0.98, 0.85, 0.22)
 	if f.hp < 25.0 and frame % 20 < 10:
 		col = Color(1.0, 0.45, 0.25)

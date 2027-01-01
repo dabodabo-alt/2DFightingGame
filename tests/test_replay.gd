@@ -40,7 +40,8 @@ func _live(mode: String, pause_at: int) -> Array:
 	main.demo = mode == "demo"
 	main.vs_cpu = mode != "2p"
 	main.training = false
-	main._start_match(rng.randi_range(0, 1), rng.randi_range(0, 1), 0, 1)
+	var lo := 1 if "kin" in OS.get_cmdline_user_args() else 0   # `-- kin` = KINTANA 入り
+	main._start_match(rng.randi_range(lo, lo + 1), rng.randi_range(lo, lo + 1), 0, 1)
 	var out := []
 	var t := 0
 	while main.mode != "matchend" and t < 20000:

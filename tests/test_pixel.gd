@@ -5,11 +5,11 @@ const Sprites = preload("res://scripts/sprites.gd")
 const Poses = preload("res://scripts/poses.gd")
 var main
 
-func _run(pixel: bool) -> Array:
+func _run(pixel: bool, c1 := 0) -> Array:
 	Config.pixel_art = pixel
 	main.next_seed = 4242
 	main.demo = true
-	main._start_match(0, 1, 0, 0)
+	main._start_match(c1, 1, 0, 0)
 	main.set_physics_process(false)
 	var out := []
 	for i in 1500:
@@ -28,13 +28,14 @@ func _process(_d: float) -> bool:
 		main = load("res://main.tscn").instantiate()
 		root.add_child(main)
 		return false
-	for nm in ["REN", "TORA"]:
+	for nm in ["REN", "TORA", "KINTANA"]:
 		var t := Time.get_ticks_usec()
 		var sh: Dictionary = Sprites.sheet(nm)
 		var load_ms := (Time.get_ticks_usec() - t) / 1000.0
 		var missing := []
-		for p in Poses.RAW:
-			var pose := Poses.get_pose(p)
+		var set_name := "kintana" if nm == "KINTANA" else ""   # KINTANA は専用の骨格（poses_kintana.gd）
+		for p in (Poses.SETS[set_name] if set_name != "" else Poses.RAW):
+			var pose := Poses.get_pose(p, set_name)
 			var i := Sprites.pick(sh, p, pose, 0)
 			var fr: Dictionary = sh["frames"][i]
 			if not p.begins_with("walk") and Sprites._dist(fr["j"], pose) > 40.0:
@@ -50,4 +51,7 @@ func _process(_d: float) -> bool:
 	var a := _run(true)
 	var b := _run(false)
 	print("frames compared %d / %d, same match with and without pixel art: %s" % [a.size(), b.size(), str(a == b)])
+	a = _run(true, 2)
+	b = _run(false, 2)
+	print("KINTANA: frames compared %d / %d, same match with and without pixel art: %s" % [a.size(), b.size(), str(a == b)])
 	return true

@@ -279,8 +279,8 @@ func reset_round(x: float, face: int) -> void:
 	vel = Vector2.ZERO
 	pushback = 0.0
 	facing = face
-	hp = MAX_HP
-	hp_trail = MAX_HP
+	hp = max_hp()
+	hp_trail = hp
 	set_state("idle")
 	move = {}
 	move_name = ""
@@ -320,6 +320,20 @@ func reset_round(x: float, face: int) -> void:
 func set_state(s: String) -> void:
 	state = s
 	state_t = 0
+
+
+## A move's row: the character's own table first (data["moves"]), then the common MOVES.
+func move_data(mname: String) -> Dictionary:
+	var own: Dictionary = data.get("moves", MOVES)
+	return own[mname] if own.has(mname) else MOVES[mname]
+
+
+func max_hp() -> float:
+	return float(data.get("hp", MAX_HP))
+
+
+func _pose() -> PackedVector2Array:
+	return Poses.get_pose(pose_name(), data.get("poses", ""))
 
 
 func is_actionable() -> bool:
@@ -398,7 +412,7 @@ func step(inp: Dictionary, opp) -> void:
 			elif _air_physics():
 				_land(3)
 		"attack":
-			_attack_step(special)
+			_attack_step(special, opp)
 		"hitstun", "blockstun":
 			pos.y = 0.0   # grounded states (safety: never left floating)
 			stun -= 1
@@ -769,7 +783,7 @@ func throwable() -> bool:
 
 ## Blend the drawn skeleton toward the target pose for smooth, in-between frames.
 func _animate() -> void:
-	var target := Poses.get_pose(pose_name())
+	var target := _pose()
 	if draw_pose.size() != target.size():
 		draw_pose = target.duplicate()
 	if is_rolling():
@@ -924,6 +938,8 @@ func _swing_pitch() -> float:
 
 
 func _try_special(special: String) -> bool:
+	if data.has("specials"):
+		return _try_own_special(special)
 	var want := special
 	if want == "" and _kick_buffered() and meter >= METER_STOCK and _motion([2, 3, 6, 2, 3, 6], 34):
 		want = "super2"
@@ -954,6 +970,37 @@ func _try_special(special: String) -> bool:
 	return true
 
 
+## Characters with their own special moves (data["specials"]: command name -> move). 236P / 623P / 236K / 214K and
+## the two supers; the strength of the button used picks the _l / _m / _h version.
+func _try_own_special(special: String) -> bool:
+	var want := special
+	if want == "" and buf_btn != "":
+		var punch := _punch_buffered()
+		var super_cmd := _motion([2, 3, 6, 2, 3, 6], 34)
+		if super_cmd and punch and meter >= 100.0:
+			want = "super"
+		elif super_cmd and not punch and meter >= METER_STOCK:
+			want = "super2"
+		elif punch and _upper_motion():
+			want = "upper"
+		elif _ends_with(_runs(16), [2, 3, 6]):
+			want = "fireball" if punch else "slide"
+		elif not punch and _ends_with(_runs(16), [2, 1, 4]):
+			want = "flip"
+		if want != "":
+			move_str = buf_btn.substr(0, 1)
+	if want == "" or not data["specials"].has(want):
+		return false
+	var mname: String = data["specials"][want]
+	if mname.ends_with("_"):
+		mname += move_str
+	if meter < float(move_data(mname).get("cost", 0.0)):
+		return false
+	_take_button()
+	_start_move(mname)
+	return true
+
+
 ## RESET STRIKE: HP+HK in any direction (pressed within the buffer, or both held), in block stun or on waking up.
 ## A 22 + HP+HK here is a RESET STRIKE too (TIME STOP cannot be used in these states).
 func _try_sub_rev() -> bool:
@@ -972,7 +1019,7 @@ func _try_sub_rev() -> bool:
 
 
 func _start_move(mname: String) -> void:
-	move = MOVES[mname]
+	move = move_data(mname)
 	move_name = mname
 	move_t = 0
 	move_hit = false
@@ -992,11 +1039,14 @@ func _start_move(mname: String) -> void:
 	elif mname == "upper_s":
 		meter = maxf(0.0, meter - METER_STOCK)
 		events.append({"type": "super", "lvl": 1})
-	elif mname == "fireball" or mname.begins_with("upper"):
+	elif move.has("cost"):
+		meter = maxf(0.0, meter - float(move["cost"]))
+		events.append({"type": "super", "lvl": int(move["lvl_s"])})
+	elif mname == "fireball" or mname.begins_with("upper") or move.has("sp"):
 		events.append({"type": "sound", "name": "special"})
 
 
-func _attack_step(special: String) -> void:
+func _attack_step(special: String, opp) -> void:
 	move_t += 1
 	var s: int = move["s"]
 	var a: int = move["a"]
@@ -1014,7 +1064,7 @@ func _attack_step(special: String) -> void:
 		return
 	# TIME STOP cancel: a grounded normal / special that connected, in the special-cancel window
 	if _ts_input() and move_hit and move_t <= s + a + 8 and not airborne and meter2 >= TS_STOCK - 0.01 \
-			and (_is_normal() or move_name == "ov_mp" or move_name == "fireball" or move_name in ["upper_l", "upper_m", "upper_h", "upper"]):
+			and (_is_normal() or move_name == "ov_mp" or move_name == "fireball" or move_name in ["upper_l", "upper_m", "upper_h", "upper"] or move.has("sp")):
 		_start_tstop()
 		return
 	# MP+MK a frame or two apart: the medium normal that the first button started becomes PHANTOM STEP
@@ -1033,9 +1083,11 @@ func _attack_step(special: String) -> void:
 	if _is_normal() and move_hit and move_t <= s + a + 8:
 		if (_punch_buffered() or _kick_buffered() or special != "") and _try_special(special):
 			return
+	if data.has("moves") and _own_move_step(s, a, opp):
+		return
 	if move_name == "sub_rev" and move_t == s:
 		vel.x = 5.5 * facing   # lunge with the blow (about 27 units in all)
-	if move_name == "ov_mp" and move_t == s - 1:
+	if move_name == "ov_mp" and move_t == s - 1 and not move.has("step"):
 		vel.x = 2.4 * facing   # small step in with the chop
 	if move_t == s + 1:
 		if move_name == "fireball" or move_name == "super":
@@ -1054,13 +1106,44 @@ func _attack_step(special: String) -> void:
 			events.append({"type": "sound", "name": "swing", "pitch": _swing_pitch()})
 	if airborne:
 		if _air_physics():
-			_land(int(UPPER_LANDING[move_str]) if move_name.begins_with("upper") else 3)
+			_land(int(UPPER_LANDING[move_str]) if move_name.begins_with("upper") else int(move.get("landing", 3)))
 		return
 	vel.x *= 0.8
 	pos.x += vel.x
 	if move_t >= s + a + r:
 		set_state("crouch" if move.get("crouch", false) else "idle")
 		move = {}
+
+
+## The extra move fields of characters with their own table (see kintana.gd). True = the move changed this frame.
+func _own_move_step(s: int, a: int, opp) -> bool:
+	var ahead: float = (opp.pos.x - pos.x) * facing
+	if move_name.begins_with("rush_") and move_name != "rush_stop" and move_t >= 4 and move_t <= s and _kick_buffered():
+		_take_button()
+		_start_move("rush_stop")
+		return true
+	if move.has("next") and (move_hit or move.has("go")) and move_t >= s + a + int(move["next"][1]):
+		_start_move(move["next"][0])
+		return true
+	if move.has("step") and move_t == int(move["step"][0]):
+		vel.x = float(move["step"][1]) * facing
+	if move.has("dash") and not move_hit and move_t > int(move["dash"][0]) and move_t <= int(move["dash"][1]):
+		# stops in front of the opponent instead of shoving them (an airborne one is passed underneath)
+		if opp.airborne or opp.is_down() or ahead < 0.0 or ahead > 28.0:
+			pos.x += float(move["dash"][2]) * facing
+			if move_t % 5 == 0:
+				events.append({"type": "dust", "x": pos.x - facing * 14.0})
+	if move.has("pull") and move_t <= int(move["pull"][0]):
+		if ahead > 30.0 and ahead < float(move["pull"][2]) and not opp.airborne and not opp.is_down() \
+				and opp.invuln <= 0 and not opp.frozen:
+			opp.pos.x -= minf(float(move["pull"][1]), ahead - 30.0) * facing
+		if move_t % 2 == 1:
+			events.append({"type": "inhale", "x": pos.x + facing * 26.0, "y": pos.y - 44.0, "dir": facing})
+	if move.has("launch") and move_t == int(move.get("launch_t", s + 1)):
+		vel = Vector2(float(move["launch"][0]) * facing, float(move["launch"][1]))
+		airborne = true
+		crouching = false
+	return false
 
 
 func _air_physics() -> bool:
@@ -1121,6 +1204,8 @@ func hurtbox() -> Rect2:
 		r = Rect2(-16, -48, 30, 30)
 	elif airborne:
 		r = Rect2(-12, -66, 25, 52)
+	elif state == "attack" and move.has("hurt"):
+		r = Rect2(move["hurt"][0], move["hurt"][1], move["hurt"][2], move["hurt"][3])
 	elif crouching:
 		r = Rect2(-13, -48, 30, 48)
 	return _to_world(r)
@@ -1334,9 +1419,9 @@ func _colors(white: bool) -> Dictionary:
 func shown_pose(pose: PackedVector2Array) -> PackedVector2Array:
 	# a move with "anim" steps through its pictures one by one (the blend would lag behind a fast swing)
 	if state == "attack" and move.has("anim") and move_t > int(move["anim"][0][0]):
-		return Poses.get_pose(pose_name())
+		return _pose()
 	if state == "attack" and move_t > int(move["s"]) and move_t <= int(move["s"]) + int(move["a"]):
-		return Poses.get_pose(pose_name())
+		return _pose()
 	return pose
 
 
@@ -1367,7 +1452,7 @@ func draw_ghost(ci: CanvasItem, origin: Vector2, g: Dictionary) -> void:
 	var a := 0.42 * (1.0 - float(g["t"]) / 11.0)
 	var col: Color = pal["fx"]
 	col.a = a
-	if Config.pixel_art:
+	if Config.pixel_art or data.has("sprite_only"):
 		var sh := Sprites.sheet(data["name"])
 		if not sh.is_empty():
 			var i := Sprites.pick(sh, "dash_b" if step_back else "dash_f", pose, 0)
@@ -1383,10 +1468,10 @@ func draw_ghost(ci: CanvasItem, origin: Vector2, g: Dictionary) -> void:
 
 
 func draw(ci: CanvasItem, origin: Vector2, frame: int) -> void:
-	var pose := Poses.get_pose(pose_name())
+	var pose := _pose()
 	if draw_pose.size() == pose.size():
 		pose = draw_pose
-	if Config.pixel_art and _draw_sprite(ci, origin, pose):
+	if (Config.pixel_art or data.has("sprite_only")) and _draw_sprite(ci, origin, pose):
 		return
 	var f := float(facing)
 	var j: Array[Vector2] = []

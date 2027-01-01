@@ -79,26 +79,32 @@ const RAW := {
 	"toss_b":   [-2,-36, -6,-56, -8,-63, -6,-66, -14,-72, -10,-64, -18,-68, 10,-19, 14,0, -8,-19, -13,0],
 }
 
-static var _cache := {}
+## Characters with their own skeletons: set name (chars[c]["poses"]) -> table. Joint order is the same.
+const SETS := {"kintana": preload("res://scripts/poses_kintana.gd").RAW}
+
+static var _cache := {}   # "" -> the common poses, set name -> that character's
 
 
-static func get_pose(pose_name: String) -> PackedVector2Array:
+static func get_pose(pose_name: String, set_name := "") -> PackedVector2Array:
 	if _cache.is_empty():
-		_build()
-	if _cache.has(pose_name):
-		return _cache[pose_name]
-	return _cache["idle"]
+		_cache[""] = _build(RAW)
+		for s in SETS:
+			_cache[s] = _build(SETS[s])
+	var set_: Dictionary = _cache[set_name]
+	return set_[pose_name] if set_.has(pose_name) else set_["idle"]
 
 
-static func _build() -> void:
-	for k in RAW:
-		var a: Array = RAW[k]
+static func _build(raw: Dictionary) -> Dictionary:
+	var out := {}
+	for k in raw:
+		var a: Array = raw[k]
 		var p := PackedVector2Array()
 		for i in range(0, a.size(), 2):
 			p.append(Vector2(float(a[i]), float(a[i + 1])))
-		_cache[k] = p
+		out[k] = p
 	# breathing frame: upper body one pixel lower
-	var idle2: PackedVector2Array = (_cache["idle"] as PackedVector2Array).duplicate()
+	var idle2: PackedVector2Array = (out["idle"] as PackedVector2Array).duplicate()
 	for i in 7:
 		idle2[i] = idle2[i] + Vector2(0, 1)
-	_cache["idle2"] = idle2
+	out["idle2"] = idle2
+	return out
