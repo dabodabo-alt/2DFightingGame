@@ -220,6 +220,8 @@ var shot_end := 0
 func _ready() -> void:
 	randomize()
 	Config.load_all()
+	if Config.fullscreen and _player_launch():
+		_set_fullscreen(true)
 	scale = Vector2(RS, RS)
 	_init_chars()
 	sfx = Sfx.new()
@@ -461,9 +463,10 @@ func _poll() -> void:
 		})
 		prev_raw[i] = raw
 	var e := {}
-	for k in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_ESCAPE, KEY_BACKSPACE, KEY_M, KEY_F11, KEY_R, KEY_F1, KEY_F2]:
+	var alt := Input.is_physical_key_pressed(KEY_ALT)   # Alt+Enter switches the full screen (_input), it confirms nothing
+	for k in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_ESCAPE, KEY_BACKSPACE, KEY_M, KEY_R, KEY_F1, KEY_F2]:
 		var now := Input.is_physical_key_pressed(k)
-		e[k] = now and not prev_keys.get(k, false)
+		e[k] = now and not prev_keys.get(k, false) and not (alt and k in [KEY_ENTER, KEY_KP_ENTER])
 		prev_keys[k] = now
 	var start: bool = inputs[0]["start"] or inputs[1]["start"]
 	gk = {
@@ -475,7 +478,6 @@ func _poll() -> void:
 		"back": e[KEY_BACKSPACE],
 		"padback": inputs[0].get("b", false) or inputs[1].get("b", false),   # controller ○
 		"music": e[KEY_M],
-		"fullscreen": e[KEY_F11],
 		"rec": e[KEY_F1],
 		"play": e[KEY_F2],
 	}
@@ -484,6 +486,14 @@ func _poll() -> void:
 # ------------------------------------------------------------------ main loop
 
 func _input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and not e.echo and (e.physical_keycode == KEY_F11 \
+			or (e.alt_pressed and e.physical_keycode in [KEY_ENTER, KEY_KP_ENTER])):
+		# many laptops use F11 for something else (airplane mode ...), so Alt+Enter does the same
+		_set_fullscreen(DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_FULLSCREEN)
+		if _player_launch():
+			Config.save_fullscreen()
+		get_viewport().set_input_as_handled()
+		return
 	if kc.active:
 		kc.on_event(e)
 		if kc.moved:
@@ -514,6 +524,16 @@ func _input(e: InputEvent) -> void:
 	if open:
 		open_key_config()
 		get_viewport().set_input_as_handled()
+
+
+## Started by a player: not a test script, not a debug launch with options, not inside the editor's game view.
+func _player_launch() -> bool:
+	return get_tree().get_script() == null and OS.get_cmdline_user_args().is_empty() and not Engine.is_embedded_in_editor()
+
+
+func _set_fullscreen(on: bool) -> void:
+	Config.fullscreen = on
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if on else DisplayServer.WINDOW_MODE_WINDOWED)
 
 
 func _exit_tree() -> void:
@@ -556,11 +576,6 @@ func _physics_process(_delta: float) -> void:
 			sfx.play_music()
 		else:
 			sfx.stop_music()
-	if gk["fullscreen"]:
-		if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN:
-			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
-		else:
-			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	match mode:
 		"title":
 			_update_title()
@@ -676,7 +691,7 @@ func _menu_confirm(item: String) -> void:
 
 
 ## OPTIONS rows (left / right changes the value). Saved to user://settings.cfg when leaving.
-const OPT_ROWS := ["LANGUAGE", "CPU LEVEL", "ROUNDS", "TIME LIMIT", "BGM VOLUME", "SE VOLUME", "GRAPHICS", "KEY CONFIG", "BACK"]
+const OPT_ROWS := ["LANGUAGE", "CPU LEVEL", "ROUNDS", "TIME LIMIT", "BGM VOLUME", "SE VOLUME", "GRAPHICS", "FULLSCREEN", "KEY CONFIG", "BACK"]
 
 
 func _update_options() -> void:
@@ -719,6 +734,8 @@ func _update_options() -> void:
 			Config.se_vol = clampi(Config.se_vol + step, 0, 10)
 		"GRAPHICS":
 			Config.pixel_art = not Config.pixel_art
+		"FULLSCREEN":
+			_set_fullscreen(not Config.fullscreen)
 	sfx.set_volumes(Config.bgm_vol, Config.se_vol)
 	sfx.play("select")
 
@@ -740,6 +757,8 @@ func _opt_value(row: String) -> String:
 			return str(Config.se_vol)
 		"GRAPHICS":
 			return Loc.t("PIXEL ART") if Config.pixel_art else Loc.t("CLASSIC")
+		"FULLSCREEN":
+			return Loc.t("ON") if Config.fullscreen else Loc.t("OFF")
 	return ""
 
 
@@ -3046,7 +3065,7 @@ func _draw_title() -> void:
 			Loc.draw_text(self, Vector2(W / 2.0 + tw / 2.0 + 10, y + 4), Loc.t("COMING SOON"), 1, Color(1, 0.95, 0.8), OUTLINE)
 		if on and frame % 30 < 20:
 			Loc.draw_text(self, Vector2(W / 2.0 - tw / 2.0 - 18, y), ">", 2, col, OUTLINE)
-	var hint := "W/S: SELECT    J OR ENTER: START" if menu_page == "home" else "W/S: SELECT    J OR ENTER: START    ESC: BACK"
+	var hint := "W/S: SELECT    J OR ENTER: START    ALT+F4: QUIT" if menu_page == "home" else "W/S: SELECT    J OR ENTER: START    ESC: BACK"
 	Loc.draw_centered(self, W / 2.0, 200, Loc.t(hint), 1, Color.WHITE, OUTLINE)
 
 
@@ -3055,11 +3074,11 @@ func _draw_options() -> void:
 	Loc.draw_centered(self, W / 2.0, 24, Loc.t("OPTIONS"), 3, Color.WHITE, OUTLINE, gold_rows)
 	for i in OPT_ROWS.size():
 		var row: String = OPT_ROWS[i]
-		var y := 52.0 + i * 20.0
+		var y := 50.0 + i * 18.0
 		var on := i == opt_idx
 		var col := Color(1, 0.9, 0.3) if on else Color(0.75, 0.7, 0.85)
 		if on:
-			draw_rect(Rect2(W / 2.0 - 175, y - 4, 350, 20), Color(0.35, 0.25, 0.55, 0.7))
+			draw_rect(Rect2(W / 2.0 - 175, y - 2, 350, 18), Color(0.35, 0.25, 0.55, 0.7))
 		var v := _opt_value(row)
 		if v == "":
 			Loc.draw_centered(self, W / 2.0, y, Loc.t(row), 2, col, OUTLINE)

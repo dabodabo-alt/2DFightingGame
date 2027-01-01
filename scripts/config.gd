@@ -30,6 +30,7 @@ static var time_idx := 2       # 99
 static var bgm_vol := 10       # 0..10
 static var se_vol := 10
 static var pixel_art := true   # GRAPHICS: true = pixel art sprites, false = the drawn parts (looks only)
+static var fullscreen := true  # FULLSCREEN: start without the title bar and the taskbar (Alt+Enter / F11 switch it too)
 static var keys: Array = []    # per player: action -> Array of physical keycodes
 static var pad: Array = []     # per player: attack action -> pad button (or PAD_LT / PAD_RT)
 static var pad_dev: Array = [-1, -1]   # -1 = auto (connection order), -2 = none, 0.. = joypad index
@@ -133,6 +134,7 @@ static func load_all() -> void:
 	bgm_vol = clampi(int(cf.get_value("general", "bgm_vol", 10)), 0, 10)
 	se_vol = clampi(int(cf.get_value("general", "se_vol", 10)), 0, 10)
 	pixel_art = bool(cf.get_value("general", "pixel_art", true))
+	fullscreen = bool(cf.get_value("general", "fullscreen", true))
 	for pi in 2:
 		var key := "p%d" % (pi + 1)
 		var k = cf.get_value("keys", key) if cf.has_section_key("keys", key) else null
@@ -148,6 +150,15 @@ static func load_all() -> void:
 		pad_dev[pi] = int(cf.get_value("pad", "dev%d" % (pi + 1), -1))
 
 
+## Saves only the FULLSCREEN setting: it can be switched in the middle of an online match or a replay, when
+## the other settings may be the host's or the replay's for the moment.
+static func save_fullscreen() -> void:
+	var cf := ConfigFile.new()
+	cf.load(SAVE_PATH)
+	cf.set_value("general", "fullscreen", fullscreen)
+	cf.save(SAVE_PATH)
+
+
 static func save_all() -> void:
 	var cf := ConfigFile.new()
 	cf.set_value("general", "language", Loc.lang)
@@ -157,6 +168,7 @@ static func save_all() -> void:
 	cf.set_value("general", "bgm_vol", bgm_vol)
 	cf.set_value("general", "se_vol", se_vol)
 	cf.set_value("general", "pixel_art", pixel_art)
+	cf.set_value("general", "fullscreen", fullscreen)
 	for pi in 2:
 		cf.set_value("keys", "p%d" % (pi + 1), keys[pi])
 		cf.set_value("pad", "p%d" % (pi + 1), pad[pi])

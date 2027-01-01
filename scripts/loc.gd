@@ -31,6 +31,7 @@ const T := {
 	"OPTIONS": ["オプション", "옵션", "设置"],
 	"- PIXEL FIGHTING ACTION -": ["- シグルーンファイト　ピクセル格闘アクション -", "- 픽셀 격투 액션 -", "- 像素格斗动作 -"],
 	"W/S: SELECT    J OR ENTER: START": ["W/S: 選択    J / ENTER: 決定", "W/S: 선택    J / ENTER: 결정", "W/S: 选择    J / ENTER: 确定"],
+	"W/S: SELECT    J OR ENTER: START    ALT+F4: QUIT": ["W/S: 選択    J / ENTER: 決定    ALT+F4: ゲームを終了", "W/S: 선택    J / ENTER: 결정    ALT+F4: 게임 종료", "W/S: 选择    J / ENTER: 确定    ALT+F4: 退出游戏"],
 	"DEMO - PRESS ENTER": ["デモ - ENTERで戻る", "데모 - ENTER로 돌아가기", "演示 - 按ENTER返回"],
 	# options
 	"LANGUAGE": ["言語", "언어", "语言"],
@@ -45,6 +46,7 @@ const T := {
 	"GRAPHICS": ["キャラの絵", "캐릭터 그림", "角色画面"],
 	"PIXEL ART": ["ドット絵（試作）", "도트 그래픽(시험판)", "像素画（试作）"],
 	"CLASSIC": ["これまでの絵", "기존 그림", "原来的画面"],
+	"FULLSCREEN": ["フルスクリーン", "전체 화면", "全屏"],
 	"KEY CONFIG": ["キー設定", "키 설정", "按键设置"],
 	"KEYBOARD": ["キーボード", "키보드", "键盘"],
 	"CONTROLLER": ["コントローラー", "컨트롤러", "手柄"],

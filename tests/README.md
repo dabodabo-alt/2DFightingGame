@@ -102,3 +102,11 @@ grep NET host.txt join.txt
   N は1200程度にして `timeout` を付ける。
 - ベンチマークとスクリーンショットは、ウィンドウが最小化されていると描画されない。
 - `Config.save_all` は呼ばない（実際の設定ファイルを上書きしてしまう）。
+
+## フルスクリーンのテスト（test_fullscreen）
+
+設定を書きこむので、`APPDATA` を `fstest` という名前の専用フォルダにして実行する（違うと何もせず終わる）。数秒だけ画面全体がゲームになる。
+
+```bash
+mkdir -p /tmp/fstest; APPDATA="$(cygpath -w /tmp/fstest)" "$G" --path . -s tests/test_fullscreen.gd
+```

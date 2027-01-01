@@ -184,6 +184,9 @@
 - 全体設定（2026-12-10）: scripts/config.gd（static）。CPU LEVEL 1〜5 → `CPU_SKILL`（ai.skill。3 = 0.65 が以前の固定値）、ROUNDS（1/2/3本先取、最大 2N+1 ラウンド）、
   TIME LIMIT（30/60/99/なし=-1）、BGM/SE 音量 0〜10（`sfx.set_volumes`、10 = 元の音量）、キー割り当て `keys`（物理キーコード）と `pad`（攻撃ボタン、LT/RT は 100/101）、
   `pad_dev`（-1 自動・-2 なし・0〜 パッド番号）。言語と一緒に user://settings.cfg に保存（`Config.load_all / save_all`）。入力は main `_raw()` がここを見る
+- フルスクリーン（2026-12 以前は F11 のみ。2027-01-01 ユーザー依頼「バーがない状態をデフォルトに」）: `Config.fullscreen`（初期値オン、OPTIONS の FULLSCREEN）。起動時に main `_ready` が全画面にする。
+  ただし `_player_launch()` が false のとき（テスト `-s`、`--` の後に起動オプションがある、エディタ内の表示）はウィンドウのまま。切り替えは `_input` の Alt+Enter / F11（ユーザーのノートPCは F11 が機内モード）。
+  このとき `Config.save_fullscreen()` でこの項目だけ保存する（オンライン対戦中・リプレイ中は他の設定が一時的に変わっているので `save_all` は使わない）。全画面だと×ボタンがないので、ホーム画面の下に「ALT+F4: QUIT」を出す。テスト `test_fullscreen`
 - キー設定画面: scripts/keyconfig.gd。main の `_input()` から生のイベントを渡す（キー割り当てに関係なく矢印・Enter・Esc で操作できる）
 - トレーニング（2026-12-10）: DUMMY WAKEUP の SPECIFIC MOVE（wake=5）+ REVERSAL MOVE（`REVERSAL` 表）。起き上がりの最後の3Fと最初に動けるフレームにボタン／special を入れ、
   着地から51F目（最速）に技が出る。START POSITION は `tr.start_position()` を `_start_round` で使う（R のリセットも同じ）
@@ -195,7 +198,7 @@
 - 1P: WASD 移動、U I O = 弱中強パンチ、J K L = 弱中強キック、U+J = 投げ
 - 2P: 矢印キー、テンキー 4 5 6 = 弱中強パンチ、1 2 3 = 弱中強キック（テンキーなしは 8 9 0 / , . /）
 - メニューの決定は6ボタンのどれでも可（入力の "p" は「どれかの攻撃ボタン」の意味）
-- Esc: ポーズ（トレーニングでは設定メニュー）、R: トレーニングで位置リセット、M: BGM、F11: フルスクリーン
+- Esc: ポーズ（トレーニングでは設定メニュー）、R: トレーニングで位置リセット、M: BGM、Alt+Enter（F11 も可）: フルスクリーン切り替え、Alt+F4: 終了
 - トレーニング: F1 ダミー録画（準備→録画→停止）、F2 再生／停止
 - F3（パッドは BACK）: キー設定をどこでも開く。開いている間は `_physics_process` がゲームを止め、閉じた後2F（`kc_hold`）も止めて Esc/Enter が漏れないようにする
 - タイトルの OPTIONS で言語（ENGLISH / 日本語 / 한국어 / 中文）
