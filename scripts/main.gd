@@ -1673,6 +1673,10 @@ func _start_match(c1: int, c2: int, col1: int = -1, col2: int = -1) -> void:
 	fighters = [p1, p2]
 	proj_id = 0
 	match_f = 0
+	# left over from an earlier match these would differ between two online players (false DESYNC)
+	tech_at = -1
+	shake = 0.0
+	announce_y = 96.0
 	sfx.reset_heard()
 	announce_t = 0
 	announce_text = ""
