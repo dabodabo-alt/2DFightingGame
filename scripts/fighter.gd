@@ -1043,7 +1043,8 @@ func _start_move(mname: String) -> void:
 		meter = maxf(0.0, meter - float(move["cost"]))
 		events.append({"type": "super", "lvl": int(move["lvl_s"])})
 	elif mname == "fireball" or mname.begins_with("upper") or move.has("sp"):
-		events.append({"type": "sound", "name": "special"})
+		if mname != "fireball" or data.get("ball", "") != "wind":   # REN's 236P: only the low gust when it leaves the hand
+			events.append({"type": "sound", "name": "special"})
 
 
 func _attack_step(special: String, opp) -> void:
