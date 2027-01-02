@@ -331,7 +331,11 @@ func _ready() -> void:
 func _init_chars() -> void:
 	chars = [
 		{"name": "REN", "poses": "ren", "ball": "wind", "rise": "wind",   # poses / anims / ball: how his 236P looks, rise: his 623P (drawing only)
-			"anims": {"fireball": [[4, "wind1"], [9, "wind2"], [12, "wind3"], [21, "wind4"], [30, "wind5"], [99, "wind6"]]},
+			"anims": {"fireball": [[4, "wind1"], [9, "wind2"], [12, "wind3"], [21, "wind4"], [30, "wind5"], [99, "wind6"]],
+				# 623P: one full turn with the fist up, 2 frames per eighth (RISE_TURN)
+				"upper_l": [[1, "crouch"], [3, "up2"], [5, "rise1"], [7, "rise2"], [9, "rise3"], [11, "rise4"], [13, "rise5"], [15, "rise6"], [17, "rise7"], [99, "up2"]],
+				"upper_m": [[2, "crouch"], [4, "up2"], [6, "rise1"], [8, "rise2"], [10, "rise3"], [12, "rise4"], [14, "rise5"], [16, "rise6"], [18, "rise7"], [99, "up2"]],
+				"upper_h": [[3, "crouch"], [5, "up2"], [7, "rise1"], [9, "rise2"], [11, "rise3"], [13, "rise4"], [15, "rise5"], [17, "rise6"], [19, "rise7"], [99, "up2"]]},
 			"walk": 2.3, "power": 0.95, "fb_speed": 3.8, "sleeves": true, "hair": "short",
 			"style": "SPEED", "fb_name": "WIND WAVE", "up_name": "SKY FIST", "super_name": "STORM BLAST", "super2_name": "HEAVEN FIST",
 			"pals": [
@@ -2854,6 +2858,9 @@ func _draw_wind_blade(cv: CanvasItem, s: Vector2, r: float, dir: float, length: 
 			cv.draw_polyline(pts, Color(c1, 0.6 * fade), 0.9)
 
 
+const RISE_TURN := 16.0   # game frames of the turn: the "upper_*" steps of chars[0]["anims"]
+
+
 ## REN's 623P: the wind winds up around his body, from the feet to the raised fist. Called twice per fighter: the far
 ## half of every turn goes behind him, the near half in front. Comes only from move_t, so a rollback draws the same.
 func _draw_rise_wind(cv: CanvasItem, f, o: Vector2, near: bool) -> void:
@@ -2870,7 +2877,8 @@ func _draw_rise_wind(cv: CanvasItem, f, o: Vector2, near: bool) -> void:
 	var fade := 1.0 - low
 	if fade <= 0.0:
 		return
-	var spin := t * 0.13
+	# it turns with his body: one full turn in RISE_TURN frames, the near side moving the way he faces
+	var spin := -minf(t - 1, RISE_TURN) / RISE_TURN
 	for i in range(-1, int(TURNS) + 2):
 		var from := i + fposmod(spin, 1.0) + (0.0 if near else 0.5)
 		for layer in (3 if near else 1):

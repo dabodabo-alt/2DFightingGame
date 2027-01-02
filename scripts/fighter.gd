@@ -1098,6 +1098,8 @@ func _attack_step(special: String, opp) -> void:
 			vel = Vector2(v.x * facing, v.y)
 			airborne = true
 			events.append({"type": "sound", "name": "swing"})
+			if data.get("rise", "") == "wind" and move_str != "s":   # REN's 623P: the heavier, the lower and longer
+				events.append({"type": "sound", "name": "risewind", "pitch": {"l": 1.12, "m": 1.0, "h": 0.9}[move_str]})
 		elif move_name == "sub_rev":
 			events.append({"type": "sound", "name": "subrev"})   # the blow, back at normal speed
 		elif move_name == "tstop":

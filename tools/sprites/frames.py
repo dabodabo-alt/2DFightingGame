@@ -16,6 +16,7 @@ for c in OWN:
     for k, v in re.findall(r'"(\w+)":\s*\[([^\]]+)\]', (ROOT / ("scripts/poses_%s.gd" % c)).read_text(encoding="utf-8")):
         n = [float(x) for x in v.split(",")]
         OWN[c][k] = list(zip(n[::2], n[1::2]))
+SPIN = {"ren": {"rise%d" % i: i * 45 for i in range(1, 8)}}     # 対空技で1回転（ポーズ名 → 回した角度）
 OWN_TRANS = {"ren": [("idle", "wind1", (0.5,)), ("wind6", "idle", (0.5,))]}
 
 def knee(hip, foot, l1=18.0, l2=18.6):
@@ -208,7 +209,11 @@ def frame_list(char=""):
     for y in look:
         if y["to"] not in HURT and y["kind"] in ("key", "mid"):
             y["joints"] = [[round(a, 2), round(b, 2)] for a, b in full_legs(y["joints"])]
-    return [{**x, "draw": y["joints"], "heel": y["heel"], "out": y["out"]} for x, y in zip(base, look)]
+    out = [{**x, "draw": y["joints"], "heel": y["heel"], "out": y["out"]} for x, y in zip(base, look)]
+    for x in out:                                  # 1回転するコマ: 右向きの up2 を回して描く（figure.py draw_spin）
+        if x["name"] in SPIN.get(char, {}):
+            x.update(spin=SPIN[char][x["name"]], draw=BASE["up2"])
+    return out
 
 
 def _frames(heel={}, turn={}, more=()):

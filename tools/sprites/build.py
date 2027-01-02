@@ -23,8 +23,11 @@ SHEET_W = 1024
 
 def render(a):
     char, fr = a
-    idx, (x0, y0) = pamuo.draw(fr["draw"]) if char == "pamuo" else figure.draw_figure(fr["draw"], getattr(figure, char.upper()), face=fr["face"], hands=fr["hands"],
-                                       yaw=fr["yaw"], wind=fr["wind"], phase=fr["phase"], heel=fr["heel"], out=fr["out"])
+    if "spin" in fr:
+        idx, (x0, y0) = figure.draw_spin(fr["draw"], getattr(figure, char.upper()), fr["spin"], phase=fr["phase"])
+    else:
+        idx, (x0, y0) = pamuo.draw(fr["draw"]) if char == "pamuo" else figure.draw_figure(fr["draw"], getattr(figure, char.upper()), face=fr["face"], hands=fr["hands"],
+                                           yaw=fr["yaw"], wind=fr["wind"], phase=fr["phase"], heel=fr["heel"], out=fr["out"])
     ys, xs = np.nonzero(idx)
     a, b, c, d = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
     return idx[c:d, a:b], (x0 + a / figure.S, y0 + c / figure.S)

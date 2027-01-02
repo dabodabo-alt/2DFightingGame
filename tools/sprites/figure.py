@@ -279,7 +279,72 @@ def draw_figure(joints, spec, size=None, face="normal", hands=("fist", "fist"), 
     return cv.finish(), (x0, y0)
 
 
-def leg(cv, spec, hip, knee, foot, z, far, b, heel=0.0, out=0.0):
+# ------------------------------------------------------------------ 縦の軸で1回転する体（REN の対空技）
+
+# up2 の関節の奥行き（手前が +）。並びは poses.gd と同じ
+SPIN_Z = [0, 0, 0, -5.5, -3.5, 7.0, 4.5, -3.2, -3.2, 3.2, 3.2]
+SPIN_AXIS = 2.5
+
+
+def spin_joints(joints, deg):
+    """縦の軸のまわりに deg 度回した関節。手前の側が正面（右）へ動く向き ＝ 背中 → 左 → 正面の順に見える。戻り値: (x, y, 奥行き)"""
+    c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+    return [(SPIN_AXIS + (x - SPIN_AXIS) * c + z * s, y, z * c - (x - SPIN_AXIS) * s) for (x, y), z in zip(joints, SPIN_Z)]
+
+
+def draw_spin(joints, spec, deg, hands=("fist", "fist"), phase=0.0):
+    """joints（右向きの up2）を deg 度回した絵。左を向く間は左右を裏返して描き、最後に戻す（光の向きは変えない）"""
+    global LIGHT
+    J3 = spin_joints(joints, deg)
+    left = math.cos(math.radians(deg)) < -0.01
+    m = -1.0 if left else 1.0
+    turn = math.sin(math.radians(deg))             # + 背中が見える / - 正面が見える
+    side = abs(math.cos(math.radians(deg)))
+    J = [np.array((x * m, y)) for x, y, _ in J3]
+    Z = [z for _, _, z in J3]
+    hip, chest, head = J[0], J[1], J[2]
+    x0, y0 = math.floor((min(p[0] for p in J) - 26) * S) / S, math.floor((min(p[1] for p in J) - 17) * S) / S
+    w, h = int((max(p[0] for p in J) + 26 - x0) * S), int((max(p[1] for p in J) + 10 - y0) * S)
+    cv = Canvas(x0, y0, w, h)
+    b = spec["bulk"]
+    ax = chest - hip
+    L = math.hypot(*ax)
+    u = ax / L
+    f = np.array([-u[1], u[0]])
+    P = lambda fx, uy, o=hip: o + f * fx + u * uy
+    light = LIGHT
+    LIGHT = LIGHT * np.array([m, 1.0, 1.0])
+    wide = 1.0 + 0.10 * (1 - side)
+    c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+    limbs = []
+    for z0, (e, hd), (kn, ft), hk in ((-6.0, (3, 4), (7, 8), hands[0]), (6.0, (5, 6), (9, 10), hands[1])):
+        x_sh = z0 * s * m                          # 肩と腰は体の幅の両端
+        limbs.append((z0 * c, (Z[e] + Z[hd]) / 2, chest + f * x_sh * 1.05 - u * 2.8, J[e], J[hd], hip + f * (x_sh * 0.45) - u * 0.5, J[kn], J[ft], hk))
+    for zs, za, sh, el, hd, hp, kn, ft, hk in limbs:
+        near = za > 0.5
+        leg(cv, spec, hp, kn, ft, 1.5 if zs > 0.5 else (-5.0 if zs < -0.5 else -1.5), zs < -0.5, b, fs=max(0.45, side))
+        if near:
+            shoulder_rag(cv, sh, u, f, el)
+        arm(cv, spec, sh, el, hd, 9.5 if near else -5.5, hk, b, not near, not near, True)
+    torso(cv, spec, P, u, f, L, b, wide, 0.0, phase, np.array([0.0, 1.0]), cx=1.3 * side if turn < -0.1 else 1.3,
+          back=(-2.6 * side if turn > 0.1 else None))
+    # 首と頭
+    h = np.array([cv.x0 + math.floor((head[0] - cv.x0) * S + 0.01) / S, cv.y0 + math.floor((head[1] - cv.y0) * S + 0.01) / S])
+    k = Part(cv, SKIN)
+    k.limb(chest - u, h + np.array([-0.6 * side, 3.0]), [(0, 3.9 * b), (0.5, 3.0 * b), (1, 2.9 * b)], 2.2, 2.2)
+    k.off -= 0.35
+    k.done(0.4)
+    # 鉢巻の垂れは、回る勢いで外へ、遅れてついてくる
+    bx = (-c - s) * 0.85 * m
+    d = np.array([bx, 0.25])
+    ribbons(cv, h + np.array([-7.2 * side, -0.5]), 0.0, 0.55 * min(1.0, abs(bx)), phase, d / math.hypot(*d), 12.0 if turn > 0.5 else 4.6 if turn > -0.5 else -8.0)
+    stamp(cv, spec, h, 0.0, "back" if turn > 0.9 else "back34" if turn > 0.1 else "front" if turn < -0.9 else "shout")
+    out = cv.finish()
+    LIGHT = light
+    return (out[:, ::-1], (-(x0 + w / S), y0)) if left else (out, (x0, y0))
+
+
+def leg(cv, spec, hip, knee, foot, z, far, b, heel=0.0, out=0.0, fs=1.0):
     """out: 脚を外（画面の手前側）へ開く度合い。ひざは手前へ出るので横から見るとまっすぐに近く、足先は斜め手前を向く"""
     ground = foot[1] > -4.5 and foot[1] > knee[1]
     if out and ground:
@@ -305,7 +370,7 @@ def leg(cv, spec, hip, knee, foot, z, far, b, heel=0.0, out=0.0):
     k.limb(knee + d * ln * 0.55, ankle, [(0, 2.9), (0.6, 2.2), (1, 2.0)], z, z)
     ta = 0.0 if ground else math.atan2(d[1], d[0]) - math.radians(68)
     o = foot + (np.array([0, 0.4]) if ground else d * 1.2)
-    F = lambda x, y: o + rot((x, y), ta)
+    F = lambda x, y: o + rot((x * fs, y), ta)      # fs < 1: 足先が手前や奥を向いて短く見える
     if heel:
         F = lambda x, y: ball + (rot((x - 5.6, y), heel) if x < 5.6 else np.array([x - 5.6, y])) + np.array([0, 0.4])
     if turned:                                    # 斜め手前を向いた足: 甲が見え、つま先が下に並ぶ（右端が親指）
@@ -509,17 +574,25 @@ def rope(part, a, b, r=1.35, cell=0.67):
     part.abs[on] = np.where((np.floor(t / cell) + np.floor((s + 9) / cell)) % 2 == 0, 3, 1)[on]
 
 
-def torso(cv, spec, P, u, f, L, b, yaw, wind, phase, down):
+def torso(cv, spec, P, u, f, L, b, yaw, wind, phase, down, cx=1.3, back=None):
+    """cx: 前の合わせ目の位置。back: 背中を見せるときの背骨の位置（None なら前）"""
     y = yaw
     cloth = spec.get("vest", GI)
-    cx = 1.3                                      # 体の中心線は少し前（斜め向き）
     # 胴
     t = Part(cv, cloth)
     t.poly([P(-5.4 * b, -1), P(-5.3 * b, L * 0.3), P(-7.6 * b * y, L * 0.66), P(-8.0 * b * y, L * 0.86), P(-5.6 * b * y, L + 0.6),
             P(-2.2, L + 2.6), P(2.8, L + 2.4), P(5.6 * b * y, L + 0.4), P(7.4 * b * y, L * 0.84), P(7.0 * b * y, L * 0.64),
             P(5.2 * b, L * 0.3), P(5.2 * b, -1)], 0.0, 5.6, 6.0)
     top = L + 2.6
-    if spec["sleeves"]:
+    if back is not None:                           # 背中: えりの後ろ、肩甲骨、背骨にそったしわ
+        t.bump(P(back - 3.2, L * 0.72), 2.9, 3.4, 0, 1.3).bump(P(back + 3.2, L * 0.72), 2.9, 3.4, 0, 1.3)
+        t.line(P(back - 3.0, top - 0.6), P(back + 3.0, top - 0.6), 0.9, mat=cloth, off=0.75)
+        t.line(P(back - 3.2, top - 2.0), P(back + 3.2, top - 2.0), 0.33, mat=cloth, tone=1)
+        t.fold(P(back, L * 0.92), P(back + 0.3, L * 0.14), 0.7, 1.2)
+        for q in (-1, 1):
+            t.fold(P(back + q * 5.6, L * 0.62), P(back + q * 1.0, L * 0.40), 0.7, 1.1)
+            t.fold(P(back + q * 4.8, L * 0.34), P(back + q * 0.8, L * 0.18), 0.7, 1.1)
+    elif spec["sleeves"]:
         v0 = L * 0.34
         op = [P(cx - 3.6, top), P(cx + 3.0, top), P(cx + 2.9, L * 0.86), P(cx + 0.4, v0), P(cx - 3.2, L * 0.86)]
         t.bump(P(cx - 1.9, L * 0.76), 3.0, 2.4, 0, 1.2).bump(P(cx + 2.2, L * 0.76), 2.4, 2.3, 0, 1.0)
@@ -556,6 +629,8 @@ def torso(cv, spec, P, u, f, L, b, yaw, wind, phase, down):
         t.fold(P(-7 * b, L * 0.60), P(-5.0, L * 0.36), 0.6, 1.0)
     if spec.get("sash"):                           # 肩から斜めに掛けた市松の紐
         p, q = P(-3.9, L + 2.6), P(5.6, L * 0.30)
+        if back is not None:
+            p, q = P(back + 3.8, L + 2.4), P(-5.6, L * (0.30 - back * 0.03))
         o = Part(cv, BAND)
         o.limb(p, q, [(0, 1.4), (1, 1.4)], 8.6, 7.4, 0.35)
         rope(o, p, q)
@@ -579,6 +654,8 @@ def torso(cv, spec, P, u, f, L, b, yaw, wind, phase, down):
     o.poly([P(-5.9 * b, 3.5), P(5.8 * b, 3.5), P(5.9 * b, 0.7), P(-6.0 * b, 0.7)], 5.6, 4.4, 3.2)
     o.line(P(-5.6 * b, 2.0), P(5.4 * b, 2.2), 0.28, tone=1)
     o.done(0.35)
+    if back is not None:
+        return
     kn = P(cx + 0.8, 1.9)
     o = Part(cv, BELT)
     for i, (dx, ln) in enumerate(((-1.7, 8.2), (2.0, 7.2))):
@@ -620,9 +697,9 @@ def stamp(cv, spec, h, a, face):
     p.done(0.2)
 
 
-def ribbons(cv, k, a, wind, phase):
+def ribbons(cv, k, a, wind, phase, back=None, z=4.6):
     """長い鉢巻の垂れ。結び目から後ろへ少し出て、重みで下へ垂れる。wind が強いほど後ろへ流れる。"""
-    back = rot((-1, 0), a)
+    back = rot((-1, 0), a) if back is None else back
     w = min(1.0, abs(wind))
     n = 9
     for i, ln in enumerate((23.0, 17.5)):
@@ -634,12 +711,12 @@ def ribbons(cv, k, a, wind, phase):
             g = (0.20 + 0.18 * i) * (1 - q) + (0.92 + 0.08 * i) * q      # 0 = 後ろ、1 = 真下
             g = g * (1 - 0.62 * w) + math.sin(phase - j * 0.75 + i * 1.3) * 0.13 * (0.3 + q)
             d = back * (1 - g) + np.array([0.0, 1.0]) * g
-            if p[1] > -2.0 and d[1] > 0:                                # 床に着いたら床にそう
+            if p[1] > -2.0 and d[1] > 0 and z == 4.6:                                # 床に着いたら床にそう
                 d = np.array([back[0] if abs(back[0]) > 0.2 else -1.0, 0.0])
             d = d / max(1e-6, math.hypot(*d))
             p = p + d * ln / (n - 1)
             pts.append(p)
-        t.chain(pts, [0.8, 0.9, 1.0, 1.1, 1.25, 1.35, 1.4, 1.35, 1.2], 4.6 - i, 0.6)
+        t.chain(pts, [0.8, 0.9, 1.0, 1.1, 1.25, 1.35, 1.4, 1.35, 1.2], z - i, 0.6)
         e = pts[-1] - pts[-2]; e = e / math.hypot(*e); m = np.array([-e[1], e[0]])
         t.cut(cv.mask([pts[-1] + e * 2.4 + m * 1.1, pts[-1] + e * 2.4 - m * 1.1, pts[-1] - e * 0.9]))   # 先は二股
         t.off += 0.1

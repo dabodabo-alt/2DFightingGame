@@ -5,7 +5,7 @@ var n := 0
 var row := 0
 var c := 0
 var sheet: Image
-const AT := [3, 2, 2, 3, 4, 5, 6, 8]   # 前の絵から進めるフレーム数
+const AT := [3, 2, 2, 2, 2, 2, 2, 2, 3, 6]   # 前の絵から進めるフレーム数
 
 
 func _process(_d: float) -> bool:
