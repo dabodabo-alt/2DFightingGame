@@ -2020,8 +2020,9 @@ func _handle_events(f) -> void:
 					"m": {"dmg": 25.0 if sup else 7.0, "hs": 24 if sup else 31, "bs": 38 if sup else 26, "push": 4.0, "lvl": "mid",
 						"chip": 4.0 if sup else 1.5, "kd": sup, "hard": sup, "stop": 14 if sup else 9, "super": sup},
 				})
-				sfx.play("fireball")
-				if not sup and f.data.get("ball", "") == "wind":
+				if sup or f.data.get("ball", "") != "wind":
+					sfx.play("fireball")
+				else:
 					_add_effect("gust" if f.facing > 0 else "gust_l", f.pos)
 					sfx.play("ballwind", {"l": 0.92, "m": 1.0, "h": 1.1}[st])   # only here, not while it flies
 			"inhale":

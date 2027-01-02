@@ -250,7 +250,7 @@ func _build_sounds() -> void:
 	sounds["slowin"] = _wav(_mix(_tone(0.5, 620, 55, "sq", 0.2, 0.7, 0.5, 0.015), _tone(0.5, 2600, 250, "noise", 0.1, 0.9)))
 	sounds["qstep"] = _wav(_mix(_tone(0.2, 4000, 13000, "noise", 0.24, 1.6), _tone(0.18, 700, 2100, "sine", 0.12, 1.3)))
 	sounds["risewind"] = _wav(_gale(0.62, 0.75))   # REN 623P: wind whirling up around him
-	sounds["ballwind"] = _wav(_gale(0.42, 1.5, 150.0, 330.0, 0.0))   # REN 236P: one low gust as the ball leaves the hand
+	sounds["ballwind"] = _wav(_gale(0.42, 2.0, 150.0, 330.0, 0.0))   # REN 236P: one low gust as the ball leaves the hand
 	# TIME STOP: a deep bell with a glassy shimmer; release: a quick rising sweep
 	sounds["tstop"] = _wav(_mix(_mix(_tone(1.1, 220, 200, "sine", 0.3, 1.4), _tone(1.1, 660, 600, "sine", 0.14, 2.0)), _tone(0.5, 6000, 2000, "noise", 0.08, 1.5)))
 	sounds["tresume"] = _wav(_mix(_tone(0.3, 300, 1400, "sq", 0.14, 1.2, 0.5, 0.02), _tone(0.25, 2000, 8000, "noise", 0.1, 1.3)))
