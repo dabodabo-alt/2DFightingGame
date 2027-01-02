@@ -5,6 +5,7 @@ const Fighter = preload("res://scripts/fighter.gd")
 const Pamuo = preload("res://scripts/pamuo.gd")
 const PF = preload("res://scripts/pixel_font.gd")
 const Loc = preload("res://scripts/loc.gd")
+const Sprites = preload("res://scripts/sprites.gd")
 const Config = preload("res://scripts/config.gd")
 const KeyConfig = preload("res://scripts/keyconfig.gd")
 const Sfx = preload("res://scripts/sfx.gd")
@@ -2874,10 +2875,16 @@ func _my_side() -> int:
 
 
 ## "YOU" and an arrow over my character's head (VS 2P: P1 and P2 over both). Looks only, drawn on the HUD layer.
+## Shown until the fight starts, then it fades out over YOU_FADE frames.
+const YOU_FADE := 60
+
+
 func _draw_you_marks() -> void:
 	var me := _my_side()
-	if me < 0 or not mode in ["intro", "fight", "roundend"] or freeze > 0:
+	var a := 1.0 if mode == "intro" else (1.0 - float(mode_t) / YOU_FADE if mode == "fight" else 0.0)
+	if me < 0 or a <= 0.0 or freeze > 0:
 		return
+	var edge := Color(OUTLINE, a)
 	for i in 2:
 		if me != 2 and i != me:
 			continue
@@ -2889,10 +2896,10 @@ func _draw_you_marks() -> void:
 		var y := roundf(GROUND_SCREEN + (f.pos.y + head.y - 14.0 - _snap(cam_y)) * Z)
 		x = clampf(x, 14.0, W - 14.0)
 		y = maxf(y, 52.0)   # below the life bars on a high jump
-		var col: Color = YOU_COL[i]
-		draw_colored_polygon(PackedVector2Array([Vector2(x - 7, y - 7), Vector2(x + 7, y - 7), Vector2(x, y + 2)]), OUTLINE)
+		var col := Color(YOU_COL[i], a)
+		draw_colored_polygon(PackedVector2Array([Vector2(x - 7, y - 7), Vector2(x + 7, y - 7), Vector2(x, y + 2)]), edge)
 		draw_colored_polygon(PackedVector2Array([Vector2(x - 4.5, y - 6), Vector2(x + 4.5, y - 6), Vector2(x, y)]), col)
-		Loc.draw_centered(self, x, y - 16, "YOU" if me != 2 else "P%d" % (i + 1), 1, col.lightened(0.35), OUTLINE)
+		Loc.draw_centered(self, x, y - 16, "YOU" if me != 2 else "P%d" % (i + 1), 1, col.lightened(0.35), edge)
 
 
 func _draw_hud() -> void:
@@ -2915,13 +2922,11 @@ func _draw_hud() -> void:
 		t2 = "DUMMY"
 	var me := _my_side()
 	if me == 0:
-		_draw_you_tag(16 + Loc.text_width(n1) + 6, 0)
-	else:
-		Loc.draw_text(self, Vector2(16 + Loc.text_width(n1) + 6, 24), t1, 1, Color(1, 0.5, 0.5), OUTLINE)
-	if me == 1:
-		_draw_you_tag(W - 22 - Loc.text_width(n2) - Loc.text_width("YOU") - 6, 1)
-	else:
-		Loc.draw_text(self, Vector2(W - 22 - Loc.text_width(n2) - Loc.text_width(t2), 24), t2, 1, Color(0.5, 0.7, 1), OUTLINE)
+		_draw_you_tag(16 + 4)
+	elif me == 1:
+		_draw_you_tag(W - 16 - 4 - Loc.text_width("YOU"))
+	Loc.draw_text(self, Vector2(16 + Loc.text_width(n1) + 6, 24), t1, 1, Color(1, 0.5, 0.5), OUTLINE)
+	Loc.draw_text(self, Vector2(W - 22 - Loc.text_width(n2) - Loc.text_width(t2), 24), t2, 1, Color(0.5, 0.7, 1), OUTLINE)
 	for i in p1.wins:
 		_draw_win_mark(Vector2(16 + bw - 8 - i * 10, 24))
 	for i in p2.wins:
@@ -2941,12 +2946,9 @@ func _draw_hud() -> void:
 	_draw_combo_counters()
 
 
-## "YOU" on a filled plate under my life bar, in the colour of the arrow over my character.
-func _draw_you_tag(x: float, side: int) -> void:
-	var w := Loc.text_width("YOU") + 6.0
-	draw_rect(Rect2(x - 1, 22, w + 2, 12), OUTLINE)
-	draw_rect(Rect2(x, 23, w, 10), (YOU_COL[side] as Color).darkened(0.2))
-	Loc.draw_text(self, Vector2(x + 3, 24), "YOU", 1, Color.WHITE, OUTLINE)
+## "YOU" inside my life bar, at the screen-edge end. The outline keeps it readable on the full and the emptied bar.
+func _draw_you_tag(x: float) -> void:
+	Loc.draw_text(self, Vector2(x, 11), "YOU", 1, Color.WHITE, OUTLINE)
 
 
 ## Compact "N HIT COMBO" at the attacker's screen edge (VS and training).
@@ -3312,18 +3314,39 @@ func _draw_slant(r: Rect2, slant: float, fill: Color, border: Color = Color(0, 0
 		draw_polyline(pts, border, bw)
 
 
-## Face picture for the roster box: art/face_<name>.dat, a PNG cut to the slanted box (tools/faces/build.py).
+## Face for the roster box: the head of the standing picture used in the match, enlarged and cut to the slanted box.
+## FACE_VIEW = screen dots per picture dot, and the box centre measured from the head joint (in picture dots).
+const FACE_VIEW := {"": [4, 2.0, 5.0], "PAMUO": [4, 6.0, -2.0]}
 var face_tex: Dictionary = {}
 
 
 func _face(c: int) -> Texture2D:
-	var id: String = str(chars[c]["name"]).to_lower()
-	if not face_tex.has(id):
-		face_tex[id] = null
-		var path := "res://art/face_%s.dat" % id
-		var img := Image.new()
-		if FileAccess.file_exists(path) and img.load_png_from_buffer(FileAccess.get_file_as_bytes(path)) == OK:
-			face_tex[id] = ImageTexture.create_from_image(img)
+	var id: String = chars[c]["name"]
+	if face_tex.has(id):
+		return face_tex[id]
+	face_tex[id] = null
+	var sh: Dictionary = Sprites.sheet(id)
+	if sh.is_empty() or not sh["by"].has("idle"):
+		return null
+	var idx: int = (sh["by"]["idle"]["loop"] + sh["by"]["idle"]["still"])[0]
+	var fr: Dictionary = sh["frames"][idx]
+	var pal: Dictionary = chars[c]["pals"][0]
+	var v: Array = FACE_VIEW.get(id, FACE_VIEW[""])
+	var s: int = v[0]
+	var src: Image = Sprites.texture(id, sh, idx, pal).get_image()
+	src.resize(src.get_width() * s, src.get_height() * s, Image.INTERPOLATE_NEAREST)
+	var size := Vector2i(int((SEL_BOX.x + absf(SEL_SLANT)) * RS), int(SEL_BOX.y * RS))
+	var img := Image.create(size.x, size.y, false, Image.FORMAT_RGBA8)
+	var back: Color = (pal["gi_dark"] as Color).lerp(Color(0.10, 0.06, 0.16), 0.55)
+	for y in size.y:
+		img.fill_rect(Rect2i(0, y, size.x, 1), back.lightened(0.22 * (1.0 - float(y) / size.y)))
+	var head: Vector2 = ((fr["j"][2] as Vector2) - (fr["off"] as Vector2)) * float(sh["scale"]) + Vector2(v[1], v[2])
+	img.blend_rect(src, Rect2i(Vector2i.ZERO, src.get_size()), size / 2 - Vector2i(head.round()) * s)
+	for y in size.y:
+		var x := int(absf(SEL_SLANT) * RS * y / size.y)
+		img.fill_rect(Rect2i(0, y, x, 1), Color(0, 0, 0, 0))
+		img.fill_rect(Rect2i(x + int(SEL_BOX.x * RS), y, size.x, 1), Color(0, 0, 0, 0))
+	face_tex[id] = ImageTexture.create_from_image(img)
 	return face_tex[id]
 
 
@@ -3423,10 +3446,10 @@ func _draw_select() -> void:
 		var bw := 2.0 if (on1 or on2) else 1.0
 		var pic := _face(i)
 		if pic != null:
-			draw_texture(pic, r.position + Vector2(SEL_SLANT, 0), Color.WHITE if (on1 or on2) else Color(0.62, 0.6, 0.68))
+			draw_texture_rect(pic, Rect2(r.position + Vector2(SEL_SLANT, 0), pic.get_size() / RS), false, Color.WHITE if (on1 or on2) else Color(0.62, 0.6, 0.68))
 			_draw_slant(r, SEL_SLANT, Color(0, 0, 0, 0), border, bw)
 		else:
-			# no face picture yet: the whole character, small
+			# no pixel art for this character: the whole figure, small
 			_draw_slant(r, SEL_SLANT, Color(0.12, 0.07, 0.18, 0.92), border, bw)
 			var pf = previews[i]
 			pf.state = "idle"
