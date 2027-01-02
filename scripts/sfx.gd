@@ -199,8 +199,9 @@ func _tone(dur: float, f0: float, f1: float, wave: String, vol: float, env_pow: 
 	return out
 
 
-## Wind: hiss through a narrow filter whose pitch climbs and falls back, with one pulse per half turn.
-func _gale(dur: float, vol: float) -> PackedFloat32Array:
+## Wind: hiss through a narrow filter whose pitch climbs and falls back, with `pulse` pulses a second.
+## base .. base + rise = the pitch of the main band in Hz.
+func _gale(dur: float, vol: float, base := 380.0, rise := 1500.0, pulse := 7.5) -> PackedFloat32Array:
 	var n := int(dur * RATE)
 	var out := PackedFloat32Array()
 	out.resize(n)
@@ -211,15 +212,15 @@ func _gale(dur: float, vol: float) -> PackedFloat32Array:
 	for i in n:
 		var t := float(i) / float(n)
 		var climb := sin(pow(t, 0.6) * PI)                     # peaks early, then dies away
-		var whirl := 0.5 - 0.5 * cos(t * dur * TAU * 7.5)      # two pulses in the 16 frames of the turn
+		var whirl := 0.5 - 0.5 * cos(t * dur * TAU * pulse)   # 7.5 = two in the 16 frames of the 623P turn
 		var hiss := randf_range(-1.0, 1.0)
-		var f := 2.0 * sin(PI * (380.0 + 1500.0 * climb + 260.0 * whirl) / RATE)
+		var f := 2.0 * sin(PI * (base + rise * climb + 260.0 * whirl) / RATE)
 		low += f * band
 		band += f * (hiss - low - 0.32 * band)
-		var f2 := 2.0 * sin(PI * (900.0 + 2600.0 * climb) / RATE)
+		var f2 := 2.0 * sin(PI * (base * 2.4 + rise * 1.73 * climb) / RATE)
 		low2 += f2 * band2
 		band2 += f2 * (hiss - low2 - 0.7 * band2)
-		out[i] = (band * 0.42 + band2 * 0.16) * vol * minf(1.0, t * 22.0) * pow(1.0 - t, 1.3) * (0.55 + 0.45 * whirl)
+		out[i] = (band * 0.42 + band2 * 0.16) * vol * minf(1.0, t * 22.0) * pow(1.0 - t, 1.3) * (0.55 + 0.45 * whirl if pulse > 0.0 else 1.0)
 	return out
 
 
@@ -249,6 +250,7 @@ func _build_sounds() -> void:
 	sounds["slowin"] = _wav(_mix(_tone(0.5, 620, 55, "sq", 0.2, 0.7, 0.5, 0.015), _tone(0.5, 2600, 250, "noise", 0.1, 0.9)))
 	sounds["qstep"] = _wav(_mix(_tone(0.2, 4000, 13000, "noise", 0.24, 1.6), _tone(0.18, 700, 2100, "sine", 0.12, 1.3)))
 	sounds["risewind"] = _wav(_gale(0.62, 0.75))   # REN 623P: wind whirling up around him
+	sounds["ballwind"] = _wav(_gale(0.42, 1.5, 150.0, 330.0, 0.0))   # REN 236P: one low gust as the ball leaves the hand
 	# TIME STOP: a deep bell with a glassy shimmer; release: a quick rising sweep
 	sounds["tstop"] = _wav(_mix(_mix(_tone(1.1, 220, 200, "sine", 0.3, 1.4), _tone(1.1, 660, 600, "sine", 0.14, 2.0)), _tone(0.5, 6000, 2000, "noise", 0.08, 1.5)))
 	sounds["tresume"] = _wav(_mix(_tone(0.3, 300, 1400, "sq", 0.14, 1.2, 0.5, 0.02), _tone(0.25, 2000, 8000, "noise", 0.1, 1.3)))

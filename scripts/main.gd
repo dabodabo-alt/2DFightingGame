@@ -2023,6 +2023,7 @@ func _handle_events(f) -> void:
 				sfx.play("fireball")
 				if not sup and f.data.get("ball", "") == "wind":
 					_add_effect("gust" if f.facing > 0 else "gust_l", f.pos)
+					sfx.play("ballwind", {"l": 0.92, "m": 1.0, "h": 1.1}[st])   # only here, not while it flies
 			"inhale":
 				_add_effect("inhale" if int(e["dir"]) > 0 else "inhale_l", Vector2(float(e["x"]), float(e["y"])))
 			"qstep_start":
