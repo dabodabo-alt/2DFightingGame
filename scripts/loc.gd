@@ -369,3 +369,58 @@ static func draw_text(ci: CanvasItem, pos: Vector2, text: String, scale: int = 1
 static func draw_centered(ci: CanvasItem, cx: float, y: float, text: String, scale: int = 1,
 		color: Color = Color.WHITE, outline: Color = Color(0, 0, 0, 0), rows: Array = []) -> void:
 	draw_text(ci, Vector2(roundf(cx - text_width(text, scale) / 2.0), y), text, scale, color, outline, rows)
+
+
+# ------------------------------------------------------------------ zoom of the selected menu item
+
+const ZOOM := 1.25     # size of the selected item's text
+const ZOOM_T := 9.0    # frames to grow, and to shrink back
+static var _zooms := {}   # item key -> [progress 0-1, frame of the last draw]
+
+
+## Text size of a menu item: glides up to ZOOM while it is selected and back to 1 when it is not. Call it once per
+## item and drawn frame. `key` must be different for every item; an item that was not on screen starts at size 1.
+static func zoom(key: String, on: bool, frame: int) -> float:
+	var s: Array = _zooms.get(key, [0.0, -99])
+	var dt: int = frame - int(s[1])
+	if dt < 0 or dt > 6:
+		s = [0.0, frame]
+		dt = 1
+	var v := move_toward(float(s[0]), 1.0 if on else 0.0, dt / ZOOM_T)
+	_zooms[key] = [v, frame]
+	return lerpf(1.0, ZOOM, smoothstep(0.0, 1.0, v))
+
+
+## The zoom `z`, held back so that `w` units of text (at size 1) stay inside `room`.
+static func fit(z: float, w: float, room: float) -> float:
+	return clampf(room / maxf(w, 1.0), 1.0, z)
+
+
+## draw_text at zoom `z`. anchor = the point that stays in place: 0 left end, 0.5 middle, 1 right end.
+## `pos` is the top left corner the text has at size 1.
+static func draw_zoomed(ci: CanvasItem, pos: Vector2, text: String, scale: int, color: Color, outline: Color,
+		z: float, anchor: float = 0.0) -> void:
+	if z <= 1.001:
+		draw_text(ci, pos, text, scale, color, outline)
+		return
+	var off := Vector2(roundf(text_width(text, scale) * anchor), 3.0 * scale)
+	pos = pos.round() + off
+	if _ascii(text):
+		ci.draw_set_transform(pos, 0.0, Vector2(z, z))
+		PF.draw_text(ci, -off, text, scale, color, outline)
+	else:
+		# letters made for the full size, so the settled text is sharp
+		var f := _font()
+		var fs := roundi(14 * scale * ZOOM)
+		var base := roundf((fs + f.get_ascent(fs) - f.get_descent(fs)) / 2.0)
+		var at := Vector2(-f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x * anchor, base - 6.0 * scale * ZOOM).round()
+		var k := 0.5 * z / ZOOM
+		ci.draw_set_transform(pos, 0.0, Vector2(k, k))
+		ci.draw_string_outline(f, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, maxi(4, 3 * scale), outline)
+		ci.draw_string(f, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, color)
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+static func draw_zoomed_centered(ci: CanvasItem, cx: float, y: float, text: String, scale: int, color: Color,
+		outline: Color, z: float) -> void:
+	draw_zoomed(ci, Vector2(roundf(cx - text_width(text, scale) / 2.0), y), text, scale, color, outline, z, 0.5)

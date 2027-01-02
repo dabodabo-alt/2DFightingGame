@@ -1411,7 +1411,8 @@ func _draw_lan() -> void:
 	match mode:
 		"lan":
 			for i in LAN_ITEMS.size():
-				Loc.draw_centered(self, W / 2.0, 80 + i * 22, Loc.t(LAN_ITEMS[i]), 2, hi if i == net_idx else dim, OUTLINE)
+				Loc.draw_zoomed_centered(self, W / 2.0, 80 + i * 22, Loc.t(LAN_ITEMS[i]), 2, hi if i == net_idx else dim, OUTLINE,
+					Loc.zoom("lan%d" % i, i == net_idx, frame))
 			Loc.draw_centered(self, W / 2.0, 164, Loc.t("PLAY A FRIEND WITH A ROOM CODE"), 1, dim, OUTLINE)
 		"lan_host":
 			Loc.draw_centered(self, W / 2.0, 62, Loc.t("WAITING FOR A PLAYER..."), 2, hi if frame % 60 < 45 else dim, OUTLINE)
@@ -1463,7 +1464,8 @@ func _draw_net_select() -> void:
 	# the host's stage
 	var on: bool = net_stage_step and not net_sel["ready"]
 	var st := Loc.t("STAGE: %s") % _stage_label(_net_stage())
-	Loc.draw_centered(self, W / 2.0, 196, "< " + st + " >" if on else st, 1, Color(1, 0.9, 0.35) if on else Color(0.8, 0.8, 0.9), OUTLINE)
+	Loc.draw_zoomed_centered(self, W / 2.0, 196, "< " + st + " >" if on else st, 1, Color(1, 0.9, 0.35) if on else Color(0.8, 0.8, 0.9), OUTLINE,
+		Loc.zoom("netstage", on, frame))
 	var hint := "A/D: STAGE   J: READY   ESC: BACK" if on else "A/D: CHARACTER   W/S: COLOR   J: READY   ESC: BACK"
 	Loc.draw_centered(self, W / 2.0, 222, Loc.t(hint), 1, Color.WHITE, OUTLINE)
 
@@ -1483,7 +1485,7 @@ func _draw_net_hud() -> void:
 			var label := Loc.t(END_NET_ITEMS[i])
 			if on:
 				label = "> " + label + " <"
-			Loc.draw_centered(self, W / 2.0, 178 + i * 14, label, 1, Color(1, 0.9, 0.4) if on else Color(0.75, 0.75, 0.8), OUTLINE)
+			Loc.draw_zoomed_centered(self, W / 2.0, 178 + i * 14, label, 1, Color(1, 0.9, 0.4) if on else Color(0.75, 0.75, 0.8), OUTLINE, Loc.zoom("netend%d" % i, on, frame))
 		var them := Loc.t("WAITING FOR THE OPPONENT...") if net_peer_end < 0 else Loc.t(END_NET_ITEMS[net_peer_end])
 		Loc.draw_centered(self, W / 2.0, 222, Loc.t("OPPONENT: %s") % them, 1, Color(0.6, 0.85, 1), OUTLINE)
 
@@ -1632,7 +1634,8 @@ func _draw_replays() -> void:
 		var line := "%s   %s   %s %d - %d %s" % [str(d.get("date", "")), Loc.t(md), names[0], int(wins[0]), int(wins[1]), names[1]]
 		if on:
 			draw_rect(Rect2(60, y - 3, W - 120, 13), Color(1, 0.85, 0.3, 0.18))
-		Loc.draw_centered(self, W / 2.0, y, line, 1, Color(1, 0.9, 0.3) if on else Color(0.8, 0.78, 0.9), OUTLINE)
+		Loc.draw_zoomed_centered(self, W / 2.0, y, line, 1, Color(1, 0.9, 0.3) if on else Color(0.8, 0.78, 0.9), OUTLINE,
+			Loc.fit(Loc.zoom("replay%d" % i, on, frame), Loc.text_width(line), W - 130))
 	Loc.draw_centered(self, W / 2.0, 222, Loc.t("W/S: SELECT    J OR ENTER: PLAY    ESC: BACK"), 1, Color.WHITE, OUTLINE)
 
 
@@ -3138,7 +3141,7 @@ func _draw_matchend() -> void:
 			var label := Loc.t(END_ITEMS[i])
 			if on:
 				label = "> " + label + " <"
-			Loc.draw_centered(self, W / 2.0, 178 + i * 14, label, 1, Color(1, 0.9, 0.4) if on else Color(0.75, 0.75, 0.8), OUTLINE)
+			Loc.draw_zoomed_centered(self, W / 2.0, 178 + i * 14, label, 1, Color(1, 0.9, 0.4) if on else Color(0.75, 0.75, 0.8), OUTLINE, Loc.zoom("end%d" % i, on, frame))
 
 
 func _draw_pause() -> void:
@@ -3169,8 +3172,9 @@ func _draw_title() -> void:
 		if soon:
 			col = Color(0.72, 0.68, 0.5) if on else Color(0.48, 0.45, 0.56)
 		var label: String = Loc.t(items[i])
-		var tw := Loc.text_width(label, 2)
-		Loc.draw_centered(self, W / 2.0, y, label, 2, col, OUTLINE)
+		var z := Loc.zoom("title/%s/%d" % [menu_page, i], on, frame)
+		var tw := Loc.text_width(label, 2) * z
+		Loc.draw_zoomed_centered(self, W / 2.0, y, label, 2, col, OUTLINE, z)
 		if soon:
 			Loc.draw_text(self, Vector2(W / 2.0 + tw / 2.0 + 10, y + 4), Loc.t("COMING SOON"), 1, Color(1, 0.95, 0.8), OUTLINE)
 		if on and frame % 30 < 20:
@@ -3190,10 +3194,16 @@ func _draw_options() -> void:
 		if on:
 			draw_rect(Rect2(W / 2.0 - 175, y - 2, 350, 18), Color(0.35, 0.25, 0.55, 0.7))
 		var v := _opt_value(row)
+		var z := Loc.zoom("opt%d" % i, on, frame)
 		if v == "":
-			Loc.draw_centered(self, W / 2.0, y, Loc.t(row), 2, col, OUTLINE)
+			Loc.draw_zoomed_centered(self, W / 2.0, y, Loc.t(row), 2, col, OUTLINE, z)
 			continue
-		Loc.draw_text(self, Vector2(W / 2.0 - 163, y), Loc.t(row), 2, col, OUTLINE)
+		var txt := ("< " + v + " >") if on else v
+		if row.ends_with("VOLUME"):
+			z = Loc.fit(z, Loc.text_width(Loc.t(row), 2), 196)
+		else:
+			z = Loc.fit(z, Loc.text_width(Loc.t(row), 2) + Loc.text_width(txt, 2), 316)
+		Loc.draw_zoomed(self, Vector2(W / 2.0 - 163, y), Loc.t(row), 2, col, OUTLINE, z)
 		if row.ends_with("VOLUME"):
 			# volume bar
 			var n: int = Config.bgm_vol if row == "BGM VOLUME" else Config.se_vol
@@ -3202,8 +3212,7 @@ func _draw_options() -> void:
 				draw_rect(Rect2(bx, y + 1, 9, 12), OUTLINE)
 				draw_rect(Rect2(bx + 1, y + 2, 7, 10), col if k < n else Color(0.2, 0.16, 0.3))
 			continue
-		var txt := ("< " + v + " >") if on else v
-		Loc.draw_text(self, Vector2(W / 2.0 + 163 - Loc.text_width(txt, 2), y), txt, 2, col, OUTLINE)
+		Loc.draw_zoomed(self, Vector2(W / 2.0 + 163 - Loc.text_width(txt, 2), y), txt, 2, col, OUTLINE, z, 1.0)
 	Loc.draw_centered(self, W / 2.0, 232, Loc.t("W/S: SELECT   A/D: CHANGE   ESC: BACK"), 1, Color.WHITE, OUTLINE)
 
 
@@ -3216,13 +3225,14 @@ func _draw_select_settings() -> void:
 	for r in 2:
 		var y := 156.0 + r * 30.0
 		var on: bool = sel_row == r + 1 and not locked
-		var box := Rect2(cx - 33, y - 4, 66, 28)
+		var box := Rect2(cx - 40, y - 4, 80, 28)
 		draw_rect(box.grow(1), Color(1, 0.85, 0.35) if on else Color(0.35, 0.3, 0.45))
 		draw_rect(box, Color(0.22, 0.14, 0.32, 0.95) if on else Color(0.1, 0.06, 0.15, 0.9))
 		var col := Color(1, 0.9, 0.35) if on else (Color(0.55, 0.52, 0.62) if locked else Color(0.85, 0.82, 0.95))
-		Loc.draw_centered(self, cx, y, rows[r][0], 1, col, OUTLINE)
+		var z := Loc.zoom("selset%d" % r, on, frame)
+		Loc.draw_zoomed_centered(self, cx, y, rows[r][0], 1, col, OUTLINE, Loc.fit(z, Loc.text_width(rows[r][0]), 76))
 		var vcol := col if r == 0 else Color(0.6, 0.6, 0.7)
-		Loc.draw_centered(self, cx, y + 11, rows[r][1], 1, vcol, OUTLINE)
+		Loc.draw_zoomed_centered(self, cx, y + 12, rows[r][1], 1, vcol, OUTLINE, z)
 
 
 ## Character select layout (2026-12-20): the roster as slanted boxes in the middle of the screen,
@@ -3299,7 +3309,7 @@ func _draw_button_panel(side: int, r: Rect2) -> void:
 		if on:
 			draw_rect(Rect2(r.position.x + 4, y - 2, r.size.x - 8, 11), Color(0.35, 0.25, 0.55, 0.9))
 		var col := Color(1, 0.9, 0.3) if on else Color(0.8, 0.78, 0.9)
-		Loc.draw_text(self, Vector2(r.position.x + 16, y), opts[k], 1, col, OUTLINE)
+		Loc.draw_zoomed(self, Vector2(r.position.x + 16, y), opts[k], 1, col, OUTLINE, Loc.zoom("btn%d/%d" % [side, k], on, frame))
 		if on and frame % 30 < 20:
 			Loc.draw_text(self, Vector2(r.position.x + 8, y), ">", 1, col, OUTLINE)
 
@@ -3392,7 +3402,8 @@ func _draw_stage_select() -> void:
 		_draw_slant(r.grow(2), -8.0, OUTLINE)
 		_draw_slant(r, -8.0, Color(0.32, 0.2, 0.46, 0.95) if on else Color(0.12, 0.07, 0.18, 0.92),
 			Color(1, 0.85, 0.35) if on else Color(0.35, 0.3, 0.45), 2.0 if on else 1.0)
-		Loc.draw_centered(self, r.get_center().x - 4.0, 229, _stage_label(i), 1, Color(1, 0.9, 0.35) if on else Color(0.75, 0.72, 0.85), OUTLINE)
+		Loc.draw_zoomed_centered(self, r.get_center().x - 4.0, 229, _stage_label(i), 1, Color(1, 0.9, 0.35) if on else Color(0.75, 0.72, 0.85), OUTLINE,
+			Loc.fit(Loc.zoom("stage%d" % i, on, frame), Loc.text_width(_stage_label(i)), 90))
 	Loc.draw_centered(self, W / 2.0, 257, Loc.t("A/D: CHOOSE   J: OK   ESC: BACK"), 1, Color.WHITE, OUTLINE)
 
 
@@ -3459,7 +3470,8 @@ func _draw_select() -> void:
 			var pf = previews[i]
 			pf.state = "idle"
 			_draw_fighter_at(pf, Vector2(r.get_center().x + SEL_SLANT / 2.0, r.end.y - 3), 0.75)
-		Loc.draw_centered(self, r.get_center().x + SEL_SLANT / 2.0, r.end.y + 4, chars[i]["name"], 1, Color.WHITE if (on1 or on2) else Color(0.7, 0.68, 0.78), OUTLINE)
+		Loc.draw_zoomed_centered(self, r.get_center().x + SEL_SLANT / 2.0, r.end.y + 4, chars[i]["name"], 1, Color.WHITE if (on1 or on2) else Color(0.7, 0.68, 0.78), OUTLINE,
+			Loc.zoom("roster%d" % i, on1 or on2, frame))
 		if on1 and (frame % 30 < 22 or sel_done[0]):
 			Loc.draw_text(self, Vector2(r.position.x + SEL_SLANT + 3, r.position.y + 2), "P1", 1, Color(1, 0.5, 0.5), OUTLINE)
 		if on2:

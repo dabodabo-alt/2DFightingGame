@@ -574,14 +574,18 @@ func draw_menu(ci: CanvasItem, W: float, H: float, frame: int) -> void:
 		var col := Color(1, 0.9, 0.35) if on else Color(0.85, 0.82, 0.95)
 		if str(item[1]) == "rev_move" and not wake_specific:
 			col = Color(0.5, 0.48, 0.58) if not on else Color(0.75, 0.68, 0.4)   # only used with SPECIFIC MOVE
-		Loc.draw_text(ci, Vector2(box.position.x + 14, y), Loc.t(str(item[0])), 1, col, OUTLINE)
 		var key: String = item[1]
+		var label := Loc.t(str(item[0]))
+		var txt := ""
 		if key.begins_with(">"):
-			Loc.draw_text(ci, Vector2(box.end.x - 14 - Loc.text_width(">"), y), ">", 1, col, OUTLINE)
+			txt = ">"
 		elif key != "":
 			var val: String = choice_label(key, int(settings[key]))
-			var txt := ("< " + val + " >") if on else val
-			Loc.draw_text(ci, Vector2(box.end.x - 14 - Loc.text_width(txt), y), txt, 1, col, OUTLINE)
+			txt = ("< " + val + " >") if on else val
+		var z := Loc.fit(Loc.zoom("tr/%s/%d" % [menu_page, i], on, frame), Loc.text_width(label) + Loc.text_width(txt), box.size.x - 36)
+		Loc.draw_zoomed(ci, Vector2(box.position.x + 14, y), label, 1, col, OUTLINE, z)
+		if txt != "":
+			Loc.draw_zoomed(ci, Vector2(box.end.x - 14 - Loc.text_width(txt), y), txt, 1, col, OUTLINE, z, 1.0)
 	Loc.draw_centered(ci, W / 2.0, box.end.y - 11, Loc.t("W/S: SELECT   J: OK   ESC: CLOSE" if menu_page == "home" else "W/S: SELECT   A/D: CHANGE   J: OK   ESC: BACK"), 1, Color(0.8, 0.8, 0.8), OUTLINE)
 
 

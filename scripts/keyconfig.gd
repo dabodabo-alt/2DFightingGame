@@ -213,10 +213,12 @@ func draw(ci: CanvasItem, W: float, H: float, frame: int) -> void:
 			label = Loc.t("RESET TO DEFAULT")
 		else:
 			label = Loc.t("BACK")
-		Loc.draw_text(ci, Vector2(xl, y), label, 1, col, OUTLINE)
+		var z := Loc.zoom("keys%d" % i, on, frame)
+		Loc.draw_zoomed(ci, Vector2(xl, y), label, 1, col, OUTLINE, z)
+		z = Loc.fit(z, Loc.text_width(kv) + Loc.text_width(pv), xp - xk - 6.0)
 		if kv != "":
-			Loc.draw_text(ci, Vector2(xk, y), kv, 1, col, OUTLINE)
+			Loc.draw_zoomed(ci, Vector2(xk, y), kv, 1, col, OUTLINE, z)
 		if pv != "":
-			Loc.draw_text(ci, Vector2(xp - Loc.text_width(pv), y), pv, 1, col, OUTLINE)
+			Loc.draw_zoomed(ci, Vector2(xp - Loc.text_width(pv), y), pv, 1, col, OUTLINE, z, 1.0)
 	var hint := Loc.t("ESC: CANCEL") if waiting else Loc.t("W/S: SELECT   A/D: CHANGE   ENTER: SET   ESC: BACK")
 	Loc.draw_centered(ci, W / 2.0, 246, hint, 1, Color(0.8, 0.8, 0.8), OUTLINE)
