@@ -2715,6 +2715,7 @@ func _draw_scene() -> void:
 	if mode.begins_with("lan"):
 		_draw_lan()
 		return
+	_draw_you_marks()
 	_draw_hud()
 	_draw_announce()
 	if mode == "matchend":
@@ -2856,6 +2857,44 @@ func _draw_petals(cv: CanvasItem) -> void:
 		cv.draw_rect(Rect2(x, y, 0.5, 0.5), c.lightened(0.4))
 
 
+const YOU_COL := [Color(1, 0.42, 0.42), Color(0.42, 0.66, 1)]   # P1 / P2
+
+
+## The side this player controls: 0 / 1, -1 = nobody (demo, replay), 2 = both sides are played here (VS 2P).
+func _my_side() -> int:
+	if rp_on or demo:
+		return -1
+	if net_on:
+		return net.side
+	if training:
+		return 1 if int(tr.rec_state) > 0 else 0   # while recording, the player moves the dummy
+	if ai[0] == null and ai[1] == null:
+		return 2
+	return 0 if ai[0] == null else (1 if ai[1] == null else -1)
+
+
+## "YOU" and an arrow over my character's head (VS 2P: P1 and P2 over both). Looks only, drawn on the HUD layer.
+func _draw_you_marks() -> void:
+	var me := _my_side()
+	if me < 0 or not mode in ["intro", "fight", "roundend"] or freeze > 0:
+		return
+	for i in 2:
+		if me != 2 and i != me:
+			continue
+		var f = fighters[i]
+		if f.draw_pose.size() < 3:
+			continue
+		var head: Vector2 = f.draw_pose[2]
+		var x := roundf((f.pos.x + head.x * f.facing - _snap(cam.x)) * Z)
+		var y := roundf(GROUND_SCREEN + (f.pos.y + head.y - 14.0 - _snap(cam_y)) * Z)
+		x = clampf(x, 14.0, W - 14.0)
+		y = maxf(y, 52.0)   # below the life bars on a high jump
+		var col: Color = YOU_COL[i]
+		draw_colored_polygon(PackedVector2Array([Vector2(x - 7, y - 7), Vector2(x + 7, y - 7), Vector2(x, y + 2)]), OUTLINE)
+		draw_colored_polygon(PackedVector2Array([Vector2(x - 4.5, y - 6), Vector2(x + 4.5, y - 6), Vector2(x, y)]), col)
+		Loc.draw_centered(self, x, y - 16, "YOU" if me != 2 else "P%d" % (i + 1), 1, col.lightened(0.35), OUTLINE)
+
+
 func _draw_hud() -> void:
 	var bw := 180.0
 	_draw_bar(Vector2(16, 10), bw, p1, false)
@@ -2874,8 +2913,15 @@ func _draw_hud() -> void:
 	var t2 := "CPU" if ai[1] != null else "P2"
 	if training:
 		t2 = "DUMMY"
-	Loc.draw_text(self, Vector2(16 + Loc.text_width(n1) + 6, 24), t1, 1, Color(1, 0.5, 0.5), OUTLINE)
-	Loc.draw_text(self, Vector2(W - 22 - Loc.text_width(n2) - Loc.text_width(t2), 24), t2, 1, Color(0.5, 0.7, 1), OUTLINE)
+	var me := _my_side()
+	if me == 0:
+		_draw_you_tag(16 + Loc.text_width(n1) + 6, 0)
+	else:
+		Loc.draw_text(self, Vector2(16 + Loc.text_width(n1) + 6, 24), t1, 1, Color(1, 0.5, 0.5), OUTLINE)
+	if me == 1:
+		_draw_you_tag(W - 22 - Loc.text_width(n2) - Loc.text_width("YOU") - 6, 1)
+	else:
+		Loc.draw_text(self, Vector2(W - 22 - Loc.text_width(n2) - Loc.text_width(t2), 24), t2, 1, Color(0.5, 0.7, 1), OUTLINE)
 	for i in p1.wins:
 		_draw_win_mark(Vector2(16 + bw - 8 - i * 10, 24))
 	for i in p2.wins:
@@ -2893,6 +2939,14 @@ func _draw_hud() -> void:
 	_draw_meter(Vector2(GAUGE_X, 251), p1, true)
 	_draw_meter(Vector2(W - GAUGE_X - GAUGE_W, 251), p2, false)
 	_draw_combo_counters()
+
+
+## "YOU" on a filled plate under my life bar, in the colour of the arrow over my character.
+func _draw_you_tag(x: float, side: int) -> void:
+	var w := Loc.text_width("YOU") + 6.0
+	draw_rect(Rect2(x - 1, 22, w + 2, 12), OUTLINE)
+	draw_rect(Rect2(x, 23, w, 10), (YOU_COL[side] as Color).darkened(0.2))
+	Loc.draw_text(self, Vector2(x + 3, 24), "YOU", 1, Color.WHITE, OUTLINE)
 
 
 ## Compact "N HIT COMBO" at the attacker's screen edge (VS and training).
@@ -3258,6 +3312,21 @@ func _draw_slant(r: Rect2, slant: float, fill: Color, border: Color = Color(0, 0
 		draw_polyline(pts, border, bw)
 
 
+## Face picture for the roster box: art/face_<name>.dat, a PNG cut to the slanted box (tools/faces/build.py).
+var face_tex: Dictionary = {}
+
+
+func _face(c: int) -> Texture2D:
+	var id: String = str(chars[c]["name"]).to_lower()
+	if not face_tex.has(id):
+		face_tex[id] = null
+		var path := "res://art/face_%s.dat" % id
+		var img := Image.new()
+		if FileAccess.file_exists(path) and img.load_png_from_buffer(FileAccess.get_file_as_bytes(path)) == OK:
+			face_tex[id] = ImageTexture.create_from_image(img)
+	return face_tex[id]
+
+
 ## Large fighter for one side, rebuilt when the chosen character (or its colour) changes.
 var sel_big: Array = [null, null]
 var sel_big_key: Array = ["", ""]
@@ -3351,10 +3420,17 @@ func _draw_select() -> void:
 		elif on2:
 			border = Color(0.4, 0.6, 1)
 		_draw_slant(r.grow(2), SEL_SLANT, OUTLINE)
-		_draw_slant(r, SEL_SLANT, Color(0.12, 0.07, 0.18, 0.92), border, 2.0 if (on1 or on2) else 1.0)
-		var pf = previews[i]
-		pf.state = "idle"
-		_draw_fighter_at(pf, Vector2(r.get_center().x + SEL_SLANT / 2.0, r.end.y - 3), 0.75)
+		var bw := 2.0 if (on1 or on2) else 1.0
+		var pic := _face(i)
+		if pic != null:
+			draw_texture(pic, r.position + Vector2(SEL_SLANT, 0), Color.WHITE if (on1 or on2) else Color(0.62, 0.6, 0.68))
+			_draw_slant(r, SEL_SLANT, Color(0, 0, 0, 0), border, bw)
+		else:
+			# no face picture yet: the whole character, small
+			_draw_slant(r, SEL_SLANT, Color(0.12, 0.07, 0.18, 0.92), border, bw)
+			var pf = previews[i]
+			pf.state = "idle"
+			_draw_fighter_at(pf, Vector2(r.get_center().x + SEL_SLANT / 2.0, r.end.y - 3), 0.75)
 		Loc.draw_centered(self, r.get_center().x + SEL_SLANT / 2.0, r.end.y + 4, chars[i]["name"], 1, Color.WHITE if (on1 or on2) else Color(0.7, 0.68, 0.78), OUTLINE)
 		if on1 and (frame % 30 < 22 or sel_done[0]):
 			Loc.draw_text(self, Vector2(r.position.x + SEL_SLANT + 3, r.position.y + 2), "P1", 1, Color(1, 0.5, 0.5), OUTLINE)
