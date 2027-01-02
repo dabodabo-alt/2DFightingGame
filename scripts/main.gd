@@ -2798,15 +2798,21 @@ func _draw_projectiles(cv: CanvasItem, cx: float, shy: float) -> void:
 			cv.draw_rect(Rect2(sp, Vector2(1, 1)), c2)
 
 
-## REN's 236P: a ball of swirling wind. The bright rim is the size that hits; streaks of wind curl away behind it.
+## REN's 236P: a ball of swirling wind. The bright rim is the size that hits. Behind it the wind drills through the
+## air: a blade wound around the flight path like a corkscrew, turning with the ball and narrowing to a point.
 func _draw_wind_ball(cv: CanvasItem, s: Vector2, r: float, dir: float, t: int, c1: Color, c2: Color) -> void:
-	for i in 3:
-		var trail := PackedVector2Array()
-		for k in 7:
-			var u := k / 6.0
-			trail.append(s + Vector2(-dir * (r * 0.5 + u * (17.0 + i * 3.0)),
-				(i - 1) * r * 0.8 * (1.0 - u * 0.4) + sin(t * 0.5 + i * 2.1 - u * 5.0) * 2.0 * u))
-		cv.draw_polyline(trail, Color(c1.lerp(c2, 0.35), 0.5), 1.2)
+	var length := minf(40.0, 4.0 + t * 5.0)   # grows out of the hand
+	var spin := fposmod(t * 0.6, TAU)
+	# half turns: the far side first (thin and dim), then the near side as sharp crescents over it
+	for near in [false, true]:
+		for i in 6:
+			_draw_wind_blade(cv, s, r, dir, length, i * TAU + (0.0 if near else PI) - TAU + spin, near, c1, c2)
+	# the air it has cut: straight streaks above and below
+	for i in 2:
+		var y := (i * 2 - 1) * r * 1.15
+		var x := r * 0.6 + fposmod(t * 3.0 + i * 11.0, 16.0)
+		if x + 12.0 < length:
+			cv.draw_line(s + Vector2(-dir * x, y), s + Vector2(-dir * (x + 12.0), y * 0.9), Color(c2, 0.5), 0.8)
 	cv.draw_circle(s, r + 1.2, OUTLINE)
 	cv.draw_circle(s, r, c1.darkened(0.25))
 	for i in 3:
@@ -2818,10 +2824,31 @@ func _draw_wind_ball(cv: CanvasItem, s: Vector2, r: float, dir: float, t: int, c
 		cv.draw_polyline(arm, c1.lightened(0.25), 2.6)
 		cv.draw_polyline(arm, c2, 1.2)
 	cv.draw_circle(s, r * 0.2, c2)
-	# two loose wisps circling just outside
-	for i in 2:
-		var a0 := dir * t * 0.3 + i * PI
-		cv.draw_arc(s, r + 3.0, a0, a0 + 1.5, 7, Color(c2, 0.75), 1.0)
+
+
+## Half a turn of the corkscrew, from winding angle `from` (0 = at the ball). Thick in the middle, pointed at the ends.
+func _draw_wind_blade(cv: CanvasItem, s: Vector2, r: float, dir: float, length: float, from: float, near: bool, c1: Color, c2: Color) -> void:
+	const TURNS := 4.0 * TAU
+	var fade := clampf(1.2 - (from + PI * 0.5) / TURNS, 0.0, 1.0)
+	for layer in (3 if near else 1):
+		var cut: float = [0.0, 0.16, 0.32][layer]
+		var pts := PackedVector2Array()
+		for k in 10:
+			var q := lerpf(cut, 1.0 - cut, k / 9.0)   # 0 -> 1 along this half turn
+			var w := from + PI * q
+			if w < 0.0 or w > TURNS:
+				continue
+			var u := w / TURNS
+			# near side: top -> bottom, far side: bottom -> top, each a little further back
+			var side := -cos(PI * q) * (1.0 if near else -1.0)
+			var bulge := sin(PI * q) * (4.5 if near else -4.5) * lerpf(1.0, 0.45, u)   # seen at an angle: every turn is a loop
+			pts.append(s + Vector2(-dir * (r * 0.7 + u * length - bulge), side * r * lerpf(1.5, 0.2, u)))
+		if pts.size() < 2:
+			continue
+		if near:
+			cv.draw_polyline(pts, Color(c1 if layer == 0 else c2, fade), [1.0, 1.5, 2.2][layer] * lerpf(0.6, 1.0, fade))
+		else:
+			cv.draw_polyline(pts, Color(c1, 0.6 * fade), 0.9)
 
 
 func _draw_effects(cv: CanvasItem, cx: float, shy: float) -> void:
