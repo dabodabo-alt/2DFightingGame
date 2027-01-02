@@ -330,7 +330,7 @@ func _ready() -> void:
 
 func _init_chars() -> void:
 	chars = [
-		{"name": "REN", "poses": "ren", "ball": "wind",   # poses / anims / ball: how his 236P looks (drawing only)
+		{"name": "REN", "poses": "ren", "ball": "wind", "rise": "wind",   # poses / anims / ball: how his 236P looks, rise: his 623P (drawing only)
 			"anims": {"fireball": [[4, "wind1"], [9, "wind2"], [12, "wind3"], [21, "wind4"], [30, "wind5"], [99, "wind6"]]},
 			"walk": 2.3, "power": 0.95, "fb_speed": 3.8, "sleeves": true, "hair": "short",
 			"style": "SPEED", "fb_name": "WIND WAVE", "up_name": "SKY FIST", "super_name": "STORM BLAST", "super2_name": "HEAVEN FIST",
@@ -2702,7 +2702,10 @@ func _draw_battle(cv: CanvasItem, cx: float) -> void:
 	if p1.state == "attack" and p2.state != "attack":
 		order = [p2, p1]
 	for f in order:
-		f.draw(cv, Vector2(_snap(f.pos.x - cx), _snap(GROUND_Y + f.pos.y)), frame)
+		var o := Vector2(_snap(f.pos.x - cx), _snap(GROUND_Y + f.pos.y))
+		_draw_rise_wind(cv, f, o, false)
+		f.draw(cv, o, frame)
+		_draw_rise_wind(cv, f, o, true)
 	_draw_projectiles(cv, cx, 0.0)
 	_draw_effects(cv, cx, 0.0)
 	if training and int(tr.settings["boxes"]) == 1:
@@ -2849,6 +2852,45 @@ func _draw_wind_blade(cv: CanvasItem, s: Vector2, r: float, dir: float, length: 
 			cv.draw_polyline(pts, Color(c1 if layer == 0 else c2, fade), [1.0, 1.5, 2.2][layer] * lerpf(0.6, 1.0, fade))
 		else:
 			cv.draw_polyline(pts, Color(c1, 0.6 * fade), 0.9)
+
+
+## REN's 623P: the wind winds up around his body, from the feet to the raised fist. Called twice per fighter: the far
+## half of every turn goes behind him, the near half in front. Comes only from move_t, so a rollback draws the same.
+func _draw_rise_wind(cv: CanvasItem, f, o: Vector2, near: bool) -> void:
+	if f.data.get("rise", "") != "wind" or f.state != "attack" or not (f.move_name in ["upper_l", "upper_m", "upper_h"]):
+		return
+	var t: int = f.move_t - int(f.move["s"])
+	if t < 1:
+		return
+	const TURNS := 3.5
+	var c1: Color = f.pal["fx"]
+	var c2: Color = f.pal["fx2"]
+	var top := minf(1.0, t / 6.0)                                        # climbs to the fist
+	var low := clampf((t - int(f.move["a"])) / 12.0, 0.0, 1.0)            # then lets go of the feet first
+	var fade := 1.0 - low
+	if fade <= 0.0:
+		return
+	var spin := t * 0.13
+	for i in range(-1, int(TURNS) + 2):
+		var from := i + fposmod(spin, 1.0) + (0.0 if near else 0.5)
+		for layer in (3 if near else 1):
+			var cut: float = [0.0, 0.14, 0.3][layer]
+			var pts := PackedVector2Array()
+			for k in 13:
+				var q := lerpf(cut, 1.0 - cut, k / 12.0)   # 0 -> 1 along this half turn
+				var u := (from + q * 0.5) / TURNS           # 0 = feet, 1 = above the fist
+				if u < low or u > top:
+					continue
+				var rad := lerpf(23.0, 7.0, u * u)
+				var x := -cos(PI * q) * rad * (1.0 if near else -1.0)
+				var sag := sin(PI * q) * rad * (0.3 if near else -0.3)   # seen a little from above: every turn is a loop
+				pts.append(o + Vector2(f.facing * (1.0 + 9.0 * u + x), 2.0 - u * 90.0 + sag))
+			if pts.size() < 2:
+				continue
+			if near:
+				cv.draw_polyline(pts, Color(c1 if layer == 0 else c2, fade * 0.95), [1.2, 1.9, 2.8][layer])
+			else:
+				cv.draw_polyline(pts, Color(c1, 0.65 * fade), 1.2)
 
 
 func _draw_effects(cv: CanvasItem, cx: float, shy: float) -> void:

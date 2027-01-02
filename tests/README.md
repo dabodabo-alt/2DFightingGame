@@ -69,7 +69,7 @@ CPU の行動回数を数える行（`SRCPU`、`CPU vs fireball` など）は乱
 | test_pamuo | PAMUO の全技の発生・有利・ダメージ、実際のコマンド、突進停止、リーチ、玉くぐり、めくり、キャンセル、永久コンボがないこと。`-- part=1`〜`4` に分けて同時に動かす |
 | shot_pamuo | PAMUO の全技を8コマずつ（ウィンドウを出す。`-- part=0`〜`3`、`pamuo_<番号>.png`） |
 | test_cpubalance | CPU 同士の勝敗と使った技の数（`-- c1=2 c2=0 games=10 seed=1`）。同じシードなら同じ結果なので、変更前後で REN・TORA の試合が変わっていないかの比較にも使える |
-| test_pixel | ドット絵（全ポーズにコマがあるか、読み込みとコマ選びの時間、絵の切り替えで試合結果が変わらないか）。画面は shot_pixel。当たった瞬間の絵（全通常技）と歩きは shot_hit、歩く速さの測定と連続写真は shot_walk、玉を撃つ絵は shot_fireball |
+| test_pixel | ドット絵（全ポーズにコマがあるか、読み込みとコマ選びの時間、絵の切り替えで試合結果が変わらないか）。画面は shot_pixel。当たった瞬間の絵（全通常技）と歩きは shot_hit、歩く速さの測定と連続写真は shot_walk、玉を撃つ絵は shot_fireball、REN の対空技の風は shot_rise |
 | test_vp | SubViewport への描き込み（画素を読むので、shot_* と同じく `--headless` なしで動かす） |
 | shot_cmdlist | コマンド表の2ページを4言語で（`cmdlist_<言語>_<ページ>.png`） |
 | shot_select | キャラクター選択画面（キャラ・カラー・ボタン確認・決定後・VS 2P） |
