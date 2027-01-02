@@ -216,6 +216,12 @@ const T := {
 		"ESC: 계속    BACKSPACE: 타이틀로    F3: 키 설정", "ESC: 继续    BACKSPACE: 返回标题    F3: 按键设置"],
 	# training menu
 	"TRAINING SETTINGS": ["トレーニング設定", "트레이닝 설정", "训练设置"],
+	"DUMMY SETTINGS": ["ダミー設定", "더미 설정", "陪练设置"],
+	"DISPLAY SETTINGS": ["表示設定", "표시 설정", "显示设置"],
+	"HP / GAUGE / POSITION": ["体力・ゲージ・位置", "체력 / 게이지 / 위치", "体力・能量・位置"],
+	"RECORD / PLAYBACK": ["録画・再生", "녹화 / 재생", "录制・播放"],
+	"W/S: SELECT   J: OK   ESC: CLOSE": ["W/S: 選択   J: 決定   ESC: 閉じる", "W/S: 선택   J: 결정   ESC: 닫기", "W/S: 选择   J: 确定   ESC: 关闭"],
+	"W/S: SELECT   A/D: CHANGE   J: OK   ESC: BACK": ["W/S: 選択   A/D: 変更   J: 決定   ESC: 戻る", "W/S: 선택   A/D: 변경   J: 결정   ESC: 뒤로", "W/S: 选择   A/D: 更改   J: 确定   ESC: 返回"],
 	"DUMMY ACTION": ["ダミーの状態", "더미 동작", "陪练动作"],
 	"COMMAND LIST": ["コマンド表", "커맨드 리스트", "出招表"],
 	"STAND": ["立ち", "서기", "站立"],
@@ -254,8 +260,6 @@ const T := {
 	"RESET POSITION": ["位置リセット", "위치 리셋", "重置位置"],
 	"RESUME": ["再開", "계속", "继续"],
 	"EXIT TO TITLE": ["タイトルへ戻る", "타이틀로", "返回标题"],
-	"W/S: SELECT   A/D: CHANGE   J: OK   ESC: CLOSE": ["W/S: 選択   A/D: 変更   J: 決定   ESC: 閉じる",
-		"W/S: 선택   A/D: 변경   J: 결정   ESC: 닫기", "W/S: 选择   A/D: 更改   J: 确定   ESC: 关闭"],
 	# training HUD
 	"ESC: SETTINGS   R: RESET   F1: REC   F2: PLAY   F3: KEYS": ["ESC: 設定   R: リセット   F1: 録画   F2: 再生   F3: キー設定",
 		"ESC: 설정   R: 리셋   F1: 녹화   F2: 재생   F3: 키 설정", "ESC: 设置   R: 重置   F1: 录制   F2: 播放   F3: 按键设置"],

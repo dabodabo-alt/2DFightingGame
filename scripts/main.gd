@@ -1819,8 +1819,13 @@ func _update_game_frame() -> void:
 		if not cmdlist.update(ci, gk["pause"] or gk["esc"] or gk["padback"]):
 			sfx.play("select")
 		return
+	if paused and training and (gk["pause"] or gk["padback"]) and tr.menu_back():
+		sfx.play("select")   # ESC / ○ on a settings page: back to the first page
+		return
 	if gk["pause"] and (mode == "fight" or mode == "intro"):
 		paused = not paused
+		if paused and training:
+			tr.open_menu()
 		sfx.play("select")
 		return
 	if paused and gk["padback"]:
@@ -1832,7 +1837,7 @@ func _update_game_frame() -> void:
 		if training:
 			var inp: Dictionary = inputs[0]
 			var act: String = tr.update_menu(inp, inp["p"] or gk["confirm"])
-			if tr.menu_moved(inp):
+			if tr.menu_moved(inp) or act == "moved":
 				sfx.play("select")
 			match act:
 				"resume":

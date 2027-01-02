@@ -27,30 +27,51 @@ const REVERSAL_LABELS := ["ST.LP", "ST.MP", "ST.HP", "ST.LK", "ST.MK", "ST.HK",
 	"CR.LP", "CR.MP", "CR.HP", "CR.LK", "CR.MK", "CR.HK",
 	"FIREBALL L", "FIREBALL M", "FIREBALL H", "UPPER L", "UPPER M", "UPPER H", "SUPER", "SUPER LV1", "RESET STRIKE"]
 
-## [label, setting key, choices]  (empty key = action item)
-const ITEMS := [
-	["DUMMY ACTION", "dummy", ["STAND", "CROUCH", "JUMP"]],
-	["DUMMY GUARD", "guard", ["OFF", "GUARD ALL", "JUST GUARD ALL", "GUARD FROM 2ND HIT"]],
-	["DUMMY THROW TECH", "tech", ["OFF", "ON"]],
-	["DUMMY WAKEUP", "wake", ["NORMAL", "QUICK RISE", "BACK RISE", "FORWARD RISE", "RANDOM", "SPECIFIC MOVE"]],
-	["REVERSAL MOVE", "rev_move", REVERSAL_LABELS],
-	["COUNTER HIT", "counter", ["OFF", "COUNTER", "SPECIAL COUNTER", "RANDOM"]],
-	["HP RECOVERY", "recover", ["OFF", "ON"]],
-	["POWER GAUGE", "meter", ["AUTO REFILL", "ALWAYS MAX", "NORMAL"]],
-	["DAMAGE INFO", "dmg_pos", ["TOP CENTER", "TOP LEFT", "TOP RIGHT", "OFF"]],
-	["INPUT HISTORY", "history", ["OFF", "ON"]],
-	["FRAME METER", "frames", ["OFF", "ON"]],
-	["HITBOXES", "boxes", ["OFF", "ON"]],
-	["START POSITION", "start_pos", ["CENTER", "DUMMY CORNER R", "DUMMY CORNER L", "PLAYER CORNER L", "PLAYER CORNER R"]],
-	["PLAYBACK", "play_mode", ["ONCE", "LOOP"]],
-	["RECORD DUMMY (F1)", "", []],
-	["PLAY RECORDING (F2)", "", []],
-	["COMMAND LIST", "", []],
-	["KEY CONFIG (F3)", "", []],
-	["RESET POSITION", "", []],
-	["RESUME", "", []],
-	["EXIT TO TITLE", "", []],
-]
+## The settings menu is split into pages (PAGES): "home" opens the others.
+## Item = [label, setting key, choices]; an empty key is an action, a key ">name" opens that page.
+const PAGES := {
+	"home": ["TRAINING SETTINGS", [
+		["DUMMY SETTINGS", ">dummy", []],
+		["DISPLAY SETTINGS", ">display", []],
+		["HP / GAUGE / POSITION", ">state", []],
+		["RECORD / PLAYBACK", ">record", []],
+		["COMMAND LIST", "", []],
+		["KEY CONFIG (F3)", "", []],
+		["RESET POSITION", "", []],
+		["RESUME", "", []],
+		["EXIT TO TITLE", "", []],
+	]],
+	"dummy": ["DUMMY SETTINGS", [
+		["DUMMY ACTION", "dummy", ["STAND", "CROUCH", "JUMP"]],
+		["DUMMY GUARD", "guard", ["OFF", "GUARD ALL", "JUST GUARD ALL", "GUARD FROM 2ND HIT"]],
+		["DUMMY THROW TECH", "tech", ["OFF", "ON"]],
+		["DUMMY WAKEUP", "wake", ["NORMAL", "QUICK RISE", "BACK RISE", "FORWARD RISE", "RANDOM", "SPECIFIC MOVE"]],
+		["REVERSAL MOVE", "rev_move", REVERSAL_LABELS],
+		["COUNTER HIT", "counter", ["OFF", "COUNTER", "SPECIAL COUNTER", "RANDOM"]],
+		["BACK", "", []],
+	]],
+	"display": ["DISPLAY SETTINGS", [
+		["DAMAGE INFO", "dmg_pos", ["TOP CENTER", "TOP LEFT", "TOP RIGHT", "OFF"]],
+		["INPUT HISTORY", "history", ["OFF", "ON"]],
+		["FRAME METER", "frames", ["OFF", "ON"]],
+		["HITBOXES", "boxes", ["OFF", "ON"]],
+		["BACK", "", []],
+	]],
+	"state": ["HP / GAUGE / POSITION", [
+		["HP RECOVERY", "recover", ["OFF", "ON"]],
+		["POWER GAUGE", "meter", ["AUTO REFILL", "ALWAYS MAX", "NORMAL"]],
+		["START POSITION", "start_pos", ["CENTER", "DUMMY CORNER R", "DUMMY CORNER L", "PLAYER CORNER L", "PLAYER CORNER R"]],
+		["BACK", "", []],
+	]],
+	"record": ["RECORD / PLAYBACK", [
+		["RECORD DUMMY (F1)", "", []],
+		["PLAY RECORDING (F2)", "", []],
+		["PLAYBACK", "play_mode", ["ONCE", "LOOP"]],
+		["BACK", "", []],
+	]],
+}
+const MENU_ROW := 19.0      # row height
+const MENU_SPLIT := 4       # "home": a small gap after the settings pages
 
 const LEVEL_INFO := {
 	"": ["-", Color(0.7, 0.7, 0.75)],
@@ -74,7 +95,9 @@ const FM_COLORS := [
 ]
 
 var settings := {"dummy": 0, "guard": 0, "tech": 0, "wake": 0, "rev_move": 15, "counter": 0, "start_pos": 0, "play_mode": 0, "recover": 1, "meter": 0, "dmg_pos": 2, "history": 1, "frames": 1, "boxes": 0}
+var menu_page := "home"
 var menu_idx := 0
+var menu_home := 0   # cursor to come back to on "home"
 var dummy_data: Dictionary = {}   # the dummy's character (move names for the REVERSAL MOVE list)
 
 # damage info
@@ -449,14 +472,37 @@ func _push_cells(c1: int, c2: int) -> void:
 
 # ------------------------------------------------------------------ settings menu
 
-## Returns "", "resume", "reset" or "exit".
+func open_menu() -> void:
+	menu_page = "home"
+	menu_idx = menu_home
+
+
+## One page back; false when already on "home" (the caller closes the menu).
+func menu_back() -> bool:
+	if menu_page == "home":
+		menu_home = menu_idx
+		return false
+	open_menu()
+	return true
+
+
+## Returns "", "moved" (another page) or the action: "resume", "reset", "record", "play", "cmdlist", "keys", "exit".
 func update_menu(inp: Dictionary, confirm: bool) -> String:
+	var items: Array = PAGES[menu_page][1]
 	if inp["up"]:
-		menu_idx = (menu_idx + ITEMS.size() - 1) % ITEMS.size()
+		menu_idx = (menu_idx + items.size() - 1) % items.size()
 	if inp["down"]:
-		menu_idx = (menu_idx + 1) % ITEMS.size()
-	var item: Array = ITEMS[menu_idx]
+		menu_idx = (menu_idx + 1) % items.size()
+	if menu_page == "home":
+		menu_home = menu_idx
+	var item: Array = items[menu_idx]
 	var key: String = item[1]
+	if key.begins_with(">"):
+		if confirm:
+			menu_page = key.substr(1)
+			menu_idx = 0
+			return "moved"
+		return ""
 	if key != "":
 		var n: int = (item[2] as Array).size()
 		if inp["left"]:
@@ -466,6 +512,9 @@ func update_menu(inp: Dictionary, confirm: bool) -> String:
 		return ""
 	if confirm:
 		match str(item[0]):
+			"BACK":
+				open_menu()
+				return "moved"
 			"RESET POSITION":
 				return "reset"
 			"RECORD DUMMY (F1)":
@@ -490,9 +539,10 @@ func menu_moved(inp: Dictionary) -> bool:
 ## Menu text for a choice. Special moves / super in REVERSAL MOVE use the dummy's move names + strength.
 func choice_label(key: String, i: int) -> String:
 	var item: Array = []
-	for it in ITEMS:
-		if str(it[1]) == key:
-			item = it
+	for pg in PAGES:
+		for it in PAGES[pg][1]:
+			if str(it[1]) == key:
+				item = it
 	var label: String = item[2][i]
 	if key == "rev_move" and not dummy_data.is_empty():
 		var r: Array = REVERSAL[i]
@@ -508,29 +558,31 @@ func choice_label(key: String, i: int) -> String:
 
 func draw_menu(ci: CanvasItem, W: float, H: float, frame: int) -> void:
 	ci.draw_rect(Rect2(0, 0, W, H), Color(0, 0, 0, 0.55))
-	var box := Rect2(W / 2.0 - 165, 6, 330, 258)
+	var box := Rect2(W / 2.0 - 165, 20, 330, 230)   # the same size on every page
 	ci.draw_rect(box.grow(2), OUTLINE)
 	ci.draw_rect(box.grow(1), Color(0.45, 0.38, 0.6))
 	ci.draw_rect(box, Color(0.08, 0.05, 0.14, 0.95))
-	Loc.draw_centered(ci, W / 2.0, 11, Loc.t("TRAINING SETTINGS"), 2, Color.WHITE, OUTLINE, [])
+	Loc.draw_centered(ci, W / 2.0, box.position.y + 7, Loc.t(PAGES[menu_page][0]), 2, Color.WHITE, OUTLINE, [])
 	var wake_specific := int(settings["wake"]) == 5
-	for i in ITEMS.size():
-		var item: Array = ITEMS[i]
-		var y := 30.0 + i * 10.6
+	var items: Array = PAGES[menu_page][1]
+	for i in items.size():
+		var item: Array = items[i]
+		var y := box.position.y + 34.0 + i * MENU_ROW + (5.0 if menu_page == "home" and i >= MENU_SPLIT else 0.0)
 		var on := i == menu_idx
 		if on:
-			ci.draw_rect(Rect2(box.position.x + 6, y - 2, box.size.x - 12, 10.6), Color(0.35, 0.25, 0.55, 0.8))
+			ci.draw_rect(Rect2(box.position.x + 6, y - 5, box.size.x - 12, 17), Color(0.35, 0.25, 0.55, 0.8))
 		var col := Color(1, 0.9, 0.35) if on else Color(0.85, 0.82, 0.95)
 		if str(item[1]) == "rev_move" and not wake_specific:
 			col = Color(0.5, 0.48, 0.58) if not on else Color(0.75, 0.68, 0.4)   # only used with SPECIFIC MOVE
 		Loc.draw_text(ci, Vector2(box.position.x + 14, y), Loc.t(str(item[0])), 1, col, OUTLINE)
 		var key: String = item[1]
-		if key != "":
-			var choices: Array = item[2]
+		if key.begins_with(">"):
+			Loc.draw_text(ci, Vector2(box.end.x - 14 - Loc.text_width(">"), y), ">", 1, col, OUTLINE)
+		elif key != "":
 			var val: String = choice_label(key, int(settings[key]))
 			var txt := ("< " + val + " >") if on else val
 			Loc.draw_text(ci, Vector2(box.end.x - 14 - Loc.text_width(txt), y), txt, 1, col, OUTLINE)
-	Loc.draw_centered(ci, W / 2.0, 253, Loc.t("W/S: SELECT   A/D: CHANGE   J: OK   ESC: CLOSE"), 1, Color(0.8, 0.8, 0.8), OUTLINE)
+	Loc.draw_centered(ci, W / 2.0, box.end.y - 11, Loc.t("W/S: SELECT   J: OK   ESC: CLOSE" if menu_page == "home" else "W/S: SELECT   A/D: CHANGE   J: OK   ESC: BACK"), 1, Color(0.8, 0.8, 0.8), OUTLINE)
 
 
 # ------------------------------------------------------------------ HUD overlays

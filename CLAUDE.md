@@ -198,6 +198,7 @@
   ただし `_player_launch()` が false のとき（テスト `-s`、`--` の後に起動オプションがある、エディタ内の表示）はウィンドウのまま。切り替えは `_input` の Alt+Enter / F11（ユーザーのノートPCは F11 が機内モード）。
   このとき `Config.save_fullscreen()` でこの項目だけ保存する（オンライン対戦中・リプレイ中は他の設定が一時的に変わっているので `save_all` は使わない）。全画面だと×ボタンがないので、最初の画面（"start"）の下に「ALT+F4: QUIT」を出す。テスト `test_fullscreen`
 - キー設定画面: scripts/keyconfig.gd。main の `_input()` から生のイベントを渡す（キー割り当てに関係なく矢印・Enter・Esc で操作できる）
+- トレーニング設定のページ分け（2027-01-02 ユーザー依頼）: training.gd `PAGES`（"home"＝最初の画面、"dummy" ダミー設定、"display" 表示設定、"state" 体力・ゲージ・位置、"record" 録画・再生）、`menu_page`。項目は [文言, 設定のキー, 選択肢]、キーが `>名前` ならそのページを開く。Esc / ○ は1段階戻る（`menu_back()`）、開くたびに "home" から（カーソルは覚える）。**設定を足すときは合うページに入れる**（1ページ9項目まで）。テスト `test_trmenu` / `shot_trmenu`
 - トレーニング（2026-12-10）: DUMMY WAKEUP の SPECIFIC MOVE（wake=5）+ REVERSAL MOVE（`REVERSAL` 表）。起き上がりの最後の3Fと最初に動けるフレームにボタン／special を入れ、
   着地から51F目（最速）に技が出る。START POSITION は `tr.start_position()` を `_start_round` で使う（R のリセットも同じ）
 - 言語（2026-12-10）: scripts/loc.gd。`Loc.t("英語の文字")` で翻訳（キー＝英語の文字そのもの、表 `T` に [日, 韓, 中]）。

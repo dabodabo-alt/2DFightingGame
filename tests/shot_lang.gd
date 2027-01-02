@@ -62,7 +62,8 @@ func _process(_d: float) -> bool:
 				main.vs_cpu = true
 				main._start_match(0, 1)
 				main.paused = true
-				main.tr.menu_idx = 5
+				main.tr.menu_page = "dummy"
+				main.tr.menu_idx = 4
 				main.tr.settings["wake"] = 5
 			"fight":
 				main.vs_cpu = false
