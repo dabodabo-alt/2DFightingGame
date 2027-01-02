@@ -355,21 +355,21 @@ func _init_chars() -> void:
 				_pal("2aa8a0", "1a7a74", "f8ba8a", "c98762", "f2d23a", "24345c", "f0f0f4", "6affe0", "e0fff8"),
 				_pal("e8b82a", "a8801a", "f8ba8a", "c98762", "2a1a10", "6e2a1c", "3a2414", "fff06a", "ffffff")]},
 		# whale shark beastman: own move table and poses (pamuo.gd, poses_pamuo.gd), pixel art only.
-		# palette: gi = shorts, skin = back, band = belly and spots, belt = wraps and sash
+		# palette: gi = shorts, skin = back, hair = inside of the mouth, band = belly and spots, belt = wraps, sash and gills
 		{"name": "PAMUO", "walk": 2.5, "power": 1.0, "hp": 92.0, "fb_speed": 3.0, "sleeves": false, "hair": "short", "sprite_only": true,
 			"poses": "pamuo", "moves": Pamuo.MOVES, "specials": Pamuo.SPECIALS, "cmds": "pamuo",
 			"style": "RUSH", "fb_name": "TIDE RUSH", "up_name": "SKY BREACH", "super_name": "STAR TIDE", "super2_name": "DEEP GULP",
 			"slide_name": "REEF GLIDE", "flip_name": "TAIL WHEEL",
 			"pals": [
-				_pal("2b2f45", "1b1d30", "5f86a6", "3d5a7c", "28344c", "eef2ee", "f27a4a", "7fe0ff", "ffffff"),
-				_pal("e4e4ec", "9a9ab0", "3c4150", "262936", "20222c", "f2f2f2", "d8323a", "ff7a7a", "ffffff"),
-				_pal("5a2436", "3a1626", "b85a68", "84384c", "40202c", "f8ece0", "f2c83a", "ff9ab0", "ffffff"),
-				_pal("23402f", "152a20", "4f9a86", "2f6a62", "1e3c38", "f0f4e0", "f2b23a", "8affd0", "ffffff"),
-				_pal("3a2a58", "241a3c", "8a72c8", "5c4898", "2c2250", "f4eefc", "3ae0d0", "c89aff", "ffffff"),
-				_pal("6a3a1e", "462412", "d0a060", "9a7040", "503418", "fff6e0", "2a8aa8", "ffe08a", "ffffff"),
-				_pal("20242e", "12141c", "c8d0dc", "8c98ac", "505868", "5a6c8c", "3a6ae8", "d8f0ff", "ffffff"),
-				_pal("f0f0f4", "a8a8bc", "e88ab0", "b45a84", "6a3450", "fff4f8", "5a4ad8", "ffa8e0", "ffffff"),
-				_pal("7a1e22", "4e1216", "2c4878", "1a2c54", "141e3a", "ffe08a", "f2d23a", "ffd86a", "ffffff")]},
+				_pal("252c56", "161a38", "2a86e0", "1a52ac", "f093b4", "f8f5ea", "35c4d6", "7fe0ff", "ffffff"),
+				_pal("e4e4ec", "9a9ab0", "3c4150", "262936", "f093b4", "f2f2f2", "d8323a", "ff7a7a", "ffffff"),
+				_pal("5a2436", "3a1626", "b85a68", "84384c", "f093b4", "f8ece0", "f2c83a", "ff9ab0", "ffffff"),
+				_pal("23402f", "152a20", "4f9a86", "2f6a62", "f093b4", "f0f4e0", "f2b23a", "8affd0", "ffffff"),
+				_pal("3a2a58", "241a3c", "8a72c8", "5c4898", "f093b4", "f4eefc", "3ae0d0", "c89aff", "ffffff"),
+				_pal("6a3a1e", "462412", "d0a060", "9a7040", "f093b4", "fff6e0", "2a8aa8", "ffe08a", "ffffff"),
+				_pal("20242e", "12141c", "c8d0dc", "8c98ac", "f093b4", "5a6c8c", "3a6ae8", "d8f0ff", "ffffff"),
+				_pal("f0f0f4", "a8a8bc", "e88ab0", "b45a84", "f093b4", "fff4f8", "5a4ad8", "ffa8e0", "ffffff"),
+				_pal("7a1e22", "4e1216", "2c4878", "1a2c54", "f093b4", "ffe08a", "f2d23a", "ffd86a", "ffffff")]},
 	]
 	previews = []
 	for i in chars.size():

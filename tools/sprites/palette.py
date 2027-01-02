@@ -28,4 +28,4 @@ def palette(gi, gid, skin, skind, hair, band, belt):
 
 BASE = {"ren": palette("3d6fe0", "2a4aa0", "f2bd94", "c98e6a", "2b1a14", "e83a3a", "1a1a24"),
         "tora": palette("437049", "2a4a33", "f8ba8a", "c98762", "343238", "36343a", "eba424"),
-        "pamuo": palette("2b2f45", "1b1d30", "5f86a6", "3d5a7c", "28344c", "eef2ee", "f27a4a")}
+        "pamuo": palette("252c56", "161a38", "2a86e0", "1a52ac", "f093b4", "f8f5ea", "35c4d6")}
