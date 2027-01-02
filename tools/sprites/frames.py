@@ -10,6 +10,13 @@ for k, v in re.findall(r'"(\w+)":\s*\[([^\]]+)\]', _src):
     n = [float(x) for x in v.split(",")]
     RAW[k] = list(zip(n[::2], n[1::2]))
 BASE = dict(RAW)
+# キャラだけのポーズ（scripts/poses_<キャラ>.gd）。全員共通のポーズに足す
+OWN = {"ren": {}}
+for c in OWN:
+    for k, v in re.findall(r'"(\w+)":\s*\[([^\]]+)\]', (ROOT / ("scripts/poses_%s.gd" % c)).read_text(encoding="utf-8")):
+        n = [float(x) for x in v.split(",")]
+        OWN[c][k] = list(zip(n[::2], n[1::2]))
+OWN_TRANS = {"ren": [("idle", "wind1", (0.5,)), ("wind6", "idle", (0.5,))]}
 
 def knee(hip, foot, l1=18.0, l2=18.6):
     """腰と足首から、前に曲がるひざの位置を求める。"""
@@ -92,9 +99,12 @@ for _c in LOOK:
 
 # 手前の足（右足）を外（画面の手前側）へ開く度合い。ひざとつま先が斜め手前を向く（2026-12-31 ユーザー依頼）
 OUT = {c: {n: 1.0 for n in ("idle", "lp1", "lp2", "mp1", "mp2", "hp1", "hp2", "block")} for c in ("ren", "tora")}
+_WIND = {"wind%d" % i: 0.42 for i in range(1, 7)}  # REN の玉（片手で振り抜く）
+HEEL["ren"].update({**_WIND, "wind3": 0.7, "wind4": 0.9, "wind5": 0.8})
+OUT["ren"].update({n: 1.0 for n in _WIND})
 ROLL_CENTER = (3.0, -15.0)       # fighter.gd の ROLL_CENTER
 
-SHOUT = {"hp2", "hk2", "chp2", "chk2", "fb2", "up2", "ov2", "sr2", "jhp", "jhk4", "jhk", "jhk5", "toss_f", "toss_b", "win"}
+SHOUT = {"hp2", "hk2", "chp2", "chk2", "fb2", "up2", "ov2", "sr2", "jhp", "jhk4", "jhk", "jhk5", "toss_f", "toss_b", "win", "wind4", "wind5"}
 HURT = {"hurt", "churt", "air_hurt", "down"}
 OPEN = {"fb2", "grab1", "grab2", "grab_miss", "throw_hold", "toss_f", "toss_b", "sr2"}
 AIR = {"jump", "jump_up", "jlp", "jmp", "jhp", "jlk", "jmk", "jhk", *("jhk%d" % i for i in range(1, 7)), "up2", "air_hurt"}
@@ -186,11 +196,14 @@ def breathe(name, i, n, amp=1.0):
 def frame_list(char=""):
     """[{name, to, kind, joints, draw, face, hands, wind, phase, yaw, heel}]。kind: key / mid / loop / roll
     joints = コマ選び用（poses.gd）、draw = 絵にするときの姿勢（LOOK）"""
-    base = _frames()
+    RAW.update(OWN.get(char, {}))
+    more = OWN_TRANS.get(char, [])
+    base = _frames(more=more)
     if char not in LOOK:
         return [{**x, "draw": x["joints"], "heel": 0.0, "out": 0.0} for x in base]
     RAW.update(LOOK[char])
-    look = _frames(HEEL.get(char, {}), OUT.get(char, {}))
+    look = _frames(HEEL.get(char, {}), OUT.get(char, {}), more)
+    RAW.clear()
     RAW.update(BASE)
     for y in look:
         if y["to"] not in HURT and y["kind"] in ("key", "mid"):
@@ -198,14 +211,14 @@ def frame_list(char=""):
     return [{**x, "draw": y["joints"], "heel": y["heel"], "out": y["out"]} for x, y in zip(base, look)]
 
 
-def _frames(heel={}, turn={}):
+def _frames(heel={}, turn={}, more=()):
     out = []
 
     def add(name, to, kind, joints, src=None, **kw):
         s = src or to
         out.append({"name": name, "to": to, "kind": kind, "joints": [[round(x, 2), round(y, 2)] for x, y in joints],
                     "face": "hurt" if s in HURT else ("shout" if s in SHOUT else "normal"),
-                    "hands": ["up", "down"] if s == "fb2" else ["open" if s in OPEN else "fist"] * 2,
+                    "hands": ["up", "down"] if s == "fb2" else ["fist", "open"] if s in _WIND else ["open" if s in OPEN else "fist"] * 2,
                     "wind": MOVING.get(to, 0.0), "phase": (len(out) * 1.7) % 6.28, "yaw": 1.0, "heel": heel.get(name, 0.0), "out": turn.get(name, 0.0), **kw})
     for i in range(8):
         add("idle_%d" % i, "idle", "loop", breathe("idle", i, 8, 1.3), phase=i * math.pi / 4, heel=heel.get("idle", 0.0), out=turn.get("idle", 0.0))
@@ -225,7 +238,7 @@ def _frames(heel={}, turn={}):
     for k in RAW:
         if k not in looped:
             add(k, k, "key", RAW[k])
-    for a, b, ts in TRANS:
+    for a, b, ts in TRANS + list(more):
         for t in ts:
             add("%s_to_%s_%d" % (a, b, round(t * 100)), b, "mid", lerp(RAW[a], RAW[b], t), src=b if t >= 0.5 else a,
                 heel=heel.get(a, 0.0) * (1 - t) + heel.get(b, 0.0) * t,

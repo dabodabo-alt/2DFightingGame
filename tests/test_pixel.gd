@@ -33,8 +33,8 @@ func _process(_d: float) -> bool:
 		var sh: Dictionary = Sprites.sheet(nm)
 		var load_ms := (Time.get_ticks_usec() - t) / 1000.0
 		var missing := []
-		var set_name := "pamuo" if nm == "PAMUO" else ""   # PAMUO は専用の骨格（poses_pamuo.gd）
-		for p in (Poses.SETS[set_name] if set_name != "" else Poses.RAW):
+		var set_name := "pamuo" if nm == "PAMUO" else ("ren" if nm == "REN" else "")   # PAMUO は専用の骨格（poses_pamuo.gd）
+		for p in (Poses.SETS["pamuo"] if nm == "PAMUO" else Poses.RAW.merged(Poses.SETS.get(set_name, {}))):
 			var pose := Poses.get_pose(p, set_name)
 			var i := Sprites.pick(sh, p, pose, 0)
 			var fr: Dictionary = sh["frames"][i]

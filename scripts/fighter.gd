@@ -1334,6 +1334,12 @@ func frame_code() -> int:
 
 # ------------------------------------------------------------------ drawing
 
+## The picture steps of the move ([last move_t, pose] ...): the character's own (data["anims"]) or the move's. Drawing only.
+func _anim() -> Array:
+	var own: Dictionary = data.get("anims", {})
+	return own[move_name] if own.has(move_name) else move.get("anim", [])
+
+
 func pose_name() -> String:
 	match state:
 		"idle":
@@ -1351,7 +1357,7 @@ func pose_name() -> String:
 		"attack":
 			var s: int = move["s"]
 			var a: int = move["a"]
-			for step in move.get("anim", []):
+			for step in _anim():
 				if move_t <= int(step[0]):
 					return step[1]
 			if move_t <= s:
@@ -1418,7 +1424,8 @@ func _colors(white: bool) -> Dictionary:
 ## screen on that frame, and the blended one has only come about 60% of the way by then (drawing only).
 func shown_pose(pose: PackedVector2Array) -> PackedVector2Array:
 	# a move with "anim" steps through its pictures one by one (the blend would lag behind a fast swing)
-	if state == "attack" and move.has("anim") and move_t > int(move["anim"][0][0]):
+	var steps := _anim()
+	if state == "attack" and not steps.is_empty() and move_t > int(steps[0][0]):
 		return _pose()
 	if state == "attack" and move_t > int(move["s"]) and move_t <= int(move["s"]) + int(move["a"]):
 		return _pose()

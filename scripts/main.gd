@@ -330,7 +330,9 @@ func _ready() -> void:
 
 func _init_chars() -> void:
 	chars = [
-		{"name": "REN", "walk": 2.3, "power": 0.95, "fb_speed": 3.8, "sleeves": true, "hair": "short",
+		{"name": "REN", "poses": "ren", "ball": "wind",   # poses / anims / ball: how his 236P looks (drawing only)
+			"anims": {"fireball": [[4, "wind1"], [9, "wind2"], [12, "wind3"], [21, "wind4"], [30, "wind5"], [99, "wind6"]]},
+			"walk": 2.3, "power": 0.95, "fb_speed": 3.8, "sleeves": true, "hair": "short",
 			"style": "SPEED", "fb_name": "WIND WAVE", "up_name": "SKY FIST", "super_name": "STORM BLAST", "super2_name": "HEAVEN FIST",
 			"pals": [
 				_pal("3d6fe0", "2a4aa0", "f2bd94", "c98e6a", "2b1a14", "e83a3a", "1a1a24", "6fe0ff", "ffffff"),
@@ -2015,6 +2017,8 @@ func _handle_events(f) -> void:
 						"chip": 4.0 if sup else 1.5, "kd": sup, "hard": sup, "stop": 14 if sup else 9, "super": sup},
 				})
 				sfx.play("fireball")
+				if not sup and f.data.get("ball", "") == "wind":
+					_add_effect("gust" if f.facing > 0 else "gust_l", f.pos)
 			"inhale":
 				_add_effect("inhale" if int(e["dir"]) > 0 else "inhale_l", Vector2(float(e["x"]), float(e["y"])))
 			"qstep_start":
@@ -2778,6 +2782,9 @@ func _draw_projectiles(cv: CanvasItem, cx: float, shy: float) -> void:
 		var r: float = pr["r"]
 		var dir := signf(float(pr["vx"]))
 		var t: int = pr["t"]
+		if not pr["super"] and o.data.get("ball", "") == "wind":
+			_draw_wind_ball(cv, s, r, dir, t, c1, c2)
+			continue
 		for i in range(4, 0, -1):
 			var tc := c1
 			tc.a = 0.55 - i * 0.1
@@ -2789,6 +2796,32 @@ func _draw_projectiles(cv: CanvasItem, cx: float, shy: float) -> void:
 			var ang := float(t * 7 + i * 90) * 0.06
 			var sp := s + Vector2(cos(ang), sin(ang)) * (r + 3.0)
 			cv.draw_rect(Rect2(sp, Vector2(1, 1)), c2)
+
+
+## REN's 236P: a ball of swirling wind. The bright rim is the size that hits; streaks of wind curl away behind it.
+func _draw_wind_ball(cv: CanvasItem, s: Vector2, r: float, dir: float, t: int, c1: Color, c2: Color) -> void:
+	for i in 3:
+		var trail := PackedVector2Array()
+		for k in 7:
+			var u := k / 6.0
+			trail.append(s + Vector2(-dir * (r * 0.5 + u * (17.0 + i * 3.0)),
+				(i - 1) * r * 0.8 * (1.0 - u * 0.4) + sin(t * 0.5 + i * 2.1 - u * 5.0) * 2.0 * u))
+		cv.draw_polyline(trail, Color(c1.lerp(c2, 0.35), 0.5), 1.2)
+	cv.draw_circle(s, r + 1.2, OUTLINE)
+	cv.draw_circle(s, r, c1.darkened(0.25))
+	for i in 3:
+		var arm := PackedVector2Array()
+		for k in 9:
+			var u := k / 8.0
+			var ang := dir * (t * 0.42 + i * TAU / 3.0 + u * 2.9)
+			arm.append(s + Vector2(cos(ang), sin(ang)) * r * (0.12 + u * 0.88))
+		cv.draw_polyline(arm, c1.lightened(0.25), 2.6)
+		cv.draw_polyline(arm, c2, 1.2)
+	cv.draw_circle(s, r * 0.2, c2)
+	# two loose wisps circling just outside
+	for i in 2:
+		var a0 := dir * t * 0.3 + i * PI
+		cv.draw_arc(s, r + 3.0, a0, a0 + 1.5, 7, Color(c2, 0.75), 1.0)
 
 
 func _draw_effects(cv: CanvasItem, cx: float, shy: float) -> void:
@@ -2832,6 +2865,17 @@ func _draw_effects(cv: CanvasItem, cx: float, shy: float) -> void:
 				for side in 2:
 					var dx := (side * 2 - 1) * (4.0 + t * 1.2)
 					cv.draw_circle((s + Vector2(dx, -2.0 - t * 0.3)).round(), maxf(1.0, 4.0 - t * 0.2), Color(0.85, 0.78, 0.7, a * 0.8))
+			"gust", "gust_l":
+				# the path of REN's open hand: from low behind, under, and up in front
+				var d := 1.0 if kind == "gust" else -1.0
+				var q := t / 10.0
+				for i in 3:
+					var rr := 25.0 + i * 3.5
+					var arc := PackedVector2Array()
+					for k in 10:
+						var ang := lerpf(2.3 - q * 1.6, -0.15 - q * 0.5, k / 9.0)
+						arc.append(s + Vector2(d * (6.0 + cos(ang) * rr), -47.0 + sin(ang) * rr * 0.75))
+					cv.draw_polyline(arc, Color(0.8, 0.95, 1.0, (0.7 - i * 0.18) * (1.0 - q)), 1.6 - i * 0.4)
 			"inhale", "inhale_l":
 				# streaks of air drawn into the mouth
 				var d := 1.0 if kind == "inhale" else -1.0

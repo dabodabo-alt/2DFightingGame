@@ -64,6 +64,9 @@
   浮いている脚は `full_legs()` が太ももとすねの長さを保って曲げる（けりの構え・ジャンプ・中割りで縮んで見えないように）。開いた手の指は figure.py `hand_()`（輪郭色の下地＋細い肌。玉は両手を上下に構える＝種類 `up` / `down`、2026-12-31 ユーザー依頼。指は付け根が影・指先が明るい3段階、`Part.bare` は輪郭をつけない印。玉の手は 0.8 倍）。
   攻撃の持続中は fighter.gd `shown_pose()` が伸びきった姿勢でコマを選ぶ（ヒットストップで止まる絵が伸びた絵になる。判定やフレームは変えていない）
 
+- 必殺技の整備（2027-01-02 ユーザー依頼）: **全キャラの必殺技を3つずつ**にする。REN から1つずつ、性能・コマンド・モーションを細かく相談して決めてから作る（TORA は今2つ、PAMUO は今4つなので1つ減らす）。
+  決まったもの: REN の玉 236P＝コマンドと性能は今のまま（ユーザー決定）、片手を後ろへ引き、下から前へ振り抜くモーション、渦を巻く風の玉。超必殺の玉と撃ち方、TORA の玉は変えていない
+  REN だけの見た目は `chars[0]` の `"poses": "ren"`（`scripts/poses_ren.gd`。"idle" のない表は共通のポーズに足すだけ）、`"anims"`（技名 → `anim` と同じ形の列。見た目だけで、技データより先に見る。fighter.gd `_anim()`）、`"ball": "wind"`（main `_draw_wind_ball`、振り抜いた跡は effect "gust"）。絵の設定は frames.py の `OWN` / `OWN_TRANS` / `_WIND`
 - PAMUO（2027-01-01 ユーザー依頼「ラッシュ型・ジンベエザメ・技は全部専用」、見た目は獣人の案を選択）: 名前は「ぱむお」（ユーザー決定。最初の仮の名前 KINTANA から変更）、画面は英字の PAMUO。体力92・飛び道具なし。
   キャラ固有の技は `chars[c]` の `"moves"`（`Fighter.MOVES` より先に見る。`move_data()`）、`"specials"`（コマンド名 fireball/upper/slide/flip/super/super2 → 技。末尾 `_` は強さ l/m/h がつく。`_try_own_special()`）、`"poses"`（poses.gd `SETS`）、`"hp"`（`max_hp()`）、`"cmds"`（cmdlist.gd `OWN_ROWS`）、`"sprite_only"`（従来描画がないので常にドット絵）。
   専用の技データの項目（dash / step / launch / hurt / pull / next / go / string / cost など）の意味は pamuo.gd の先頭。処理は `_own_move_step()`。**次の専用キャラもこの仕組みで足せる**

@@ -80,7 +80,8 @@ const RAW := {
 }
 
 ## Characters with their own skeletons: set name (chars[c]["poses"]) -> table. Joint order is the same.
-const SETS := {"pamuo": preload("res://scripts/poses_pamuo.gd").RAW}
+## A table without "idle" only adds to (or replaces some of) the common poses.
+const SETS := {"ren": preload("res://scripts/poses_ren.gd").RAW, "pamuo": preload("res://scripts/poses_pamuo.gd").RAW}
 
 static var _cache := {}   # "" -> the common poses, set name -> that character's
 
@@ -89,7 +90,10 @@ static func get_pose(pose_name: String, set_name := "") -> PackedVector2Array:
 	if _cache.is_empty():
 		_cache[""] = _build(RAW)
 		for s in SETS:
-			_cache[s] = _build(SETS[s])
+			var raw: Dictionary = SETS[s]
+			if not raw.has("idle"):
+				raw = RAW.merged(raw, true)
+			_cache[s] = _build(raw)
 	var set_: Dictionary = _cache[set_name]
 	return set_[pose_name] if set_.has(pose_name) else set_["idle"]
 

@@ -1,5 +1,5 @@
 extends SceneTree
-## 玉（236+P）を実際のコマンド入力で撃ち、出すところを4フレームごとに撮って並べる: fireball.png（上 REN / 下 TORA）。ウィンドウを出して実行する
+## 玉（236+P）を実際のコマンド入力で撃ち、出すところを引く・振り抜く・戻るの10コマを撮って並べる: fireball.png（上 REN / 下 TORA）。ウィンドウを出して実行する
 var main
 var n := 0
 var c := 0
@@ -36,15 +36,15 @@ func _process(_d: float) -> bool:
 			var im := root.get_texture().get_image()
 			im.convert(Image.FORMAT_RGBA8)
 			if sheet == null:
-				sheet = Image.create(360 * 6, 300 * 2, false, Image.FORMAT_RGBA8)
-			sheet.blit_rect(im, Rect2i(200, 200, 360, 300), Vector2i((cell % 6) * 360, (cell / 6) * 300))
+				sheet = Image.create(300 * 10, 300 * 2, false, Image.FORMAT_RGBA8)
+			sheet.blit_rect(im, Rect2i(130, 200, 300, 300), Vector2i((cell % 10) * 300, (cell / 10) * 300))
 			cell += 1
 		return false
-	if cell == 12:
+	if cell == 20:
 		sheet.save_png(ProjectSettings.globalize_path("res://") + "tests/shots/fireball.png")
 		return true
-	if cell == 6 * c and t == 0 or cell == 6 * (c + 1):
-		if cell == 6 * (c + 1):
+	if cell == 10 * c and t == 0 or cell == 10 * (c + 1):
+		if cell == 10 * (c + 1):
 			c += 1
 		main.vs_cpu = false
 		main.training = false
@@ -52,8 +52,8 @@ func _process(_d: float) -> bool:
 		main._start_match(c, 1 - c)
 		main.mode = "fight"
 		main.ai = [null, null]
-		main.p1.pos.x = 180.0
-		main.p2.pos.x = 340.0
+		main.p1.pos.x = 215.0
+		main.p2.pos.x = 390.0
 		t = 0
 	t += 1
 	var i0 := _in(0, 0, false)
@@ -68,8 +68,8 @@ func _process(_d: float) -> bool:
 	main._update_game()
 	main.queue_redraw()
 	main._redraw_world()
-	if t > 28 and t % 4 == 0:
-		if t == 32:
+	if t - 26 in [2, 5, 8, 11, 13, 16, 20, 26, 34, 44]:
+		if t == 28:
 			print("FIREBALL ", main.p1.data["name"], " ", main.p1.move_name)
 		wait = 3
 	return false
